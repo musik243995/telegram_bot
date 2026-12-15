@@ -138,6 +138,7 @@ def get_admin_keyboard():
             [InlineKeyboardButton(text="📢 Сделать рассылку", callback_data="admin_broadcast")],
             [InlineKeyboardButton(text="💰 Изменить баланс", callback_data="admin_balance")],
             [InlineKeyboardButton(text="🎁 Донат-пасс", callback_data="admin_donate_pass")],
+            [InlineKeyboardButton(text="🔑 Выдать ключи", callback_data="fp:admin_keys")],
             [InlineKeyboardButton(text="🚫 Баны / Креаторы", callback_data="admin_ban_menu")],
             [InlineKeyboardButton(text="🎟 Промо для кр", callback_data="admin_creator_promo")],
             [InlineKeyboardButton(text="📋 История игрока", callback_data="admin_history_help")]
@@ -1924,6 +1925,8 @@ async def bank_deposit(message: Message):
         conn.close()
         return
     cursor.execute("UPDATE users SET balance = balance - %s, bank_balance = bank_balance + %s WHERE user_id = %s", (amount, amount, user_id))
+    from flippy_chat import record_progress
+    record_progress(cursor,user_id,"bank",amount)
     conn.commit()
     conn.close()
     await message.answer(f"✅ Вложено в банк: {amount:,} ¢".replace(",", " "))
@@ -1982,6 +1985,9 @@ async def transfer_money(message: Message):
 
     cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s", (amount, sender_id))
     cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (amount, target_id))
+    if target_id != sender_id and cursor.rowcount == 1:
+        from flippy_chat import record_progress
+        record_progress(cursor,sender_id,"transfer",amount)
     conn.commit()
     conn.close()
     sender_name = message.from_user.full_name
@@ -4661,7 +4667,7 @@ async def company_accrual_loop():
 async def main():
     init_db()
     from flippy_chat import install
-    dp.include_router(install(get_db))
+    dp.include_router(install(get_db,ADMIN_IDS))
     dp.include_router(router)
     
     from aiogram.types import MenuButtonWebApp, WebAppInfo
