@@ -49,12 +49,15 @@ def install(get_db,admin_ids=()):
         return c.fetchone()
     def key(c,u,t,n=1):
         c.execute("INSERT INTO fp_chat_keys VALUES(%s,%s,%s) ON CONFLICT(uid,tier) DO UPDATE SET n=fp_chat_keys.n+EXCLUDED.n",(u,t,n))
-    quests={"bank":("Вложить в банк 10 млн",10000000,100,False),"transfer":("Перевести игрокам 5 млн",5000000,100,False),"premium_bank":("Вложить в банк 100 млн",100000000,250,True),"premium_transfer":("Перевести игрокам 50 млн",50000000,250,True),"daily":("Забрать ключ календаря",1,50,False),"open":("Открыть 1 кейс",1,100,False),"sell":("Продать 1 NFT",1,100,False),"premium_open":("Открыть 3 кейса",3,250,True),"premium_sell":("Продать 2 NFT",2,200,True)}
+    quests={"rare_drop":("Выбить редкий NFT или выше",1,150,False),"premium_rare_drop":("Выбить 2 редких NFT или выше",2,300,True),"bank":("Вложить в банк 10 млн",10000000,100,False),"transfer":("Перевести игрокам 5 млн",5000000,100,False),"premium_bank":("Вложить в банк 100 млн",100000000,250,True),"premium_transfer":("Перевести игрокам 50 млн",50000000,250,True),"daily":("Забрать ключ календаря",1,50,False),"open":("Открыть 1 кейс",1,100,False),"sell":("Продать 1 NFT",1,100,False),"premium_open":("Открыть 3 кейса",3,250,True),"premium_sell":("Продать 2 NFT",2,200,True)}
     def event(c,u,k):
         c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,1) ON CONFLICT(uid,day,kind) DO UPDATE SET n=fp_chat_events.n+1",(u,k))
+    milestones={5:150,15:250,25:350,35:450,45:550}
     async def quest_menu(m,u):
         with tx() as c:
-            _,p,_=player(c,u)
+            xp,p,_=player(c,u)
+            c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day=DATE '1970-01-01'",(u,))
+            season_claimed={x[0] for x in c.fetchall()}
             c.execute("SELECT kind,n FROM fp_chat_events WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
             counts=dict(c.fetchall())
             c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
@@ -66,6 +69,11 @@ def install(get_db,admin_ids=()):
             status="🔒" if paid and not p else "✅" if k in claimed else "👑" if paid else "❄️"
             lines.append(f"{status} {name} • {min(n,target)}/{target} • +{xp} XP")
             if (p or not paid) and k not in claimed and n>=target: rows.append([(f"Забрать +{xp} XP",f"fp:quest:{k}")])
+        lines.append("\n🏆 Сезонные задания")
+        for l,bonus in milestones.items():
+            done=f"level_{l}" in season_claimed
+            lines.append(f"{'✅' if done else '🎁' if xp>=l*100 else '🔒'} Достичь уровня {l} • +{bonus} XP")
+            if not done and xp>=l*100: rows.append([(f"Уровень {l}: +{bonus} XP",f"fp:milestone:{l}")])
         await m.answer("\n".join(lines),reply_markup=kb(rows) if rows else None)
     async def gift_card(m,slug,caption,markup):
         for url in (f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"):
@@ -201,6 +209,15 @@ def install(get_db,admin_ids=()):
                     event(c,u,"daily")
                     result="🎁 "+LABELS[t]+" ключ! XP начислен."
                 else: result="Сегодня награда уже получена (UTC)."
+            elif op=="milestone" and int(a[2]) in milestones:
+                l=int(a[2]); bonus=milestones[l]
+                if xp<l*100: result="🔒 Уровень ещё не достигнут"
+                else:
+                    c.execute("INSERT INTO fp_chat_quests VALUES(%s,DATE '1970-01-01',%s) ON CONFLICT DO NOTHING RETURNING uid",(u,f"level_{l}"))
+                    if c.fetchone():
+                        c.execute("UPDATE fp_chat_players SET xp=xp+%s WHERE uid=%s",(bonus,u))
+                        result=f"🏆 Сезонное задание выполнено! +{bonus} XP"
+                    else: result="Награда уже получена"
             elif op=="quest" and a[2] in quests:
                 k=a[2]; name,target,bonus,paid=quests[k]
                 c.execute("SELECT n FROM fp_chat_events WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date AND kind=%s",(u,k.replace("premium_","")))
@@ -238,6 +255,7 @@ def install(get_db,admin_ids=()):
                     c.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",(u,item["slug"],item["name"],serial,item["price"],t,bg))
                     i=c.fetchone()[0]
                     event(c,u,"open")
+                    if t!="common": event(c,u,"rare_drop")
                     winner=(t,item["name"])
                     photo_slug=item["slug"]
                     result=f"🎁 {item['name']} #{serial}\nРедкость: {LABELS[t]}\nФон: {bg}\nЦена: {money(item['price'])} ¢"
