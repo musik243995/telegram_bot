@@ -3332,7 +3332,7 @@
 <script>
 let winterState,winterView='cases',winterBusy=false;
 const we=id=>document.getElementById(id), wm=n=>Number(n).toLocaleString('ru-RU')+' ¢';
-function wi(i){return '<img loading="lazy" alt="'+i.name+'" src="https://nft.fragment.com/gift/'+i.slug+'-1.medium.jpg" onerror="if(!this.dataset.retry){this.dataset.retry=1;this.src=\'https://fragment.com/file/gifts/'+i.slug+'/thumb.webp\'}else{this.style.visibility=\'hidden\'}">'}
+function wi(i){return '<img class="winter-cutout" loading="lazy" alt="'+i.name+'" src="https://fragment.com/file/gifts/'+i.slug+'/thumb.webp" onerror="this.onerror=null;this.src=\'https://nft.fragment.com/gift/'+i.slug+'-1.medium.jpg\';this.classList.add(\'winter-photo-fallback\')">'} 
 async function winterRequest(d){let r=await fetch('/api/winter',{method:d?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':window.Telegram.WebApp.initData},...(d?{body:JSON.stringify(d)}:{})});let j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка сервера');winterState=j.state;return j}
 async function winterShow(tier=null){if(winterBusy)return;we('winter-panel').hidden=false;we('winter-panel').scrollTop=0;we('winter-title').textContent=tier?'❄️ Коллекционный кейс':winterView==='pass'?'❄️ Флипи-пасс':winterView==='daily'?'📅 Зимний календарь':'🎒 Инвентарь';we('winter-status').hidden=winterView!=='pass';we('winter-body').textContent='Загрузка…';try{await winterRequest();if(tier){we('winter-title').textContent='❄️ '+winterState.labels[tier];winterCase(tier)}else winterRender()}catch(e){we('winter-body').textContent=e.message}}
 function winterTab(t){if(winterBusy)return;winterView=t;winterRender()}
@@ -3351,5 +3351,5 @@ async function winterProfileSell(id){if(!confirm('Продать NFT?')||winterB
 document.querySelector('#winter-panel > button').addEventListener('click',()=>{winterMainCases();if(we('section-profile').classList.contains('active'))winterProfile()});
 initCasesList=winterMainCases;
 winterMainCases();
-</script></body>
+</script><style>.winter-cutout{background:transparent!important;border-radius:0!important;object-fit:contain;filter:drop-shadow(0 5px 8px #0004)}.winter-photo-fallback{clip-path:inset(8% round 18px)}</style></body>
 </html>
