@@ -551,24 +551,10 @@
     <div id="loader-screen"></div>
 
     <!-- Хэллоуин: летающие тыквы, призраки и летучие мыши на фоне -->
-    <div class="halloween-fx" aria-hidden="true">
-        <span class="fall" style="--x:8%;--s:2.1rem;--d:16s;--dl:0s;">🎃</span>
-        <span class="fall" style="--x:22%;--s:1.4rem;--d:21s;--dl:4s;">👻</span>
-        <span class="fall" style="--x:38%;--s:2.6rem;--d:18s;--dl:9s;">🎃</span>
-        <span class="fall" style="--x:52%;--s:1.2rem;--d:24s;--dl:2s;">🍂</span>
-        <span class="fall" style="--x:66%;--s:1.9rem;--d:17s;--dl:12s;">🎃</span>
-        <span class="fall" style="--x:80%;--s:1.5rem;--d:22s;--dl:6s;">🕸️</span>
-        <span class="fall" style="--x:92%;--s:2.2rem;--d:19s;--dl:14s;">🎃</span>
-        <span class="fall" style="--x:30%;--s:1rem;--d:26s;--dl:16s;">🍂</span>
-        <span class="fall" style="--x:74%;--s:1.7rem;--d:25s;--dl:1s;">🎃</span>
-        <span class="bat" style="--y:12%;--s:1.5rem;--d:13s;--dl:0s;">🦇</span>
-        <span class="bat" style="--y:28%;--s:1.1rem;--d:17s;--dl:5s;">🦇</span>
-        <span class="bat" style="--y:45%;--s:1.8rem;--d:21s;--dl:9s;">👻</span>
-        <span class="bat" style="--y:8%;--s:1.2rem;--d:15s;--dl:12s;">🦇</span>
-    </div>
+    <div class="global-snow" aria-hidden="true"><span style="left:0%;animation-duration:9s;animation-delay:-0s">❄</span><span style="left:37%;animation-duration:10s;animation-delay:-1s">❄</span><span style="left:74%;animation-duration:11s;animation-delay:-2s">❄</span><span style="left:11%;animation-duration:12s;animation-delay:-3s">❄</span><span style="left:48%;animation-duration:13s;animation-delay:-4s">❄</span><span style="left:85%;animation-duration:14s;animation-delay:-5s">❄</span><span style="left:22%;animation-duration:15s;animation-delay:-6s">❄</span><span style="left:59%;animation-duration:16s;animation-delay:-7s">❄</span><span style="left:96%;animation-duration:9s;animation-delay:-8s">❄</span><span style="left:33%;animation-duration:10s;animation-delay:-9s">❄</span><span style="left:70%;animation-duration:11s;animation-delay:-10s">❄</span><span style="left:7%;animation-duration:12s;animation-delay:-11s">❄</span><span style="left:44%;animation-duration:13s;animation-delay:-0s">❄</span><span style="left:81%;animation-duration:14s;animation-delay:-1s">❄</span><span style="left:18%;animation-duration:15s;animation-delay:-2s">❄</span><span style="left:55%;animation-duration:16s;animation-delay:-3s">❄</span><span style="left:92%;animation-duration:9s;animation-delay:-4s">❄</span><span style="left:29%;animation-duration:10s;animation-delay:-5s">❄</span><span style="left:66%;animation-duration:11s;animation-delay:-6s">❄</span><span style="left:3%;animation-duration:12s;animation-delay:-7s">❄</span><span style="left:40%;animation-duration:13s;animation-delay:-8s">❄</span><span style="left:77%;animation-duration:14s;animation-delay:-9s">❄</span><span style="left:14%;animation-duration:15s;animation-delay:-10s">❄</span><span style="left:51%;animation-duration:16s;animation-delay:-11s">❄</span></div>
 
     <header>
-        <div>🎃 Игровой Центр</div>
+        <div>❄️ Игровой Центр</div>
         <div class="balance-box">
             <div class="balance" id="user-balance">0 ¢</div>
             <div class="coins-display" id="user-coins">🪙 0 коинов</div>
@@ -578,9 +564,9 @@
 
     <div id="section-cases" class="view-section active">
         <div id="view-cases-list" class="view-section active">
-            <button class="bp-entry-btn" id="bp-entry-btn" style="display:none;" onclick="openBattlePass()">🎃 Батл-пасс · 31 день</button>
+            <button class="bp-entry-btn" id="bp-entry-btn" style="display:none">Флипи-пасс</button><button class="winter-main-pass" onclick="winterView='pass';winterShow()">❄️ ФЛИПИ-ПАСС <small>50 уровней · ключи · награды</small></button>
             <div class="cases-grid" id="cases-grid"></div>
-            <button class="battle-entry-btn" onclick="openBattlesMenu()">⚔️ Битва кейсов</button>
+            <button style="display:none" class="battle-entry-btn" onclick="openBattlesMenu()">⚔️ Битва кейсов</button>
         </div>
         <div id="view-case-room" class="view-section">
             <div class="case-header">
@@ -880,7 +866,7 @@
                         <span class="profile-inv-count" id="inv-count-badge">0</span>
                     </div>
                 </div>
-                <div class="inventory-grid" id="inventory-grid"></div>
+                <div class="inventory-grid" id="winter-profile-grid"></div><div class="inventory-grid" id="inventory-grid"></div>
             </div>
         </div>
     </div>
@@ -961,13 +947,7 @@
             <span>Рынок</span>
         </button>
 
-        <button class="nav-btn" id="nav-crash-btn" onclick="switchNavTab('crash')">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path>
-                <path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-3.05 11a22.35 22.35 0 0 1-3.95 2z"></path>
-            </svg>
-            <span>Ракета</span>
-        </button>
+        <button class="nav-btn" id="nav-crash-btn" onclick="winterView='daily';winterShow()">📅<span>Календарь</span></button>
 
         <button class="nav-btn" id="nav-profile-btn" onclick="switchNavTab('profile')">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1545,6 +1525,7 @@
                 document.getElementById('nav-profile-btn').classList.add('active');
                 document.getElementById('section-profile').classList.add('active');
                 loadProfile();
+                winterProfile();
             }
         }
 
@@ -3347,7 +3328,7 @@
 #winter-launch{position:fixed;right:14px;top:80px;z-index:9000;background:linear-gradient(135deg,#a6efff,#527de8);color:#10274c;border:0;border-radius:18px;padding:14px 20px;font-weight:900;box-shadow:0 5px 25px #66caff66}
 #winter-panel{position:fixed;inset:0;z-index:10000;overflow:auto;background:radial-gradient(ellipse at top,#284c79,#091426 65%);color:#eefaff;padding:24px 14px 100px;font-family:system-ui}
 #winter-panel button{border:0;border-radius:12px;padding:12px;background:#b9eaff;color:#10274c;font-weight:800;cursor:pointer}#winter-panel button:disabled{opacity:.4}#winter-panel h2{font-size:24px;margin:16px 0}#winter-panel .wg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#winter-panel .wc{background:#203c59;border:1px solid #78c7ff55;border-radius:18px;padding:12px;text-align:center;overflow:hidden}#winter-panel img{width:100%;height:110px;object-fit:contain;border-radius:12px}#winter-panel .wn{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}#winter-panel .wn button{flex:1}#winter-spin{overflow:hidden;position:relative;border:2px solid #b9eaff;border-radius:16px;margin:12px 0}#winter-spin:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 12px #fff}#winter-track{display:flex;width:max-content;gap:8px;padding:8px;transition:transform 4s cubic-bezier(.12,.65,.12,1)}#winter-track .wc{width:120px;flex:none}#winter-panel .snow{position:fixed;pointer-events:none;inset:0;background-image:radial-gradient(circle,#fff8 1px,transparent 2px);background-size:43px 57px;opacity:.2;animation:wsnow 12s linear infinite}@keyframes wsnow{to{background-position:43px 114px}}
-</style><button id="winter-launch" onclick="winterShow()">❄️ Флипи-пасс</button><section id="winter-panel" hidden><div class="snow"></div><button onclick="document.getElementById('winter-panel').hidden=true">← Назад</button><h2>❄️ Зимний Флипи-пасс</h2><div id="winter-status"></div><div class="wn"><button onclick="winterTab('cases')">Кейсы</button><button onclick="winterTab('items')">NFT</button><button onclick="winterTab('pass')">Пасс</button><button onclick="winterTab('daily')">Календарь</button></div><div id="winter-body"></div></section>
+</style><section id="winter-panel" hidden><div class="snow"></div><button onclick="document.getElementById('winter-panel').hidden=true">← Назад</button><h2>❄️ Зимний Флипи-пасс</h2><div id="winter-status"></div><div class="wn"><button onclick="winterTab('cases')">Кейсы</button><button onclick="winterTab('items')">NFT</button><button onclick="winterTab('pass')">Пасс</button><button onclick="winterTab('daily')">Календарь</button></div><div id="winter-body"></div></section>
 <script>
 let winterState,winterView='cases',winterBusy=false;
 const we=id=>document.getElementById(id), wm=n=>Number(n).toLocaleString('ru-RU')+' ¢';
@@ -3361,5 +3342,14 @@ async function winterOpen(t){if(winterBusy)return;winterBusy=true;try{let j=awai
 async function winterAct(d){if(winterBusy)return;winterBusy=true;try{let j=await winterRequest(d);alert(j.result);winterRender();if(typeof fetchData==='function')fetchData()}catch(e){alert(e.message)}finally{winterBusy=false}}
 function winterSell(id){if(confirm('Продать NFT?'))winterAct({op:'sell',id})}
 </script>
-</body>
+<style>
+:root{--bg:#091729;--card:#142d48;--muted:#b3cce2;--accent:#83dfff}body{background:radial-gradient(ellipse at top,#244c72,#081525 70%)!important}header,.bottom-nav{background:#112941!important;border-color:#4d82ac!important}.global-snow{position:fixed;inset:0;pointer-events:none;z-index:11000;overflow:hidden}.global-snow span{position:absolute;top:-30px;color:#e6faff;opacity:.65;animation:globalSnow linear infinite}@keyframes globalSnow{to{transform:translate(35px,110vh) rotate(180deg)}}.winter-main-pass{width:100%;padding:24px 12px;margin:8px 0 18px;border:1px solid #d2faff;border-radius:20px;background:linear-gradient(120deg,#174a82,#a5e9ff);color:white;font-size:23px;font-weight:900;text-shadow:0 2px 5px #14304e}.winter-main-pass small{display:block;font-size:12px;margin-top:6px}.winter-main-card{border:1px solid #77cfff66;border-radius:18px;background:linear-gradient(150deg,#294e70,#122941);color:white;padding:12px;text-align:center}.winter-main-card img{width:100%;height:120px;object-fit:contain}.winter-main-card b{display:block;margin:8px 0}#bp-entry-btn{display:none!important}#winter-profile-grid:empty{display:none}@media(prefers-reduced-motion:reduce){.global-snow{display:none}}
+</style><script>
+async function winterMainCases(){let grid=we('cases-grid');grid.textContent='Загрузка зимних кейсов…';try{await winterRequest();grid.innerHTML=Object.keys(winterState.catalog).map(t=>'<button class="winter-main-card" data-tier="'+t+'">'+wi(winterState.catalog[t][0])+'<b>'+winterState.labels[t]+'</b>🔑 '+(winterState.keys[t]||0)+'</button>').join('');grid.querySelectorAll('[data-tier]').forEach(b=>b.onclick=async()=>{winterView='cases';await winterShow();if(winterState)winterCase(b.dataset.tier)})}catch(e){grid.textContent=e.message}}
+async function winterProfile(){try{await winterRequest();we('winter-profile-grid').innerHTML=winterState.items.map(i=>'<div class="winter-main-card">'+wi(i)+'<b>'+i.name+' #'+i.serial+'</b>'+wm(i.price)+'<p><button onclick="winterProfileSell('+i.id+')">Продать NFT</button></p></div>').join('')}catch(e){we('winter-profile-grid').textContent=e.message}}
+async function winterProfileSell(id){if(!confirm('Продать NFT?')||winterBusy)return;winterBusy=true;try{let j=await winterRequest({op:'sell',id});alert(j.result);await winterProfile();fetchData()}catch(e){alert(e.message)}finally{winterBusy=false}}
+document.querySelector('#winter-panel > button').addEventListener('click',()=>{winterMainCases();if(we('section-profile').classList.contains('active'))winterProfile()});
+initCasesList=winterMainCases;
+winterMainCases();
+</script></body>
 </html>
