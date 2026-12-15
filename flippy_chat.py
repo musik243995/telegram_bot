@@ -95,6 +95,10 @@ def install(get_db,admin_ids=()):
             except TelegramAPIError:
                 photo_cache.pop(slug,None)
         urls=[f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"]
+        names={i["slug"]:i["name"] for group in CAT.values() for i in group}
+        import re
+        short=re.sub(r"[^a-z_]", "", names.get(slug,slug).lower().replace(" ","_"))
+        urls.extend([f"https://fragment.com/file/gifts/{slug}/thumb.webp",f"https://cdn.jsdelivr.net/gh/ssamy2/TG_Photos@main/webp/by_name/{short}.webp"])
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as session:
                 try:
@@ -113,7 +117,7 @@ def install(get_db,admin_ids=()):
                                 continue
                             data=await response.content.read(10000001)
                             if not data or len(data)>10000000: continue
-                        sent=await m.answer_photo(BufferedInputFile(data,filename=slug+".jpg"),caption=label,reply_markup=markup)
+                        sent=await m.answer_photo(BufferedInputFile(data,filename=slug+(".webp" if url.endswith(".webp") else ".jpg")),caption=label,reply_markup=markup)
                         if sent.photo: photo_cache[slug]=sent.photo[-1].file_id
                         return
                     except (aiohttp.ClientError,asyncio.TimeoutError,TelegramAPIError):
