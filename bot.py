@@ -647,6 +647,11 @@ def parse_sum(text_val):
     try: return int(float(text_val) * multiplier)
     except: return None
 
+@router.message(Command("myid"))
+async def show_my_id(message: Message, state: FSMContext):
+    await state.clear()
+    await message.answer(f"Ваш Telegram ID: {message.from_user.id}")
+
 @router.message(Command("start"))
 async def cmd_start(message: Message, command: CommandObject, state: FSMContext):
     await state.clear()
@@ -685,16 +690,26 @@ async def start_coin_exchange(message: Message, state: FSMContext):
     )
     await state.set_state(AdminStates.waiting_for_coin_exchange)
 
-@router.message(F.text.func(lambda t: isinstance(t,str) and (t.strip().casefold() in ("я","👤 профиль","/cancel") or t.strip().casefold().startswith("пер "))))
+@router.message(F.text.func(lambda t: isinstance(t,str) and (t.strip().casefold() in ("я","профиль","👤 профиль","/cancel") or t.strip().casefold().startswith("пер "))))
 async def recover_game_command(message: Message, state: FSMContext):
     await state.clear()
     text=message.text.strip().casefold()
     if text=="/cancel":
         await smart_answer(message,"✅ Режим ввода сброшен.")
-    elif text in ("я","👤 профиль"):
-        await msg_profile(message)
+    elif text in ("я","профиль","👤 профиль"):
+        try:
+            await msg_profile(message)
+        except Exception:
+            import logging
+            logging.exception("Profile failed uid=%s",message.from_user.id)
+            await message.answer("⚠️ Ошибка загрузки профиля. Код P01.")
     else:
-        await transfer_money(message)
+        try:
+            await transfer_money(message)
+        except Exception:
+            import logging
+            logging.exception("Transfer failed uid=%s",message.from_user.id)
+            await message.answer("⚠️ Ошибка перевода. Проверьте баланс перед повтором. Код T01.")
 
 @router.message(AdminStates.waiting_for_coin_exchange)
 async def process_coin_exchange(message: Message, state: FSMContext):
@@ -1142,9 +1157,9 @@ def format_profile(user_data):
     badge = " 🎬" if is_creat == 1 else ""
     return (
         f"👤 Профиль игрока: {display_name}{badge}\n\n"
-        f"💵 Баланс наличными: {balance:,} ¢ ({coins} койнов)\n"
-        f"🏦 В банке: {bank_balance:,} ¢\n"
-        f"📈 Вложено во флипинг: {invested:,} ¢\n"
+        f"💵 Баланс наличными: {balance or 0:,} ¢ ({coins} койнов)\n"
+        f"🏦 В банке: {bank_balance or 0:,} ¢\n"
+        f"📈 Вложено во флипинг: {invested or 0:,} ¢\n"
         f"🏢 Недвижимость: {apt_count}/10 шт.\n"
         f"👥 Приглашено друзей: {ref_count} шт."
     ).replace(",", " ")
