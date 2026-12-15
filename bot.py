@@ -105,8 +105,7 @@ def get_private_keyboard(is_creator_flag=False):
     kb = [
         [KeyboardButton(text="Капуста💸")],
         [KeyboardButton(text="👤 Профиль"), KeyboardButton(text="🏆 Топ")],
-        [KeyboardButton(text="🥷 Нычка")],
-        [KeyboardButton(text="⭐ Донат")],
+        [KeyboardButton(text="🥷 Нычка"), KeyboardButton(text="⭐ Донат")],
         [KeyboardButton(text="❄️ Флипи-пасс"), KeyboardButton(text="🎒 Инвентарь")],
         [KeyboardButton(text="📅 Календарь"), KeyboardButton(text="🔑 Кейсы")],
         [KeyboardButton(text="Прочее")]
@@ -125,8 +124,7 @@ def get_cabbage_keyboard():
 def get_other_keyboard():
     kb = [
         [KeyboardButton(text="🎁 Бонус"), KeyboardButton(text="👥 Рефералы")],
-        [KeyboardButton(text="📖 Помощь")],
-        [KeyboardButton(text="🪙 Обменять койны на баланс")],
+        [KeyboardButton(text="📖 Помощь"), KeyboardButton(text="🪙 Обменять койны на баланс")],
         [KeyboardButton(text="🔙 Назад")]
     ]
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
