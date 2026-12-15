@@ -20,7 +20,6 @@ CAT = json.loads(Path(__file__).with_name("flippy_catalog.json").read_text())
 TIERS = list(CAT)
 LABELS = dict(zip(TIERS, ["⚪ Обычный","🔵 Редкий","🟣 Эпический","🟡 Легендарный","🔴 Секретный","❄️ Зимний"]))
 def record_progress(c,u,k,amount):
-    c.execute("CREATE TABLE IF NOT EXISTS fp_chat_events(uid BIGINT,day DATE,kind TEXT,n BIGINT NOT NULL DEFAULT 0,PRIMARY KEY(uid,day,kind))")
     c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,%s) ON CONFLICT(uid,day,kind) DO UPDATE SET n=fp_chat_events.n+EXCLUDED.n",(u,k,amount))
 
 def install(get_db,admin_ids=()):
@@ -30,6 +29,15 @@ def install(get_db,admin_ids=()):
         db = get_db()
         try:
             c = db.cursor()
+            yield c
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+    def initialize():
+        with tx() as c:
             c.execute("""CREATE TABLE IF NOT EXISTS fp_chat_players(uid BIGINT PRIMARY KEY,xp INTEGER NOT NULL DEFAULT 0,premium BOOLEAN NOT NULL DEFAULT FALSE,last_day DATE);
             CREATE TABLE IF NOT EXISTS fp_chat_keys(uid BIGINT,tier TEXT,n INTEGER NOT NULL DEFAULT 0 CHECK(n>=0),PRIMARY KEY(uid,tier));
             CREATE TABLE IF NOT EXISTS fp_chat_serial(slug TEXT PRIMARY KEY,n BIGINT NOT NULL);
@@ -40,13 +48,8 @@ def install(get_db,admin_ids=()):
             CREATE TABLE IF NOT EXISTS fp_chat_calendar(uid BIGINT,day DATE,PRIMARY KEY(uid,day));
             CREATE TABLE IF NOT EXISTS fp_chat_quests(uid BIGINT,day DATE,kind TEXT,PRIMARY KEY(uid,day,kind));
             CREATE TABLE IF NOT EXISTS fp_chat_claims(uid BIGINT,level INTEGER,premium BOOLEAN,PRIMARY KEY(uid,level,premium));""")
-            yield c
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
-        finally:
-            db.close()
+            c.execute("CREATE INDEX IF NOT EXISTS fp_chat_items_owner_active ON fp_chat_items(uid,id DESC) WHERE NOT sold")
+    r.winter_initialize=initialize
     def kb(rows):
         return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=t,callback_data=d) for t,d in row] for row in rows])
     def player(c,u):
@@ -345,12 +348,12 @@ def install(get_db,admin_ids=()):
             t,name=winner
             try:
                 spin=await q.message.answer("❄️ Открываем кейс…")
-                for j,delay in enumerate([0.8,1.0,1.2,1.5]):
+                for j,delay in enumerate([0.25,0.35,0.45,0.6]):
                     await asyncio.sleep(delay)
                     names=[random.choice(CAT[t])["name"] for _ in range(3)]
                     if j==3: names[1]=name
                     await spin.edit_text(f"❄️ ЗИМНЯЯ РУЛЕТКА • {j+1}/4\n╭──────────────╮\n   {names[0]}\n▶ {names[1]} ◀\n   {names[2]}\n╰──────────────╯")
-                await asyncio.sleep(0.7)
+                await asyncio.sleep(0.2)
                 await spin.edit_text("🎉 Рулетка завершена!\n▶ "+name+" ◀")
             except TelegramAPIError:
                 pass
