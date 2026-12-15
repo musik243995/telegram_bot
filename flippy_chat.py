@@ -259,6 +259,29 @@ def install(get_db,admin_ids=()):
         markup=None
         winner=None
         photo_slug=None
+        result,markup,winner,photo_slug=mutate(u,a)
+        if winner:
+            t,name=winner
+            try:
+                spin=await q.message.answer("❄️ Открываем кейс…")
+                for j,delay in enumerate([0.8,1.0,1.2,1.5]):
+                    await asyncio.sleep(delay)
+                    names=[random.choice(CAT[t])["name"] for _ in range(3)]
+                    if j==3: names[1]=name
+                    await spin.edit_text(f"❄️ ЗИМНЯЯ РУЛЕТКА • {j+1}/4\n╭──────────────╮\n   {names[0]}\n▶ {names[1]} ◀\n   {names[2]}\n╰──────────────╯")
+                await asyncio.sleep(0.7)
+                await spin.edit_text("🎉 Рулетка завершена!\n▶ "+name+" ◀")
+            except TelegramAPIError:
+                pass
+        if photo_slug:
+            await gift_card(q.message,photo_slug,("🎉 ВЫИГРЫШ!\n\n" if winner else "")+result,markup)
+        elif result: await q.message.answer(result,reply_markup=markup)
+    def mutate(u,a):
+        op=a[1]
+        result=""
+        markup=None
+        winner=None
+        photo_slug=None
         with tx() as c:
             xp,p,last=player(c,u)
             if op=="daily":
@@ -340,20 +363,21 @@ def install(get_db,admin_ids=()):
                         result=f"{row[0]} #{row[1]}\n{LABELS[row[3]]}\nФон: {row[4]}\nЦена: {money(row[2])} ¢"
                         markup=kb([[("💰 Продать",f"fp:sell:{i}")]])
                     else: result="Предмет недоступен"
-        if winner:
-            t,name=winner
-            try:
-                spin=await q.message.answer("❄️ Открываем кейс…")
-                for j,delay in enumerate([0.8,1.0,1.2,1.5]):
-                    await asyncio.sleep(delay)
-                    names=[random.choice(CAT[t])["name"] for _ in range(3)]
-                    if j==3: names[1]=name
-                    await spin.edit_text(f"❄️ ЗИМНЯЯ РУЛЕТКА • {j+1}/4\n╭──────────────╮\n   {names[0]}\n▶ {names[1]} ◀\n   {names[2]}\n╰──────────────╯")
-                await asyncio.sleep(0.7)
-                await spin.edit_text("🎉 Рулетка завершена!\n▶ "+name+" ◀")
-            except TelegramAPIError:
-                pass
-        if photo_slug:
-            await gift_card(q.message,photo_slug,("🎉 ВЫИГРЫШ!\n\n" if winner else "")+result,markup)
-        elif result: await q.message.answer(result,reply_markup=markup)
+        return result,markup,winner,photo_slug
+    def web_state(u):
+        with tx() as c:
+            xp,p,last=player(c,u)
+            c.execute("SELECT tier,n FROM fp_chat_keys WHERE uid=%s",(u,))
+            keys=dict(c.fetchall())
+            c.execute("SELECT id,slug,name,serial,price,tier,background FROM fp_chat_items WHERE uid=%s AND NOT sold ORDER BY id DESC",(u,))
+            items=[dict(zip(("id","slug","name","serial","price","tier","background"),row)) for row in c.fetchall()]
+            c.execute("SELECT level,premium FROM fp_chat_claims WHERE uid=%s",(u,))
+            claims=c.fetchall()
+            c.execute("SELECT kind,n FROM fp_chat_events WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
+            counts=dict(c.fetchall())
+            c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
+            done=[x[0] for x in c.fetchall()]
+        return dict(xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=CAT,labels=LABELS,quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
+    r.winter_state=web_state
+    r.winter_mutate=mutate
     return r
