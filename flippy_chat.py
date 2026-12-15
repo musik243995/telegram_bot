@@ -61,6 +61,14 @@ def install(get_db):
             lines.append(f"{status} {name} • {min(n,target)}/{target} • +{xp} XP")
             if (p or not paid) and k not in claimed and n>=target: rows.append([(f"Забрать +{xp} XP",f"fp:quest:{k}")])
         await m.answer("\n".join(lines),reply_markup=kb(rows) if rows else None)
+    async def gift_card(m,slug,caption,markup):
+        for url in (f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"):
+            try:
+                await asyncio.wait_for(m.answer_photo(photo=url,caption=caption+"\n🖼 Изображение коллекции • игровой предмет",reply_markup=markup),timeout=12)
+                return
+            except (TelegramAPIError, asyncio.TimeoutError):
+                continue
+        await m.answer(caption+"\nИзображение временно недоступно.",reply_markup=markup)
     def money(n): return f"{n:,}".replace(","," ")
     def reward(l,p):
         return (LABELS[TIERS[l//10-1]]+" ×"+str(3 if p else 1)) if l%10==0 else money(l*1000000*(3 if p else 1))+" ¢"
@@ -78,7 +86,7 @@ def install(get_db):
             for l in levels:
                 status="✅" if (l,paid) in claimed else "🔒" if l>lv or (paid and not p) else "🎁"
                 value=("🔑×"+str(3 if paid else 1)) if l%10==0 else str(l*(3 if paid else 1))+"кк"
-                row.append((f"{status}{l}·{value}",f"fp:claim:{l}:{int(paid)}"))
+                row.append((f"{status}{value}",f"fp:claim:{l}:{int(paid)}"))
             rows.append(row)
         rows.append([("◀",f"fp:page:{max(0,page-1)}"),(f"{page+1}/10","fp:info"),("▶",f"fp:page:{min(9,page+1)}")])
         rows.append([("📜 Квесты","fp:quests"),("👑 Донат-пасс","fp:premium")])
@@ -145,6 +153,7 @@ def install(get_db):
         result=""
         markup=None
         winner=None
+        photo_slug=None
         with tx() as c:
             xp,p,last=player(c,u)
             if op=="daily":
@@ -193,6 +202,7 @@ def install(get_db):
                     i=c.fetchone()[0]
                     event(c,u,"open")
                     winner=(t,item["name"])
+                    photo_slug=item["slug"]
                     result=f"🎁 {item['name']} #{serial}\nРедкость: {LABELS[t]}\nФон: {bg}\nЦена: {money(item['price'])} ¢"
                     markup=kb([[("💰 Продать",f"fp:sell:{i}")],[("🎒 Инвентарь","fp:inv")]])
             elif op in ("item","sell"):
@@ -207,9 +217,10 @@ def install(get_db):
                         result="Продано за "+money(row[0])+" ¢"
                     else: result="Предмет недоступен"
                 else:
-                    c.execute("SELECT name,serial,price,tier,background FROM fp_chat_items WHERE id=%s AND uid=%s AND NOT sold",(i,u))
+                    c.execute("SELECT name,serial,price,tier,background,slug FROM fp_chat_items WHERE id=%s AND uid=%s AND NOT sold",(i,u))
                     row=c.fetchone()
                     if row:
+                        photo_slug=row[5]
                         result=f"{row[0]} #{row[1]}\n{LABELS[row[3]]}\nФон: {row[4]}\nЦена: {money(row[2])} ¢"
                         markup=kb([[("💰 Продать",f"fp:sell:{i}")]])
                     else: result="Предмет недоступен"
@@ -223,9 +234,10 @@ def install(get_db):
                     if j==3: names[1]=name
                     await spin.edit_text(f"❄️ ЗИМНЯЯ РУЛЕТКА • {j+1}/4\n╭──────────────╮\n   {names[0]}\n▶ {names[1]} ◀\n   {names[2]}\n╰──────────────╯")
                 await asyncio.sleep(0.7)
-                await spin.edit_text("🎉 ВЫИГРЫШ!\n\n"+result,reply_markup=markup)
-                return
+                await spin.edit_text("🎉 Рулетка завершена!\n▶ "+name+" ◀")
             except TelegramAPIError:
                 pass
-        if result: await q.message.answer(result,reply_markup=markup)
+        if photo_slug:
+            await gift_card(q.message,photo_slug,("🎉 ВЫИГРЫШ!\n\n" if winner else "")+result,markup)
+        elif result: await q.message.answer(result,reply_markup=markup)
     return r
