@@ -2888,7 +2888,7 @@ def api_uid(request) -> int:
 @web.middleware
 async def telegram_auth_middleware(request, handler):
     # Главная страница и статические файлы отдаются без проверки: initData подставит сам Telegram
-    if request.path == "/" or request.path == "/creator" or request.path == "/creator.html" or request.path.startswith("/cases/") or request.path.startswith("/music/"):
+    if request.path == "/" or request.path == "/creator" or request.path == "/creator.html" or request.path.startswith("/cases/") or request.path.startswith("/music/") or request.path.startswith("/winter-image/"):
         return await handler(request)
     if verify_init_data(request.headers.get("X-Init-Data", "")) is None:
         return web.json_response({"error": "Не авторизовано"}, status=401)
@@ -2896,6 +2896,48 @@ async def telegram_auth_middleware(request, handler):
 
 from flippy_chat import install as install_winter
 winter_router=install_winter(get_db,ADMIN_IDS)
+
+_winter_images={}
+_winter_image_locks={}
+async def winter_image(request):
+    import aiohttp
+    from flippy_chat import CAT
+    from PIL import Image
+    from io import BytesIO
+    slug=request.match_info["slug"]
+    if slug not in {i["slug"] for group in CAT.values() for i in group}:
+        raise web.HTTPNotFound()
+    lock=_winter_image_locks.setdefault(slug,asyncio.Lock())
+    async with lock:
+        cached=_winter_images.get(slug)
+        if cached and cached[0]>time.monotonic():
+            return web.Response(body=cached[1],content_type=cached[2],headers={"Cache-Control":"public, max-age=86400" if cached[2]=="image/webp" else "public, max-age=60"})
+        async def fetch_image(session,url):
+            try:
+                async with session.get(url) as resp:
+                    if resp.status!=200 or not resp.content_type.startswith("image/"): return None
+                    data=bytearray()
+                    async for chunk in resp.content.iter_chunked(65536):
+                        data.extend(chunk)
+                        if len(data)>5000000: return None
+                    with Image.open(BytesIO(data)) as im:
+                        im.load()
+                        im.thumbnail((320,320))
+                        out=BytesIO()
+                        im.convert("RGBA").save(out,"WEBP",quality=85)
+                        return out.getvalue()
+            except Exception:
+                return None
+        urls=[f"https://fragment.com/file/gifts/{slug}/thumb.webp",f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"]
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+            results=await asyncio.gather(*(fetch_image(session,url) for url in urls))
+        data=next((x for x in results if x),None)
+        if data:
+            _winter_images[slug]=(time.monotonic()+86400,data,"image/webp")
+            return web.Response(body=data,content_type="image/webp",headers={"Cache-Control":"public, max-age=86400"})
+        data=b'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect x="35" y="65" width="90" height="65" rx="8" fill="#6299bd"/><path d="M80 65V130M35 85H125" stroke="#d5f4ff" stroke-width="9"/><text x="80" y="150" text-anchor="middle" font-size="10" fill="#b3cce2">No preview</text></svg>'
+        _winter_images[slug]=(time.monotonic()+60,data,"image/svg+xml")
+        return web.Response(body=data,content_type="image/svg+xml",headers={"Cache-Control":"public, max-age=60"})
 
 async def winter_api(request):
     u=api_uid(request)
@@ -4619,6 +4661,7 @@ async def web_server():
     # Фоновая музыка WebApp
     music_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "music")
     app.router.add_static("/music/", path=music_dir, name="music")
+    app.router.add_get("/winter-image/{slug}", winter_image)
     app.router.add_get("/api/winter", winter_api)
     app.router.add_post("/api/winter", winter_api)
     app.router.add_get("/api/get_data", api_get_data)
