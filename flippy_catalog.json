@@ -3,34 +3,74 @@
     {
       "name": "Instant Ramen",
       "price": 250000000,
-      "weight": 50,
+      "weight": 32,
       "slug": "instantramen",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Homemade Cake",
+      "price": 300000000,
+      "slug": "homemadecake",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 23
+    },
+    {
       "name": "Lol Pop",
       "price": 400000000,
-      "weight": 30,
+      "weight": 16,
       "slug": "lolpop",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Cookie Heart",
+      "price": 450000000,
+      "slug": "cookieheart",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 11
+    },
+    {
       "name": "Ice Cream",
       "price": 550000000,
-      "weight": 15,
+      "weight": 7,
       "slug": "icecream",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "B-Day Candle",
+      "price": 600000000,
+      "slug": "bdaycandle",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 4.5
+    },
+    {
       "name": "Candy Cane",
       "price": 750000000,
-      "weight": 4.5,
+      "weight": 3,
       "slug": "candycane",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
+    },
+    {
+      "name": "Desk Calendar",
+      "price": 800000000,
+      "slug": "deskcalendar",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 2
+    },
+    {
+      "name": "Party Sparkler",
+      "price": 900000000,
+      "slug": "partysparkler",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 1
     },
     {
       "name": "Jelly Bunny",
@@ -45,34 +85,74 @@
     {
       "name": "Toy Bear",
       "price": 500000000,
-      "weight": 50,
+      "weight": 32,
       "slug": "toybear",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Berry Box",
+      "price": 650000000,
+      "slug": "berrybox",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 23
+    },
+    {
       "name": "Eternal Rose",
       "price": 800000000,
-      "weight": 30,
+      "weight": 16,
       "slug": "eternalrose",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Cupcake",
+      "price": 900000000,
+      "slug": "cupcake",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 11
+    },
+    {
       "name": "Diamond Ring",
       "price": 1200000000,
-      "weight": 15,
+      "weight": 7,
       "slug": "diamondring",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Love Candle",
+      "price": 1300000000,
+      "slug": "lovecandle",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 4.5
+    },
+    {
       "name": "Rare Bird",
       "price": 1500000000,
-      "weight": 4.5,
+      "weight": 3,
       "slug": "rarebird",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
+    },
+    {
+      "name": "Bunny Muffin",
+      "price": 1600000000,
+      "slug": "bunnymuffin",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 2
+    },
+    {
+      "name": "Spiced Wine",
+      "price": 1900000000,
+      "slug": "spicedwine",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 1
     },
     {
       "name": "Electric Skull",
@@ -87,34 +167,74 @@
     {
       "name": "Perfume Bottle",
       "price": 1000000000,
-      "weight": 50,
+      "weight": 32,
       "slug": "perfumebottle",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Vintage Cigar",
+      "price": 1200000000,
+      "slug": "vintagecigar",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 23
+    },
+    {
       "name": "Mini Oscar",
       "price": 1500000000,
-      "weight": 30,
+      "weight": 16,
       "slug": "minioscar",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Signet Ring",
+      "price": 1700000000,
+      "slug": "signetring",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 11
+    },
+    {
       "name": "Magic Potion",
       "price": 2000000000,
-      "weight": 15,
+      "weight": 7,
       "slug": "magicpotion",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Sakura Flower",
+      "price": 2400000000,
+      "slug": "sakuraflower",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 4.5
+    },
+    {
       "name": "Swiss Watch",
       "price": 3000000000,
-      "weight": 4.5,
+      "weight": 3,
       "slug": "swisswatch",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
+    },
+    {
+      "name": "Crystal Ball",
+      "price": 3300000000,
+      "slug": "crystalball",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 2
+    },
+    {
+      "name": "Flying Broom",
+      "price": 3800000000,
+      "slug": "flyingbroom",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 1
     },
     {
       "name": "Kissed Frog",
@@ -129,34 +249,74 @@
     {
       "name": "Scared Cat",
       "price": 1000000000,
-      "weight": 50,
+      "weight": 32,
       "slug": "scaredcat",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Genie Lamp",
+      "price": 1800000000,
+      "slug": "genielamp",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 23
+    },
+    {
       "name": "Astral Shard",
       "price": 2500000000,
-      "weight": 30,
+      "weight": 16,
       "slug": "astralshard",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Ion Gem",
+      "price": 3000000000,
+      "slug": "iongem",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 11
+    },
+    {
       "name": "Precious Peach",
       "price": 4000000000,
-      "weight": 15,
+      "weight": 7,
       "slug": "preciouspeach",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Neko Helmet",
+      "price": 4500000000,
+      "slug": "nekohelmet",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 4.5
+    },
+    {
       "name": "Loot Bag",
       "price": 5500000000,
-      "weight": 4.5,
+      "weight": 3,
       "slug": "lootbag",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
+    },
+    {
+      "name": "Sharp Tongue",
+      "price": 6000000000,
+      "slug": "sharptongue",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 2
+    },
+    {
+      "name": "Bonded Ring",
+      "price": 6800000000,
+      "slug": "bondedring",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 1
     },
     {
       "name": "Durov's Cap",
@@ -171,34 +331,74 @@
     {
       "name": "Algorithm Cup",
       "price": 10000000000,
-      "weight": 50,
+      "weight": 32,
       "slug": "algorithmcup",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Heroic Helmet",
+      "price": 15000000000,
+      "slug": "heroichelmet",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 23
+    },
+    {
       "name": "Durov's Figurine",
       "price": 25000000000,
-      "weight": 30,
+      "weight": 16,
       "slug": "durovsfigurine",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Top Hat",
+      "price": 35000000000,
+      "slug": "tophat",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 11
+    },
+    {
       "name": "Resistance Dog",
       "price": 50000000000,
-      "weight": 15,
+      "weight": 7,
       "slug": "resistancedog",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Diamond Crown",
+      "price": 65000000000,
+      "slug": "diamondcrown",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 4.5
+    },
+    {
       "name": "Heart Locket",
       "price": 100000000000,
-      "weight": 4.5,
+      "weight": 3,
       "slug": "heartlocket",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
+    },
+    {
+      "name": "Artisan Brick",
+      "price": 120000000000,
+      "slug": "artisanbrick",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 2
+    },
+    {
+      "name": "Gem Signet",
+      "price": 150000000000,
+      "slug": "gemsignet",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 1
     },
     {
       "name": "Plush Pepe",
@@ -213,39 +413,79 @@
     {
       "name": "Winter Wreath",
       "price": 10000000000,
-      "weight": 35,
+      "weight": 24,
       "slug": "winterwreath",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Jingle Bells",
+      "price": 11000000000,
+      "slug": "jinglebells",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 20
+    },
+    {
       "name": "Snow Mittens",
       "price": 12000000000,
-      "weight": 25,
+      "weight": 16,
       "slug": "snowmittens",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Ginger Cookie",
+      "price": 13000000000,
+      "slug": "gingercookie",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 12
+    },
+    {
       "name": "Snow Globe",
       "price": 14000000000,
-      "weight": 20,
+      "weight": 9,
       "slug": "snowglobe",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Xmas Stocking",
+      "price": 15000000000,
+      "slug": "xmasstocking",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 7
+    },
+    {
+      "name": "Holiday Drink",
+      "price": 16000000000,
+      "slug": "holidaydrink",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 5
+    },
+    {
       "name": "Santa Hat",
       "price": 17000000000,
-      "weight": 15,
+      "weight": 3.5,
       "slug": "santahat",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
     },
     {
+      "name": "Sleigh Bell",
+      "price": 19000000000,
+      "slug": "sleighbell",
+      "image_source": "https://nft.fragment.com/gift/",
+      "status": "requires_asset_validation",
+      "weight": 2.5
+    },
+    {
       "name": "Plush Pepe",
       "price": 20000000000,
-      "weight": 5,
+      "weight": 1,
       "slug": "plushpepe",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation"
