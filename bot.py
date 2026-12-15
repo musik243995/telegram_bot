@@ -2928,7 +2928,10 @@ async def winter_image(request):
                         return out.getvalue()
             except Exception:
                 return None
-        urls=[f"https://fragment.com/file/gifts/{slug}/thumb.webp",f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"]
+        import re
+        name=next(i["name"] for group in CAT.values() for i in group if i["slug"]==slug)
+        short=re.sub(r"[^a-z_]", "", name.lower().replace(" ","_"))
+        urls=[f"https://cdn.jsdelivr.net/gh/ssamy2/TG_Photos@main/webp/by_name/{short}.webp",f"https://raw.githubusercontent.com/ssamy2/TG_Photos/main/webp/by_name/{short}.webp",f"https://fragment.com/file/gifts/{slug}/thumb.webp",f"https://nft.fragment.com/gift/{slug}-1.webp",f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-2.medium.jpg",f"https://nft.fragment.com/gift/{slug}-10.medium.jpg"]
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
             results=await asyncio.gather(*(fetch_image(session,url) for url in urls))
         data=next((x for x in results if x),None)
