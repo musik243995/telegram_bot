@@ -8,6 +8,12 @@ from pathlib import Path
 from contextlib import contextmanager
 from aiogram import Router, F
 from aiogram.filters import Command
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+class GiftFlow(StatesGroup):
+    recipient=State()
+    number=State()
+    confirm=State()
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 CAT = json.loads(Path(__file__).with_name("flippy_catalog.json").read_text())
@@ -185,14 +191,14 @@ def install(get_db,admin_ids=()):
         from datetime import datetime,timezone
         now=datetime.now(timezone.utc).date()
         with tx() as c:
-            c.execute("SELECT day FROM fp_chat_calendar WHERE uid=%s AND day>= %s",(u,now.replace(day=1)))
-            days={x[0].day for x in c.fetchall() if x[0].month==now.month}
+            c.execute("SELECT day FROM fp_chat_calendar WHERE uid=%s ORDER BY day",(u,))
+            days=set(range(1,len(c.fetchall())+1))
             _,_,last=player(c,u)
-            if last==now: days.add(now.day)
+            next_day=len(days)+1 if last!=now else 0
         rows=[]
         for start in range(1,32,5):
-            rows.append([(f"{d}"+("✅" if d in days else "🎁" if d==now.day else "🔒"),"fp:daily" if d==now.day else "fp:info") for d in range(start,min(start+5,32))])
-        await m.answer(f"❄️ ЗИМНИЙ КАЛЕНДАРЬ • {now:%m.%Y}\n🎁 Сегодня • ✅ Получено • 🔒 Закрыто\nОдин случайный ключ в день (UTC).",reply_markup=kb(rows))
+            rows.append([(f"{d}"+("✅" if d in days else "🎁" if d==next_day else "🔒"),"fp:daily" if d==next_day else "fp:info") for d in range(start,min(start+5,32))])
+        await m.answer(f"❄️ ЗИМНИЙ КАЛЕНДАРЬ • 31 день\n🎁 Сегодня • ✅ Получено • 🔒 Закрыто\nОдин случайный ключ в день (UTC).",reply_markup=kb(rows))
     @r.message(F.text=="🔑 Кейсы",F.chat.type=="private")
     async def cases(m):
         await case_menu(m,m.from_user.id)
@@ -203,9 +209,9 @@ def install(get_db,admin_ids=()):
         await m.answer("🔑 Коллекционные кейсы",reply_markup=kb([[(f"{LABELS[t]} • {counts.get(t,0)}",f"fp:open:{t}")] for t in TIERS]))
     async def inventory(m,u):
         with tx() as c:
-            c.execute("SELECT id,name,serial,price FROM fp_chat_items WHERE uid=%s AND NOT sold ORDER BY id DESC LIMIT 30",(u,))
+            c.execute("SELECT id,name,serial,price FROM fp_chat_items WHERE uid=%s AND NOT sold ORDER BY id DESC",(u,))
             items=c.fetchall()
-        await m.answer("🎒 Инвентарь"+("" if items else " пуст"),reply_markup=kb([[(f"{n} #{s} • {money(p)}",f"fp:item:{i}")] for i,n,s,p in items]) if items else None)
+        await m.answer("🎒 Инвентарь"+("" if items else " пуст"),reply_markup=kb([[(f"{j}. {n} #{s} • {money(p)}",f"fp:item:{i}")] for j,(i,n,s,p) in enumerate(items[:90],1)]+[[("🎁 Подарить NFT","fp:gift")]]) if items else None)
     @r.message(F.text=="🎒 Инвентарь",F.chat.type=="private")
     async def inv(m): await inventory(m,m.from_user.id)
     @r.message(Command("fpkeys"),F.chat.type=="private")
@@ -232,6 +238,81 @@ def install(get_db,admin_ids=()):
             player(c,int(parts[1]))
             c.execute("UPDATE fp_chat_players SET premium=TRUE WHERE uid=%s",(int(parts[1]),))
         await m.answer("👑 Премиум активирован")
+    @r.callback_query(F.data=="fp:gift",F.message.chat.type=="private")
+    async def gift_start(q,state:FSMContext):
+        await state.clear()
+        await state.set_state(GiftFlow.recipient)
+        await q.answer()
+        await q.message.answer("Введите @username получателя. Для отмены напишите отмена.")
+    @r.message(GiftFlow.recipient,F.chat.type=="private")
+    async def gift_recipient(m,state:FSMContext):
+        t=(m.text or "").strip()
+        if t.casefold() in ("отмена","/cancel","/start","я","профиль"):
+            await state.clear(); await m.answer("Передача отменена."); return
+        with tx() as c:
+            c.execute("SELECT user_id,username FROM users WHERE LOWER(username)=LOWER(%s) AND COALESCE(banned,0)=0",(t.lstrip("@"),))
+            row=c.fetchone()
+            c.execute("SELECT id,name,serial FROM fp_chat_items WHERE uid=%s AND NOT sold ORDER BY id DESC",(m.from_user.id,))
+            items=c.fetchall()
+        if not row or row[0]==m.from_user.id:
+            await m.answer("Получатель не найден или это вы. Введите другой @username."); return
+        if not items:
+            await state.clear(); await m.answer("Инвентарь пуст."); return
+        await state.update_data(target=row[0],target_name=row[1],ids=[x[0] for x in items])
+        await state.set_state(GiftFlow.number)
+        for start in range(0,len(items),50):
+            await m.answer("\n".join(f"{j+1}. {n} #{serial}" for j,(_,n,serial) in enumerate(items[start:start+50],start)))
+        await m.answer("Введите номер NFT из списка или отмена.")
+    @r.message(GiftFlow.number,F.chat.type=="private")
+    async def gift_number(m,state:FSMContext):
+        t=(m.text or "").strip()
+        if t.casefold() in ("отмена","/cancel","/start","я","профиль"):
+            await state.clear(); await m.answer("Передача отменена."); return
+        d=await state.get_data()
+        if not t.isdigit() or not 1<=int(t)<=len(d["ids"]):
+            await m.answer("Введите корректный номер NFT."); return
+        i=d["ids"][int(t)-1]
+        with tx() as c:
+            c.execute("SELECT name,serial FROM fp_chat_items WHERE id=%s AND uid=%s AND NOT sold",(i,m.from_user.id))
+            row=c.fetchone()
+        if not row:
+            await state.clear(); await m.answer("NFT уже недоступен."); return
+        import secrets
+        token=secrets.token_hex(8)
+        await state.update_data(item=i,token=token)
+        await state.set_state(GiftFlow.confirm)
+        await m.answer(f"Вы точно хотите подарить {row[0]} #{row[1]} игроку @{d['target_name']}?",reply_markup=kb([[("Да",f"gift:yes:{token}"),("Отмена",f"gift:no:{token}")]]))
+    @r.message(GiftFlow.confirm,F.chat.type=="private")
+    async def gift_wait(m,state:FSMContext):
+        if (m.text or "").strip().casefold() in ("отмена","/cancel","/start","я","профиль"):
+            await state.clear(); await m.answer("Передача отменена.")
+        else: await m.answer("Нажмите Да или Отмена под подтверждением.")
+    @r.callback_query(F.data.startswith("gift:"),F.message.chat.type=="private")
+    async def gift_finish(q,state:FSMContext):
+        d=await state.get_data()
+        if await state.get_state()!=GiftFlow.confirm.state or q.data.split(":")[-1]!=d.get("token"):
+            await q.answer("Подтверждение устарело"); return
+        await state.clear()
+        await q.answer()
+        if q.data.startswith("gift:no:"):
+            await q.message.edit_text("Передача отменена."); return
+        u=q.from_user.id
+        with tx() as c:
+            c.execute("SELECT user_id FROM users WHERE user_id=%s AND COALESCE(banned,0)=0",(d["target"],))
+            if not c.fetchone(): row=None
+            else:
+                c.execute("UPDATE fp_chat_items SET uid=%s WHERE id=%s AND uid=%s AND NOT sold RETURNING name,serial,price,tier,background,slug",(d["target"],d["item"],u))
+                row=c.fetchone()
+        if not row:
+            await q.message.edit_text("Передача не выполнена: NFT или получатель недоступен."); return
+        await q.message.edit_text(f"NFT {row[0]} #{row[1]} подарен @{d['target_name']}.")
+        class Recipient:
+            async def answer_photo(self,*args,**kwargs): return await q.bot.send_photo(d["target"],*args,**kwargs)
+            async def answer(self,*args,**kwargs): return await q.bot.send_message(d["target"],*args,**kwargs)
+        try:
+            await gift_card(Recipient(),row[5],f"🎁 Вам подарили NFT!\nОт: {q.from_user.full_name}\n{row[0]} #{row[1]}\n{LABELS[row[3]]}\nФон: {row[4]}\nЦена: {money(row[2])} ¢\nЭтот NFT добавлен в ваш инвентарь.",None)
+        except TelegramAPIError:
+            await q.message.answer("NFT передан, но уведомление получателю не доставлено.")
     @r.callback_query(F.data.startswith("fp:"),F.message.chat.type=="private")
     async def action(q):
         u=q.from_user.id
@@ -285,6 +366,8 @@ def install(get_db,admin_ids=()):
         with tx() as c:
             xp,p,last=player(c,u)
             if op=="daily":
+                c.execute("SELECT COUNT(*) FROM fp_chat_calendar WHERE uid=%s",(u,))
+                if c.fetchone()[0]>=31: return "Все 31 награда получены",None,None,None
                 c.execute("UPDATE fp_chat_players SET last_day=(NOW() AT TIME ZONE 'UTC')::date,xp=xp+%s WHERE uid=%s AND (last_day IS NULL OR last_day<(NOW() AT TIME ZONE 'UTC')::date) RETURNING uid",(200 if p else 100,u))
                 if c.fetchone():
                     t=random.choices(TIERS,weights=[59,25,10,4.5,.5,1])[0]
@@ -322,7 +405,7 @@ def install(get_db,admin_ids=()):
                     else:
                         if l%10==0: key(c,u,TIERS[l//10-1],3 if premium else 1)
                         else:
-                            c.execute("UPDATE users SET balance=balance+%s WHERE user_id=%s",(cash(l,premium),u))
+                            c.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(cash(l,premium),u))
                             if c.rowcount!=1: raise RuntimeError("User not registered")
                         result="🎁 Получено: "+reward(l,premium)
             elif op=="open" and a[2] in CAT:
