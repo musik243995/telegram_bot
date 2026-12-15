@@ -4772,6 +4772,7 @@ async def company_accrual_loop():
 
 async def main():
     init_db()
+    winter_router.winter_initialize()
     from flippy_chat import install
     repair_db=get_db()
     try:
