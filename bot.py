@@ -262,8 +262,12 @@ def init_db():
             coins BIGINT DEFAULT 0
         )
     """)
-    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS cases_opened INTEGER DEFAULT 0")
-    cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_case_open_ts DOUBLE PRECISION DEFAULT 0")
+    cursor.execute("SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users' AND column_name='cases_opened'")
+    if not cursor.fetchone():
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS cases_opened INTEGER DEFAULT 0")
+    cursor.execute("SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='users' AND column_name='last_case_open_ts'")
+    if not cursor.fetchone():
+        cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS last_case_open_ts DOUBLE PRECISION DEFAULT 0")
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS user_achievements (
             user_id BIGINT,
@@ -4771,7 +4775,10 @@ async def company_accrual_loop():
         await asyncio.sleep(1)
 
 async def main():
-    init_db()
+    try:
+        init_db()
+    except psycopg2.errors.QueryCanceled:
+        print("Startup schema migration timed out; continuing with existing database", flush=True)
     try:
         winter_router.winter_initialize()
     except Exception:
