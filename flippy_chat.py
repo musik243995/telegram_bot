@@ -64,19 +64,33 @@ def install(get_db):
     def money(n): return f"{n:,}".replace(","," ")
     def reward(l,p):
         return (LABELS[TIERS[l//10-1]]+" ×"+str(3 if p else 1)) if l%10==0 else money(l*1000000*(3 if p else 1))+" ¢"
-    async def show(m,u,page=0):
+    async def show(m,u,page=0,edit=False):
         with tx() as c:
             xp,p,_=player(c,u)
+            c.execute("SELECT level,premium FROM fp_chat_claims WHERE uid=%s",(u,))
+            claimed=set(c.fetchall())
         lv=min(50,xp//100)
-        rows=[]
-        lines=["❄️ ФЛИПИ-ПАСС • ЗИМНЯЯ СКАЗКА",f"Уровень {lv}/50 • XP {xp}", "▰"* (lv//5)+"▱"*(10-lv//5),"","Бесплатная / 👑 Премиум"]
-        for l in range(page*5+1,page*5+6):
-            lines.append(f"{l:02} | {reward(l,False)} / {reward(l,True)}")
-            if l<=lv:
-                rows.append([(f"🎁 {l}",f"fp:claim:{l}:0"),(f"👑 {l}" if p else "🔒",f"fp:claim:{l}:1")])
-        rows.append([("◀",f"fp:page:{max(0,page-1)}"),("▶",f"fp:page:{min(9,page+1)}")])
+        levels=list(range(page*5+1,page*5+6))
+        rows=[[("🆓 Бесплатная дорожка","fp:info")]]
+        for paid in (False,True):
+            if paid: rows.append([("👑 Премиальная дорожка","fp:premium")])
+            row=[]
+            for l in levels:
+                status="✅" if (l,paid) in claimed else "🔒" if l>lv or (paid and not p) else "🎁"
+                value=("🔑×"+str(3 if paid else 1)) if l%10==0 else str(l*(3 if paid else 1))+"кк"
+                row.append((f"{status}{l}·{value}",f"fp:claim:{l}:{int(paid)}"))
+            rows.append(row)
+        rows.append([("◀",f"fp:page:{max(0,page-1)}"),(f"{page+1}/10","fp:info"),("▶",f"fp:page:{min(9,page+1)}")])
         rows.append([("📜 Квесты","fp:quests"),("👑 Донат-пасс","fp:premium")])
-        await m.answer("\n".join(lines),reply_markup=kb(rows))
+        rows.append([("🔑 Кейсы","fp:cases"),("📅 Календарь","fp:calendar")])
+        msg=f"❄️ ФЛИПИ-ПАСС\nУровень {lv}/50 • XP {xp}\n"+"▰"*(lv//5)+"▱"*(10-lv//5)
+        if edit:
+            try:
+                await m.edit_text(msg,reply_markup=kb(rows))
+                return
+            except TelegramAPIError:
+                pass
+        await m.answer(msg,reply_markup=kb(rows))
     @r.message(F.text=="❄️ Флипи-пасс",F.chat.type=="private")
     async def pass_menu(m): await show(m,m.from_user.id)
     @r.message(F.text=="📅 Календарь",F.chat.type=="private")
@@ -84,8 +98,10 @@ def install(get_db):
         await m.answer("❄️ Зимний календарь • один ключ в сутки",reply_markup=kb([[("🎁 Забрать ключ","fp:daily")]]))
     @r.message(F.text=="🔑 Кейсы",F.chat.type=="private")
     async def cases(m):
+        await case_menu(m,m.from_user.id)
+    async def case_menu(m,u):
         with tx() as c:
-            c.execute("SELECT tier,n FROM fp_chat_keys WHERE uid=%s",(m.from_user.id,))
+            c.execute("SELECT tier,n FROM fp_chat_keys WHERE uid=%s",(u,))
             counts=dict(c.fetchall())
         await m.answer("🔑 Коллекционные кейсы",reply_markup=kb([[(f"{LABELS[t]} • {counts.get(t,0)}",f"fp:open:{t}")] for t in TIERS]))
     async def inventory(m,u):
@@ -113,7 +129,12 @@ def install(get_db):
         op=a[1]
         await q.answer()
         if op=="page":
-            await show(q.message,u,max(0,min(9,int(a[2])))); return
+            await show(q.message,u,max(0,min(9,int(a[2]))),edit=True); return
+        if op=="info": return
+        if op=="cases":
+            await case_menu(q.message,u); return
+        if op=="calendar":
+            await calendar(q.message); return
         if op=="premium":
             contact=os.getenv("FLIPPY_OWNER_USERNAME","")
             await q.message.answer("👑 Донат Флипи-пасс: активация создателем. "+("Контакт: "+contact if contact else "Контакт пока не настроен.")); return
@@ -160,16 +181,18 @@ def install(get_db):
             elif op=="open" and a[2] in CAT:
                 t=a[2]
                 c.execute("UPDATE fp_chat_keys SET n=n-1 WHERE uid=%s AND tier=%s AND n>0 RETURNING n",(u,t))
-                if not c.fetchone(): result="Нет ключа"
+                if not c.fetchone():
+                    result="🔒 Нет ключа этого типа. Получи ключ в календаре или пассе."
+                    markup=kb([[("📅 Календарь","fp:calendar"),("❄️ Пасс","fp:page:0")]])
                 else:
                     item=random.choices(CAT[t],weights=[i["weight"] for i in CAT[t]])[0]
                     c.execute("INSERT INTO fp_chat_serial VALUES(%s,1) ON CONFLICT(slug) DO UPDATE SET n=fp_chat_serial.n+1 RETURNING n",(item["slug"],))
                     serial=c.fetchone()[0]
                     bg=random.choice(["Ледяной синий","Северное сияние","Снежный белый","Рубиновый","Полярная ночь","Золотой"])
                     c.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",(u,item["slug"],item["name"],serial,item["price"],t,bg))
+                    i=c.fetchone()[0]
                     event(c,u,"open")
                     winner=(t,item["name"])
-                    i=c.fetchone()[0]
                     result=f"🎁 {item['name']} #{serial}\nРедкость: {LABELS[t]}\nФон: {bg}\nЦена: {money(item['price'])} ¢"
                     markup=kb([[("💰 Продать",f"fp:sell:{i}")],[("🎒 Инвентарь","fp:inv")]])
             elif op in ("item","sell"):
