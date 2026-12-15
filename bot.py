@@ -25,7 +25,7 @@ if not API_TOKEN:
 bot = Bot(token=API_TOKEN)
 router = Router()
 dp = Dispatcher()
-dp.include_router(router)
+
 
 # --- ЗАЩИТА ОТ ДВОЙНОГО ОТКРЫТИЯ КЕЙСА ---
 # Минимальный интервал между открытиями кейсов одного пользователя (сек).
@@ -107,6 +107,8 @@ def get_private_keyboard(is_creator_flag=False):
         [KeyboardButton(text="👤 Профиль"), KeyboardButton(text="🏆 Топ")],
         [KeyboardButton(text="🥷 Нычка"), KeyboardButton(text="🔫 Банда")],
         [KeyboardButton(text="🏪 Магазин"), KeyboardButton(text="⭐ Донат")],
+        [KeyboardButton(text="❄️ Флипи-пасс"), KeyboardButton(text="🎒 Инвентарь")],
+        [KeyboardButton(text="📅 Календарь"), KeyboardButton(text="🔑 Кейсы")],
         [KeyboardButton(text="Прочее")]
     ]
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
@@ -4658,6 +4660,9 @@ async def company_accrual_loop():
 
 async def main():
     init_db()
+    from flippy_chat import install
+    dp.include_router(install(get_db))
+    dp.include_router(router)
     
     from aiogram.types import MenuButtonWebApp, WebAppInfo
     # Меняем версию URL, чтобы Telegram принудительно перекачивал WebApp при деплое
