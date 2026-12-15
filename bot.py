@@ -536,7 +536,7 @@ def update_quest_progress(user_id, quest_type, amount=1):
         elif quest_type == 3 and new_progress >= 1_000_000: reward, is_done = 1_500_000, 1
 
     if is_done == 1 and completed == 0:
-        cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (reward, user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
         cursor.execute("UPDATE user_quests SET progress = %s, completed = 1 WHERE user_id = %s AND day_num = %s AND quest_id = %s", (new_progress, user_id, day_num, quest_type))
     else:
         cursor.execute("UPDATE user_quests SET progress = %s WHERE user_id = %s AND day_num = %s AND quest_id = %s", (new_progress, user_id, day_num, quest_type))
@@ -575,7 +575,7 @@ async def check_ban_and_register(message: Message, command: CommandObject = None
             )
             if ref_id != 0:
                 cursor.execute(
-                    "UPDATE users SET balance = balance + 1000000, ref_count = ref_count + 1 WHERE user_id = %s",
+                    "UPDATE users SET balance = COALESCE(balance, 0) + 1000000, ref_count = ref_count + 1 WHERE user_id = %s",
                     (ref_id,)
                 )
 
@@ -910,7 +910,7 @@ async def cmd_obran(message: Message):
 
     cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s", (amount, user_id))
     if remainder > 0:
-        cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (remainder, user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (remainder, user_id))
     conn.commit()
     conn.close()
 
@@ -957,7 +957,7 @@ async def callback_claim_drop(callback: CallbackQuery):
 
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (drop["per_user"], user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (drop["per_user"], user_id))
     conn.commit()
     conn.close()
 
@@ -1142,7 +1142,7 @@ async def callback_gang_rob(callback: CallbackQuery):
     cursor = conn.cursor()
     if success:
         payout = 1_500_000
-        cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (payout, user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (payout, user_id))
         conn.commit()
         conn.close()
         update_quest_progress(user_id, 1, 1)
@@ -1281,7 +1281,7 @@ async def cb_ach_claim(callback: CallbackQuery):
         conn.close()
         await callback.answer("❌ Это достижение уже забрано или ещё не выполнено", show_alert=True)
         return
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (a["reward"], user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (a["reward"], user_id))
     check_achievements(cursor, user_id)  # новые достижения могли разблокироваться
     conn.commit()
     conn.close()
@@ -1498,7 +1498,7 @@ async def sell_resources(callback: CallbackQuery):
     if b == 0 and m == 0 and st == 0:
         conn.close(); await callback.answer("❌ Нет ресурсов для продажи!", show_alert=True); return
     payout = (b * 1000) + (m * 5000) + (st * 10000)
-    cursor.execute("UPDATE users SET balance = balance + %s, bottles = 0, metal = 0, stolen = 0 WHERE user_id = %s", (payout, user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s, bottles = 0, metal = 0, stolen = 0 WHERE user_id = %s", (payout, user_id))
     cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
     new_bal, nb, nm, ns = cursor.fetchone()
     conn.commit(); conn.close()
@@ -1648,7 +1648,7 @@ async def callback_claim_company(callback: CallbackQuery):
 
         # Забираем накопленную прибыль
         cursor.execute(
-            "UPDATE users SET balance = balance + %s WHERE user_id = %s",
+            "UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s",
             (int(earned_bal), user_id)
         )
         if cursor.rowcount == 0:
@@ -1812,7 +1812,7 @@ async def casino_roulette(message: Message):
         except: pass
 
     net_profit = payout - amount if won else -amount
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (net_profit, user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net_profit, user_id))
     conn.commit()
     cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
     new_bal = cursor.fetchone()[0]
@@ -1845,7 +1845,7 @@ async def casino_poker(message: Message):
 
     won = random.choice([True, False])
     net = amount if won else -amount
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (net, user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net, user_id))
     conn.commit()
     cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
     new_bal = cursor.fetchone()[0]
@@ -1883,7 +1883,7 @@ async def game_darts(message: Message):
     mult = 2 if mode == "центр" else 3
     net = (amount * mult) - amount if won else -amount
 
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (net, user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net, user_id))
     conn.commit()
     cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
     new_bal = cursor.fetchone()[0]
@@ -1917,7 +1917,7 @@ async def game_basketball(message: Message):
     won = msg_dice.dice.value in [4, 5]
     net = amount if won else -amount
 
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (net, user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net, user_id))
     conn.commit()
     cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
     new_bal = cursor.fetchone()[0]
@@ -2012,7 +2012,7 @@ async def transfer_money(message: Message):
         return
 
     cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s", (amount, sender_id))
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (amount, target_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (amount, target_id))
     if target_id != sender_id and cursor.rowcount == 1:
         from flippy_chat import record_progress
         record_progress(cursor,sender_id,"transfer",amount)
@@ -2187,7 +2187,7 @@ async def sell_apartment(callback: CallbackQuery):
     if sell_price < 1: sell_price = 1
 
     cursor.execute("DELETE FROM user_apartments WHERE id = %s", (apt_id,))
-    cursor.execute("UPDATE users SET balance = balance + %s, invested = invested - %s WHERE user_id = %s", (sell_price, price, user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s, invested = invested - %s WHERE user_id = %s", (sell_price, price, user_id))
     conn.commit()
 
     cursor.execute("SELECT id, apartment_name, price FROM user_apartments WHERE user_id = %s", (user_id,))
@@ -2224,7 +2224,7 @@ async def text_bonus(message: Message):
         conn.close()
         return
     
-    cursor.execute("UPDATE users SET balance = balance + 500000, last_bonus = %s WHERE user_id = %s", (time.time(), user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + 500000, last_bonus = %s WHERE user_id = %s", (time.time(), user_id))
     conn.commit()
     conn.close()
     await message.answer("🎉 Бонус получен: +500 000 ¢!")
@@ -2278,7 +2278,7 @@ async def activate_promo_code(message: Message):
     reward = promo[0]
     cursor.execute("INSERT INTO user_promo (user_id, code) VALUES (%s, %s)", (user_id, code))
     cursor.execute("UPDATE promo_codes SET activations_left = activations_left - 1 WHERE code = %s", (code,))
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (reward, user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
     conn.commit()
     conn.close()
     
@@ -2481,7 +2481,7 @@ async def callback_creator_salary(callback: CallbackQuery):
     creator_salary_cooldowns[user_id] = now
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("UPDATE users SET balance = balance + 500000000 WHERE user_id = %s", (user_id,))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + 500000000 WHERE user_id = %s", (user_id,))
     conn.commit()
     conn.close()
     await callback.answer("💼 ЗП получена: +500кк ¢!", show_alert=True)
@@ -2640,7 +2640,7 @@ async def admin_balance_process(message: Message, state: FSMContext):
             await message.answer("❌ Игрок не найден.")
             conn.close()
             return
-        cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (amount, uid))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (amount, uid))
         conn.commit()
         conn.close()
         await state.clear()
@@ -2937,7 +2937,7 @@ async def api_get_data(request):
     cursor = conn.cursor()
     cursor.execute("SELECT balance, COALESCE(coins, 0), COALESCE(cases_opened, 0) FROM users WHERE user_id = %s", (user_id,))
     row = cursor.fetchone()
-    balance = row[0] if row else 10000
+    balance = (row[0] or 0) if row else 10000
     coins = row[1] if row else 0
     cases_opened = row[2] if row else 0
     check_achievements(cursor, user_id)
@@ -3570,7 +3570,7 @@ async def api_sell_item(request):
     if item_type == "electronics":
         cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (price, user_id))
     else:
-        cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (price, user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (price, user_id))
     bp_bump(cursor, user_id, "sell_value", price)
 
     cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
@@ -3610,7 +3610,7 @@ async def api_sell_items(request):
     total_balance = sum(r[0] for r in sold if r[1] != "electronics")
     total_coins = sum(r[0] for r in sold if r[1] == "electronics")
     if total_balance:
-        cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (total_balance, user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (total_balance, user_id))
     if total_coins:
         cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (total_coins, user_id))
     bp_bump(cursor, user_id, "sell_value", total_balance + total_coins)
@@ -3651,7 +3651,7 @@ async def api_sell_all(request):
     total_balance = sum(r[0] for r in sold if r[1] != "electronics")
     total_coins = sum(r[0] for r in sold if r[1] == "electronics")
     if total_balance:
-        cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (total_balance, user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (total_balance, user_id))
     if total_coins:
         cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (total_coins, user_id))
     bp_bump(cursor, user_id, "sell_value", total_balance + total_coins)
@@ -4029,7 +4029,7 @@ async def api_market_buy_sim(request):
         conn.rollback()
         conn.close()
         return web.json_response({"error": "Недостаточно средств для покупки"}, status=400)
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (price, seller_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (price, seller_id))
     cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", (user_id, number, price, category))
     cursor.execute("DELETE FROM market_sims WHERE id = %s", (listing_id,))
     
@@ -4193,7 +4193,7 @@ async def api_crash_bet(request):
             return web.json_response({"error": "Некорректный множитель"}, status=400)
 
         win_amount = int(rnd["bet"] * multiplier)
-        cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (win_amount, user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (win_amount, user_id))
         cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
         row = cursor.fetchone()
         conn.commit()
@@ -4302,7 +4302,7 @@ async def api_idea_status(request):
                 conn2 = get_db()
                 cur2 = conn2.cursor()
                 cur2.execute(
-                    "UPDATE users SET balance = balance + 500000000 WHERE user_id = %s",
+                    "UPDATE users SET balance = COALESCE(balance, 0) + 500000000 WHERE user_id = %s",
                     (creator_id,)
                 )
                 conn2.commit()
@@ -4364,7 +4364,7 @@ async def api_creator_promo(request):
     reward = promo[0]
     cursor.execute("INSERT INTO creator_promo_used (user_id, code) VALUES (%s, %s)", (user_id, code))
     cursor.execute("UPDATE creator_promo_codes SET activations_left = activations_left - 1 WHERE code = %s", (code,))
-    cursor.execute("UPDATE users SET balance = balance + %s WHERE user_id = %s", (reward, user_id))
+    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
     conn.commit()
     conn.close()
     try:
@@ -4727,6 +4727,13 @@ async def company_accrual_loop():
 async def main():
     init_db()
     from flippy_chat import install
+    repair_db=get_db()
+    try:
+        repair_cursor=repair_db.cursor()
+        repair_cursor.execute("UPDATE users SET balance=0 WHERE balance IS NULL")
+        repair_db.commit()
+    finally:
+        repair_db.close()
     dp.include_router(winter_router)
     dp.include_router(router)
     
