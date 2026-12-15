@@ -2894,6 +2894,36 @@ async def telegram_auth_middleware(request, handler):
         return web.json_response({"error": "Не авторизовано"}, status=401)
     return await handler(request)
 
+from flippy_chat import install as install_winter
+winter_router=install_winter(get_db,ADMIN_IDS)
+
+async def winter_api(request):
+    u=api_uid(request)
+    db=get_db()
+    try:
+        c=db.cursor()
+        c.execute("SELECT banned FROM users WHERE user_id=%s",(u,))
+        row=c.fetchone()
+        if not row or row[0]==1: return web.json_response({"error":"Откройте бота или проверьте доступ"},status=403)
+    finally:
+        db.close()
+    result=""
+    winner=None
+    if request.method=="POST":
+        d=await request.json()
+        op=d.get("op")
+        try:
+            if op=="open": a=["fp",op,str(d["tier"])]
+            elif op=="sell": a=["fp",op,str(int(d["id"]))]
+            elif op=="claim": a=["fp",op,str(int(d["level"])),str(int(bool(d.get("premium"))))]
+            elif op=="quest": a=["fp",op,str(d["kind"])]
+            elif op=="daily": a=["fp",op]
+            else: return web.json_response({"error":"Неизвестная операция"},status=400)
+            result,_,winner,_=winter_router.winter_mutate(u,a)
+        except (ValueError,KeyError,TypeError):
+            return web.json_response({"error":"Некорректный запрос"},status=400)
+    return web.json_response({"state":winter_router.winter_state(u),"result":result,"winner":winner})
+
 async def index_handler(request):
     resp = web.FileResponse("index.html")
     resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
@@ -4589,6 +4619,8 @@ async def web_server():
     # Фоновая музыка WebApp
     music_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "music")
     app.router.add_static("/music/", path=music_dir, name="music")
+    app.router.add_get("/api/winter", winter_api)
+    app.router.add_post("/api/winter", winter_api)
     app.router.add_get("/api/get_data", api_get_data)
     app.router.add_get("/api/get_inventory", api_get_inventory)
     app.router.add_post("/api/open_case", api_open_case)
@@ -4695,7 +4727,7 @@ async def company_accrual_loop():
 async def main():
     init_db()
     from flippy_chat import install
-    dp.include_router(install(get_db,ADMIN_IDS))
+    dp.include_router(winter_router)
     dp.include_router(router)
     
     from aiogram.types import MenuButtonWebApp, WebAppInfo
