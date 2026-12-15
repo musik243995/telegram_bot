@@ -75,14 +75,52 @@ def install(get_db,admin_ids=()):
             lines.append(f"{'✅' if done else '🎁' if xp>=l*100 else '🔒'} Достичь уровня {l} • +{bonus} XP")
             if not done and xp>=l*100: rows.append([(f"Уровень {l}: +{bonus} XP",f"fp:milestone:{l}")])
         await m.answer("\n".join(lines),reply_markup=kb(rows) if rows else None)
+    photo_cache={}
     async def gift_card(m,slug,caption,markup):
-        for url in (f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"):
+        import aiohttp
+        from html.parser import HTMLParser
+        from urllib.parse import urlparse
+        from aiogram.types import BufferedInputFile
+        class Preview(HTMLParser):
+            url=None
+            def handle_starttag(self,tag,attrs):
+                d=dict(attrs)
+                if tag=="meta" and d.get("property")=="og:image":
+                    self.url=d.get("content")
+        label=caption+"\n🖼 Изображение коллекции • игровой предмет"
+        if slug in photo_cache:
             try:
-                await asyncio.wait_for(m.answer_photo(photo=url,caption=caption+"\n🖼 Изображение коллекции • игровой предмет",reply_markup=markup),timeout=12)
+                await m.answer_photo(photo_cache[slug],caption=label,reply_markup=markup)
                 return
-            except (TelegramAPIError, asyncio.TimeoutError):
-                continue
-        await m.answer(caption+"\nИзображение временно недоступно.",reply_markup=markup)
+            except TelegramAPIError:
+                photo_cache.pop(slug,None)
+        urls=[f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"]
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as session:
+                try:
+                    async with session.get(f"https://t.me/nft/{slug}-1") as response:
+                        if response.status==200:
+                            parser=Preview()
+                            parser.feed(await response.text())
+                            if parser.url and urlparse(parser.url).scheme=="https" and urlparse(parser.url).hostname=="nft.fragment.com" and slug+"-1." in urlparse(parser.url).path.lower():
+                                urls.insert(0,parser.url)
+                except (aiohttp.ClientError,asyncio.TimeoutError):
+                    pass
+                for url in dict.fromkeys(urls):
+                    try:
+                        async with session.get(url) as response:
+                            if response.status!=200 or not response.content_type.startswith("image/"):
+                                continue
+                            data=await response.content.read(10000001)
+                            if not data or len(data)>10000000: continue
+                        sent=await m.answer_photo(BufferedInputFile(data,filename=slug+".jpg"),caption=label,reply_markup=markup)
+                        if sent.photo: photo_cache[slug]=sent.photo[-1].file_id
+                        return
+                    except (aiohttp.ClientError,asyncio.TimeoutError,TelegramAPIError):
+                        continue
+        except (aiohttp.ClientError,asyncio.TimeoutError):
+            pass
+        await m.answer(caption+"\nИзображение коллекции временно недоступно.",reply_markup=markup)
     def money(n): return f"{n:,}".replace(","," ")
     def cash(l,p): return (1+((l-1)*44)//48)*1000000000
     def reward(l,p):
