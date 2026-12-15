@@ -13,7 +13,11 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 CAT = json.loads(Path(__file__).with_name("flippy_catalog.json").read_text())
 TIERS = list(CAT)
 LABELS = dict(zip(TIERS, ["⚪ Обычный","🔵 Редкий","🟣 Эпический","🟡 Легендарный","🔴 Секретный","❄️ Зимний"]))
-def install(get_db):
+def record_progress(c,u,k,amount):
+    c.execute("CREATE TABLE IF NOT EXISTS fp_chat_events(uid BIGINT,day DATE,kind TEXT,n BIGINT NOT NULL DEFAULT 0,PRIMARY KEY(uid,day,kind))")
+    c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,%s) ON CONFLICT(uid,day,kind) DO UPDATE SET n=fp_chat_events.n+EXCLUDED.n",(u,k,amount))
+
+def install(get_db,admin_ids=()):
     r = Router(name="flippy_chat")
     @contextmanager
     def tx():
@@ -25,7 +29,9 @@ def install(get_db):
             CREATE TABLE IF NOT EXISTS fp_chat_serial(slug TEXT PRIMARY KEY,n BIGINT NOT NULL);
             CREATE TABLE IF NOT EXISTS fp_chat_items(id BIGSERIAL PRIMARY KEY,uid BIGINT,slug TEXT,name TEXT,serial BIGINT,price BIGINT,tier TEXT,sold BOOLEAN DEFAULT FALSE,UNIQUE(slug,serial));
             ALTER TABLE fp_chat_items ADD COLUMN IF NOT EXISTS background TEXT NOT NULL DEFAULT 'Ледяной синий';
-            CREATE TABLE IF NOT EXISTS fp_chat_events(uid BIGINT,day DATE,kind TEXT,n INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(uid,day,kind));
+            CREATE TABLE IF NOT EXISTS fp_chat_events(uid BIGINT,day DATE,kind TEXT,n BIGINT NOT NULL DEFAULT 0,PRIMARY KEY(uid,day,kind));
+            ALTER TABLE fp_chat_events ALTER COLUMN n TYPE BIGINT;
+            CREATE TABLE IF NOT EXISTS fp_chat_calendar(uid BIGINT,day DATE,PRIMARY KEY(uid,day));
             CREATE TABLE IF NOT EXISTS fp_chat_quests(uid BIGINT,day DATE,kind TEXT,PRIMARY KEY(uid,day,kind));
             CREATE TABLE IF NOT EXISTS fp_chat_claims(uid BIGINT,level INTEGER,premium BOOLEAN,PRIMARY KEY(uid,level,premium));""")
             yield c
@@ -43,7 +49,7 @@ def install(get_db):
         return c.fetchone()
     def key(c,u,t,n=1):
         c.execute("INSERT INTO fp_chat_keys VALUES(%s,%s,%s) ON CONFLICT(uid,tier) DO UPDATE SET n=fp_chat_keys.n+EXCLUDED.n",(u,t,n))
-    quests={"daily":("Забрать ключ календаря",1,50,False),"open":("Открыть 1 кейс",1,100,False),"sell":("Продать 1 NFT",1,100,False),"premium_open":("Открыть 3 кейса",3,250,True),"premium_sell":("Продать 2 NFT",2,200,True)}
+    quests={"bank":("Вложить в банк 10 млн",10000000,100,False),"transfer":("Перевести игрокам 5 млн",5000000,100,False),"premium_bank":("Вложить в банк 100 млн",100000000,250,True),"premium_transfer":("Перевести игрокам 50 млн",50000000,250,True),"daily":("Забрать ключ календаря",1,50,False),"open":("Открыть 1 кейс",1,100,False),"sell":("Продать 1 NFT",1,100,False),"premium_open":("Открыть 3 кейса",3,250,True),"premium_sell":("Продать 2 NFT",2,200,True)}
     def event(c,u,k):
         c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,1) ON CONFLICT(uid,day,kind) DO UPDATE SET n=fp_chat_events.n+1",(u,k))
     async def quest_menu(m,u):
@@ -70,8 +76,9 @@ def install(get_db):
                 continue
         await m.answer(caption+"\nИзображение временно недоступно.",reply_markup=markup)
     def money(n): return f"{n:,}".replace(","," ")
+    def cash(l,p): return (1+((l-1)*44)//48)*1000000000
     def reward(l,p):
-        return (LABELS[TIERS[l//10-1]]+" ×"+str(3 if p else 1)) if l%10==0 else money(l*1000000*(3 if p else 1))+" ¢"
+        return (LABELS[TIERS[l//10-1]]+" ×"+str(3 if p else 1)) if l%10==0 else money(cash(l,p))+" ¢"
     async def show(m,u,page=0,edit=False):
         with tx() as c:
             xp,p,_=player(c,u)
@@ -85,7 +92,7 @@ def install(get_db):
             row=[]
             for l in levels:
                 status="✅" if (l,paid) in claimed else "🔒" if l>lv or (paid and not p) else "🎁"
-                value=("🔑×"+str(3 if paid else 1)) if l%10==0 else str(l*(3 if paid else 1))+"кк"
+                value=("🔑×"+str(3 if paid else 1)) if l%10==0 else str(cash(l,paid)//1000000000)+"ккк"
                 row.append((f"{status}{value}",f"fp:claim:{l}:{int(paid)}"))
             rows.append(row)
         rows.append([("◀",f"fp:page:{max(0,page-1)}"),(f"{page+1}/10","fp:info"),("▶",f"fp:page:{min(9,page+1)}")])
@@ -103,7 +110,20 @@ def install(get_db):
     async def pass_menu(m): await show(m,m.from_user.id)
     @r.message(F.text=="📅 Календарь",F.chat.type=="private")
     async def calendar(m):
-        await m.answer("❄️ Зимний календарь • один ключ в сутки",reply_markup=kb([[("🎁 Забрать ключ","fp:daily")]]))
+        await calendar_view(m,m.from_user.id)
+    async def calendar_view(m,u):
+        import calendar as cal
+        from datetime import datetime,timezone
+        now=datetime.now(timezone.utc).date()
+        with tx() as c:
+            c.execute("SELECT day FROM fp_chat_calendar WHERE uid=%s AND day>= %s",(u,now.replace(day=1)))
+            days={x[0].day for x in c.fetchall() if x[0].month==now.month}
+            _,_,last=player(c,u)
+            if last==now: days.add(now.day)
+        rows=[]
+        for start in range(1,32,5):
+            rows.append([(f"{d}"+("✅" if d in days else "🎁" if d==now.day else "🔒"),"fp:daily" if d==now.day else "fp:info") for d in range(start,min(start+5,32))])
+        await m.answer(f"❄️ ЗИМНИЙ КАЛЕНДАРЬ • {now:%m.%Y}\n🎁 Сегодня • ✅ Получено • 🔒 Закрыто\nОдин случайный ключ в день (UTC).",reply_markup=kb(rows))
     @r.message(F.text=="🔑 Кейсы",F.chat.type=="private")
     async def cases(m):
         await case_menu(m,m.from_user.id)
@@ -119,6 +139,19 @@ def install(get_db):
         await m.answer("🎒 Инвентарь"+("" if items else " пуст"),reply_markup=kb([[(f"{n} #{s} • {money(p)}",f"fp:item:{i}")] for i,n,s,p in items]) if items else None)
     @r.message(F.text=="🎒 Инвентарь",F.chat.type=="private")
     async def inv(m): await inventory(m,m.from_user.id)
+    @r.message(Command("fpkeys"),F.chat.type=="private")
+    async def admin_keys(m):
+        if m.from_user.id not in admin_ids: return
+        parts=m.text.split()
+        if len(parts)!=4 or parts[2] not in CAT or not parts[3].isdigit() or not 1<=int(parts[3])<=10000:
+            await m.answer("Формат: /fpkeys @username common 5\nТипы: "+", ".join(TIERS)); return
+        target=parts[1].lstrip("@")
+        with tx() as c:
+            if target.isdigit(): c.execute("SELECT user_id FROM users WHERE user_id=%s",(int(target),))
+            else: c.execute("SELECT user_id FROM users WHERE LOWER(username)=LOWER(%s)",(target,))
+            row=c.fetchone()
+            if row: key(c,row[0],parts[2],int(parts[3]))
+        await m.answer("✅ Ключи выданы: "+LABELS[parts[2]]+" ×"+parts[3] if row else "Игрок не найден")
     @r.message(Command("flippypass_grant"),F.chat.type=="private")
     async def grant(m):
         owner=os.getenv("FLIPPY_OWNER_ID","")
@@ -138,11 +171,14 @@ def install(get_db):
         await q.answer()
         if op=="page":
             await show(q.message,u,max(0,min(9,int(a[2]))),edit=True); return
+        if op=="admin_keys":
+            if u in admin_ids: await q.message.answer("🔑 Выдача ключей\n/fpkeys @username common 5\nТипы: "+", ".join(TIERS))
+            return
         if op=="info": return
         if op=="cases":
             await case_menu(q.message,u); return
         if op=="calendar":
-            await calendar(q.message); return
+            await calendar_view(q.message,u); return
         if op=="premium":
             contact=os.getenv("FLIPPY_OWNER_USERNAME","")
             await q.message.answer("👑 Донат Флипи-пасс: активация создателем. "+("Контакт: "+contact if contact else "Контакт пока не настроен.")); return
@@ -161,6 +197,7 @@ def install(get_db):
                 if c.fetchone():
                     t=random.choices(TIERS,weights=[59,25,10,4.5,.5,1])[0]
                     key(c,u,t)
+                    c.execute("INSERT INTO fp_chat_calendar VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING",(u,))
                     event(c,u,"daily")
                     result="🎁 "+LABELS[t]+" ключ! XP начислен."
                 else: result="Сегодня награда уже получена (UTC)."
@@ -184,7 +221,7 @@ def install(get_db):
                     else:
                         if l%10==0: key(c,u,TIERS[l//10-1],3 if premium else 1)
                         else:
-                            c.execute("UPDATE users SET balance=balance+%s WHERE user_id=%s",(l*1000000*(3 if premium else 1),u))
+                            c.execute("UPDATE users SET balance=balance+%s WHERE user_id=%s",(cash(l,premium),u))
                             if c.rowcount!=1: raise RuntimeError("User not registered")
                         result="🎁 Получено: "+reward(l,premium)
             elif op=="open" and a[2] in CAT:
