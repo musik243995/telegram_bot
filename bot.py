@@ -648,12 +648,14 @@ def parse_sum(text_val):
     except: return None
 
 @router.message(Command("start"))
-async def cmd_start(message: Message, command: CommandObject):
+async def cmd_start(message: Message, command: CommandObject, state: FSMContext):
+    await state.clear()
     if not await check_ban_and_register(message, command): return
     await smart_answer(message, "🏠 Главное меню игры:\nДобро пожаловать! Используйте кнопки меню или команды.")
 
 @router.message(F.text.casefold().in_(["главное меню", "меню", "🔙 назад", "назад"]))
-async def text_main_menu(message: Message):
+async def text_main_menu(message: Message, state: FSMContext):
+    await state.clear()
     if not await check_ban_and_register(message): return
     await smart_answer(message, "🏠 Главное меню игры:")
 
@@ -682,6 +684,17 @@ async def start_coin_exchange(message: Message, state: FSMContext):
         reply_markup=ReplyKeyboardRemove()
     )
     await state.set_state(AdminStates.waiting_for_coin_exchange)
+
+@router.message(F.text.func(lambda t: isinstance(t,str) and (t.strip().casefold() in ("я","👤 профиль","/cancel") or t.strip().casefold().startswith("пер "))))
+async def recover_game_command(message: Message, state: FSMContext):
+    await state.clear()
+    text=message.text.strip().casefold()
+    if text=="/cancel":
+        await smart_answer(message,"✅ Режим ввода сброшен.")
+    elif text in ("я","👤 профиль"):
+        await msg_profile(message)
+    else:
+        await transfer_money(message)
 
 @router.message(AdminStates.waiting_for_coin_exchange)
 async def process_coin_exchange(message: Message, state: FSMContext):
