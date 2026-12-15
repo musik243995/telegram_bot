@@ -4772,7 +4772,11 @@ async def company_accrual_loop():
 
 async def main():
     init_db()
-    winter_router.winter_initialize()
+    try:
+        winter_router.winter_initialize()
+    except Exception:
+        import logging
+        logging.exception("Winter initialization failed; continuing core bot startup")
     from flippy_chat import install
     repair_db=get_db()
     try:
