@@ -115,9 +115,28 @@ def install(get_db,admin_ids=()):
                         async with session.get(url) as response:
                             if response.status!=200 or not response.content_type.startswith("image/"):
                                 continue
-                            data=await response.content.read(10000001)
+                            data=bytearray()
+                            async for chunk in response.content.iter_chunked(65536):
+                                data.extend(chunk)
+                                if len(data)>10000000: break
                             if not data or len(data)>10000000: continue
-                        sent=await m.answer_photo(BufferedInputFile(data,filename=slug+(".webp" if url.endswith(".webp") else ".jpg")),caption=label,reply_markup=markup)
+                            data=bytes(data)
+                            from PIL import Image
+                            from io import BytesIO
+                            try:
+                                with Image.open(BytesIO(data)) as img:
+                                    img.verify()
+                                with Image.open(BytesIO(data)) as img:
+                                    img.load()
+                                    rgba=img.convert("RGBA")
+                                    canvas=Image.new("RGB",rgba.size,(235,240,248))
+                                    canvas.paste(rgba,mask=rgba.getchannel("A"))
+                                    out=BytesIO()
+                                    canvas.save(out,format="JPEG",quality=95)
+                                    data=out.getvalue()
+                            except (OSError,ValueError):
+                                continue
+                        sent=await m.answer_photo(BufferedInputFile(data,filename=slug+".jpg"),caption=label,reply_markup=markup)
                         if sent.photo: photo_cache[slug]=sent.photo[-1].file_id
                         return
                     except (aiohttp.ClientError,asyncio.TimeoutError,TelegramAPIError):
