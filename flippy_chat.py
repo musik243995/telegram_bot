@@ -331,7 +331,7 @@ def install(get_db,admin_ids=()):
             await calendar_view(q.message,u); return
         if op=="premium":
             contact=os.getenv("FLIPPY_OWNER_USERNAME","")
-            await q.message.answer("👑 Донат Флипи-пасс: активация создателем. "+("Контакт: "+contact if contact else "Контакт пока не настроен.")); return
+            await q.message.answer("👑 Для покупки донат-пасса напишите @shaptes в личные сообщения.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💬 Купить донат-пасс",url="https://t.me/shaptes")]])); return
         if op=="inv":
             await inventory(q.message,u); return
         if op=="quests":
