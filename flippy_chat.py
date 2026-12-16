@@ -4,6 +4,7 @@ import json
 import random
 import asyncio
 import threading
+from html import escape as html_escape
 from collectibles import (MAX_PRICE, FEE_PERCENT, PAGE_SIZE, ALBUM_XP,
                           parse_price, album_state, profile_title, collectible_mutate)
 from aiogram.exceptions import TelegramAPIError
@@ -149,8 +150,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         label=caption+"\n🖼 Изображение коллекции • игровой предмет"
         if slug in photo_cache:
             try:
-                await m.answer_photo(photo_cache[slug],caption=label,reply_markup=markup)
-                return
+                return await m.answer_photo(photo_cache[slug],caption=label,reply_markup=markup)
             except TelegramAPIError:
                 photo_cache.pop(slug,None)
         urls=[f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"]
@@ -196,13 +196,13 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                             except (OSError,ValueError):
                                 continue
                         sent=await m.answer_photo(BufferedInputFile(data,filename=slug+".jpg"),caption=label,reply_markup=markup)
-                        if sent.photo: photo_cache[slug]=sent.photo[-1].file_id
-                        return
+                        if sent and sent.photo: photo_cache[slug]=sent.photo[-1].file_id
+                        return sent
                     except (aiohttp.ClientError,asyncio.TimeoutError,TelegramAPIError):
                         continue
         except (aiohttp.ClientError,asyncio.TimeoutError):
             pass
-        await m.answer(caption+"\nИзображение коллекции временно недоступно.",reply_markup=markup)
+        return await m.answer(caption+"\nИзображение коллекции временно недоступно.",reply_markup=markup)
     def money(n): return f"{n:,}".replace(","," ")
     def cash(l,p): return (1+((l-1)*44)//48)*1000000000
     def reward(l,p):
@@ -447,6 +447,15 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             return profile_data(c,u,items,xp)
 
     def market_page(u,tier="all",page=0):
+        if tier=="categories":
+            with tx() as c:
+                c.execute("""SELECT i.tier,COUNT(*),COUNT(*) FILTER (WHERE i.uid=%s)
+                             FROM fp_chat_items i JOIN users s ON s.user_id=i.uid
+                             WHERE NOT i.sold AND i.market_price IS NOT NULL AND COALESCE(s.banned,0)=0
+                             GROUP BY i.tier""",(u,))
+                records=c.fetchall()
+            return dict(tier="categories",counts={t:n for t,n,_ in records},
+                        mine=sum(n for _,_,n in records),total=sum(n for _,n,_ in records),fee=FEE_PERCENT)
         if tier not in ("all","mine",*TIERS):
             tier="all"
         with tx() as c:
@@ -473,16 +482,59 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             c.execute("SELECT i.slug,i.name,i.serial,i.tier,i.background,i.market_price,i.uid,s.username FROM fp_chat_items i JOIN users s ON s.user_id=i.uid WHERE i.id=%s AND NOT i.sold AND i.market_price IS NOT NULL AND COALESCE(s.banned,0)=0",(i,))
             return c.fetchone()
 
-    async def market_view(m,u,tier="all",page=0):
-        data=await run_db(market_page,u,tier,page)
-        tier=data["tier"]
-        rows=[[("Все","fp:market:all:0"),("Мои лоты","fp:market:mine:0")]]
-        rows.extend([[(LABELS[t],f"fp:market:{t}:0") for t in TIERS[j:j+2]] for j in range(0,len(TIERS),2)])
-        rows.extend([[(f"{i['name']} #{i['serial']} • {money(i['market_price'])}",f"fp:lot:{i['id']}")] for i in data["items"]])
-        rows.append([("◀",f"fp:market:{tier}:{max(0,data['page']-1)}"),(f"{data['page']+1}/{data['pages']}","fp:info"),("▶",f"fp:market:{tier}:{data['page']+1}")])
-        rows.append([("🎒 Выставить из инвентаря","fp:inv")])
-        label="Все лоты" if tier=="all" else "Мои лоты" if tier=="mine" else LABELS[tier]
-        await m.answer(f"🛒 NFT-МАРКЕТ\n{label} • {data['total']} лотов\nКомиссия продавца {FEE_PERCENT}%. Только внутриигровые предметы и ¢.\n"+("Выберите лот." if data["items"] else "Пока нет предложений."),reply_markup=kb(rows))
+    def market_lots_label(n):
+        word="лотов" if 11<=n%100<=14 else "лот" if n%10==1 else "лота" if 2<=n%10<=4 else "лотов"
+        return f"{n} {word}"
+
+    async def remove_market_message(m):
+        try:
+            await m.delete()
+        except TelegramAPIError:
+            pass
+
+    async def market_replace(m,text,rows,edit=False):
+        markup=kb(rows)
+        if edit and getattr(m,"text",None):
+            try:
+                await m.edit_text(text,reply_markup=markup,parse_mode="HTML")
+                return
+            except TelegramAPIError as exc:
+                if "message is not modified" in str(exc).lower():
+                    return
+        sent=await m.answer(text,reply_markup=markup,parse_mode="HTML")
+        # A photo card cannot be edited into text. Replace it, rather than
+        # leaving old navigation screens scattered through the conversation.
+        if edit and sent:
+            await remove_market_message(m)
+
+    async def market_view(m,u,tier="all",page=0,edit=False,notice=None):
+        if tier not in ("mine",*TIERS):
+            data=await run_db(market_page,u,"categories",0)
+            counts=data["counts"]
+            rows=[]
+            for j in range(0,len(TIERS),2):
+                rows.append([(f"{LABELS[t]} · {counts.get(t,0)}",f"fp:market:{t}:0") for t in TIERS[j:j+2]])
+            rows.extend([[(f"📦 Мои лоты · {data['mine']}","fp:market:mine:0")],
+                         [("＋ Выставить NFT","fp:inv")]])
+            text=f"<b>🛒 NFT-МАРКЕТ</b>\n\n💎 {market_lots_label(data['total'])} на рынке\nВыберите редкость NFT.\n\n<i>Комиссия продавца: {FEE_PERCENT}%</i>"
+        else:
+            data=await run_db(market_page,u,tier,page)
+            label="📦 Мои лоты" if tier=="mine" else LABELS[tier]
+            text=f"<b>{label}</b>\n🛒 NFT-маркет\n\n{market_lots_label(data['total'])}"
+            if data["items"]:
+                text+=" · Страница "+str(data["page"]+1)+"/"+str(data["pages"]) if data["pages"]>1 else ""
+                text+="\nВыберите NFT для просмотра."
+            else:
+                text+="\nВ этой категории пока нет предложений."
+            rows=[[(f"{'📦 ' if i['mine'] else ''}{i['name']} #{i['serial']} · {money(i['market_price'])} ¢",f"fp:lot:{i['id']}:{tier}:{data['page']}")] for i in data["items"]]
+            nav=[]
+            if data["page"]>0: nav.append(("←",f"fp:market:{tier}:{data['page']-1}"))
+            if data["page"]+1<data["pages"]: nav.append(("→",f"fp:market:{tier}:{data['page']+1}"))
+            if nav: rows.append(nav)
+            rows.append([("← К категориям","fp:market:all:0")])
+        if notice:
+            text+="\n\n"+html_escape(notice)
+        await market_replace(m,text,rows,edit=edit)
 
     async def album_view(m,u,tier=None):
         profile,album=await run_db(profile_summary,u)
@@ -510,7 +562,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     async def market_callback(q):
         _,_,tier,page=q.data.split(":")
         await q.answer()
-        await market_view(q.message,q.from_user.id,tier,int(page))
+        await market_view(q.message,q.from_user.id,tier,int(page),edit=True)
 
     @r.callback_query(F.data.startswith("fp:album"),F.message.chat.type=="private")
     async def album_callback(q):
@@ -524,15 +576,22 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     @r.callback_query(F.data.startswith("fp:lot:"),F.message.chat.type=="private")
     async def lot_callback(q):
-        i=int(q.data.split(":")[2]); u=q.from_user.id
-        row=await run_db(market_item,u,i)
+        a=q.data.split(":")
+        i=int(a[2]); u=q.from_user.id
         await q.answer()
+        row=await run_db(market_item,u,i)
+        origin=a[3] if len(a)>4 and a[3] in ("mine",*TIERS) else (row[3] if row else "all")
+        page=int(a[4]) if len(a)>4 and a[4].isdigit() else 0
         if not row:
-            await q.message.answer("Лот больше недоступен."); return
+            await market_view(q.message,u,origin,page,edit=True,notice="Лот больше недоступен.")
+            return
         slug,name,serial,tier,bg,price,seller,username=row
-        rows=[[("Снять с рынка",f"fp:unlist:{i}")]] if seller==u else [[(f"Купить за {money(price)} ¢",f"fp:buy:{i}:{price}")]]
-        rows.append([("◀ Маркет","fp:market:all:0")])
-        await gift_card(q.message,slug,f"🛒 {name} #{serial}\n{LABELS[tier]} • {bg}\nЦена: {money(price)} ¢\nПродавец: {username or 'Игрок'}",kb(rows))
+        rows=[[("Снять с рынка",f"fp:unlist:{i}:{origin}:{page}")]] if seller==u else [[(f"Купить за {money(price)} ¢",f"fp:buy:{i}:{price}:{origin}:{page}")]]
+        rows.append([("← К лотам",f"fp:market:{origin}:{page}")])
+        caption=f"💎 {name} #{serial}\n{LABELS[tier]} · {bg}\n\n💰 {money(price)} ¢\nПродавец: {'Вы' if seller==u else username or 'Игрок'}"
+        sent=await gift_card(q.message,slug,caption,kb(rows))
+        if sent:
+            await remove_market_message(q.message)
 
     @r.callback_query(F.data.startswith("fp:list_start:"),F.message.chat.type=="private")
     async def list_start(q,state:FSMContext):
@@ -608,6 +667,11 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         winner=None
         photo_slug=None
         result,markup,winner,photo_slug=await run_db(mutate,u,a)
+        if (op=="buy" and len(a)==6) or (op=="unlist" and len(a)==5):
+            origin,page=a[-2:]
+            if origin in ("mine",*TIERS) and page.isdigit():
+                await market_view(q.message,u,origin,int(page),edit=True,notice=result)
+                return
         if winner:
             t,name=winner
             try:
