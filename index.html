@@ -3450,9 +3450,18 @@ function nftVisual(i,compact=false){
     const token=x=>String(x||'').replace(/[^a-z]/g,'');
     return '<div class="nft-visual effect-'+token(t.effect_id)+' pattern-'+token(t.pattern_id)+(compact?' compact':'')+'" style="--nft-c1:'+color1+';--nft-c2:'+color2+';--nft-glow:'+accent+'">'+nftArtwork(i)+'</div>';
 }
+function rarityBadge(i){
+    const r=i.traits?.rarity;if(!r)return '';
+    return '<span class="rarity-index-badge">◈ Индекс '+nftEsc(r.score)+'/100</span>';
+}
+function rarityDetail(i){
+    const r=i.traits?.rarity;if(!r)return '<div class="rarity-index-pending">Индекс редкости обновляется.</div>';
+    const c=r.components;
+    return '<section class="rarity-index-detail"><div class="rarity-index-head"><span>Индекс редкости</span><strong>'+nftEsc(r.score)+'<small>/100</small></strong></div>'+nftProgress(r.score,100)+'<div class="rarity-index-breakdown"><div><span>Фон встречается</span><b>'+nftEsc(c.background.percent)+'%</b></div><div><span>Эффект</span><b>'+nftEsc(c.effect.percent)+'%</b></div><div><span>Узор</span><b>'+nftEsc(c.pattern.percent)+'%</b></div><div><span>Ранний номер</span><b>'+nftEsc(r.serial_points)+'/100</b></div></div><small>Расчёт по '+nftEsc(r.total)+' активным NFT, снимок '+nftEsc(new Date(r.at*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}))+'. Не влияет на цену и шанс выпадения.</small></section>';
+}
 function nftTraits(i){
     const t=i.traits;if(!t)return '';
-    return '<div class="nft-traits"><div><span>Фон</span><b>'+nftEsc(t.background)+'</b></div><div><span>Эффект</span><b>'+nftEsc(t.effect)+'</b></div><div><span>Узор</span><b>'+nftEsc(t.pattern)+'</b></div><div><span>Оттенок</span><b><i style="background:'+nftHex(t.accent,'#aee9ff')+'"></i>'+nftEsc(t.shade)+'</b></div><div class="nft-traits-code"><span>Коллекционный ID</span><b>'+nftEsc(t.code)+'</b></div></div>';
+    return '<div class="nft-traits"><div><span>Фон</span><b>'+nftEsc(t.background)+'</b></div><div><span>Эффект</span><b>'+nftEsc(t.effect)+'</b></div><div><span>Узор</span><b>'+nftEsc(t.pattern)+'</b></div><div><span>Оттенок</span><b><i style="background:'+nftHex(t.accent,'#aee9ff')+'"></i>'+nftEsc(t.shade)+'</b></div><div class="nft-traits-code"><span>Коллекционный ID</span><b>'+nftEsc(t.code)+'</b></div></div>'+rarityDetail(i);
 }
 const nftRarity=i=>'<span class="nft-rarity nft-'+nftEsc(i.tier)+'">'+nftEsc(winterState.labels[i.tier]||i.tier)+'</span>';
 const nftProgress=(value,total)=>'<div class="nft-progress"><span style="width:'+Math.min(100,Math.max(0,total?100*value/total:0))+'%"></span></div>';
@@ -3605,7 +3614,7 @@ async function nftMarketRender(){
         const pager=data.pages>1?'<div class="nft-pager"><button '+(!data.page?'disabled':'')+' aria-label="Предыдущая страница" onclick="nftMarketNav(nftFilter,'+(data.page-1)+')">←</button><span>'+(data.page+1)+' / '+data.pages+'</span><button '+(data.page+1>=data.pages?'disabled':'')+' aria-label="Следующая страница" onclick="nftMarketNav(nftFilter,'+(data.page+1)+')">→</button></div>':'';
         we('nft-results').innerHTML=(data.items.length?'<div class="nft-grid nft-market-grid">'+data.items.map(i=>
             '<article class="nft-card nft-market-card rarity-'+nftEsc(i.tier)+'"><div class="nft-market-art">'+nftVisual(i)+'<span class="nft-market-serial">#'+i.serial+'</span></div>'
-            +(filter==='mine'?nftRarity(i):'')+'<div class="nft-market-card-info"><div class="nft-name">'+nftEsc(i.name)+'</div><div class="nft-muted">'+nftEsc(i.background)+(i.traits?' · '+nftEsc(i.traits.effect)+' · '+nftEsc(i.traits.pattern):'')+'</div><div class="nft-price">'+wm(i.market_price)+'</div><div class="nft-market-seller">'+(i.mine?'Ваш лот':nftEsc(i.seller))+'</div></div>'
+            +(filter==='mine'?nftRarity(i):'')+'<div class="nft-market-card-info"><div class="nft-name">'+nftEsc(i.name)+'</div><div class="nft-muted">'+nftEsc(i.background)+(i.traits?' · '+nftEsc(i.traits.effect)+' · '+nftEsc(i.traits.pattern):'')+'</div>'+rarityBadge(i)+'<div class="nft-price">'+wm(i.market_price)+'</div><div class="nft-market-seller">'+(i.mine?'Ваш лот':nftEsc(i.seller))+'</div></div>'
             +(i.mine?'<button class="nft-secondary" onclick="nftAction({op:\'unlist\',id:'+i.id+'})">Снять с рынка</button>':'<button onclick="nftBuy('+i.id+','+i.market_price+')">Купить</button>')+'</article>').join('')+'</div>'
           :'<div class="nft-market-empty"><span aria-hidden="true">◇</span><strong>'+(filter==='mine'?'У вас нет активных лотов':'Лотов пока нет')+'</strong><p>'+(filter==='mine'?'Здесь появятся выставленные вами NFT.':'В этой категории ещё нет предложений.')+'</p></div>')+pager;
     }catch(e){
@@ -3668,7 +3677,7 @@ function nftAlbumRender(){
           +'<div class="nft-album-grid">'+a.items.map(i=>'<div class="nft-stamp '+(i.owned?'owned':'missing')+'">'+nftArtwork(i)+'<span>'+nftEsc(i.name)+'</span><small>'+(i.owned?'✓':'Не собран')+'</small></div>').join('')+'</div><div class="nft-row"><span class="nft-reward">+'+a.xp+' XP</span><button '+(a.claimed||a.owned!==a.total?'disabled':'')+' onclick="nftAction({op:\'album_claim\',tier:\''+a.tier+'\'})">'+(a.claimed?'✓ Получено':a.owned===a.total?'Забрать XP':'Не собрана')+'</button></div></section>').join('');
 }
 function nftInventoryCard(i){
-    return '<button class="nft-card nft-tappable" onclick="nftGo(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+'<span class="nft-name">'+nftEsc(i.name)+' <small>#'+i.serial+'</small></span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+ (i.market_price?'На рынке':(winterState.profile.favorite?.id===i.id?'⭐ Любимый NFT':'Управлять')) +'</small></button>';
+    return '<button class="nft-card nft-tappable" onclick="nftGo(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+rarityBadge(i)+'<span class="nft-name">'+nftEsc(i.name)+' <small>#'+i.serial+'</small></span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+ (i.market_price?'На рынке':(winterState.profile.favorite?.id===i.id?'⭐ Любимый NFT':'Управлять')) +'</small></button>';
 }
 function nftInventoryRender(){
     const items=winterState.items,size=12;
@@ -3717,8 +3726,8 @@ function nftProfileRender(){
        +'<div class="nft-profile-stats"><div><span>Стоимость NFT по каталогу</span><b>'+wm(p.nft_value)+'</b></div><div><span>Уникальные NFT</span><b>'+p.unique_count+'/'+p.catalog_count+'</b></div><div class="profile-friends"><span>Приглашено друзей</span><b>'+p.referrals+'</b></div></div>'
        +'<section class="nft-profile-favorite">'+(p.favorite?nftVisual(p.favorite,true)+'<div><span class="nft-muted">ЛЮБИМЫЙ NFT</span><b>'+nftEsc(p.favorite.name)+' #'+p.favorite.serial+'</b><small>'+nftEsc(s.labels[p.favorite.tier])+'</small></div><button onclick="nftOpen(\'item\','+p.favorite.id+')">Открыть</button>':'<div><b>Любимый NFT</b><small>Выберите предмет для профиля</small></div><button onclick="nftOpen(\'items\')">Выбрать</button>')+'</section>'
        +'<div class="nft-profile-actions"><button onclick="nftOpen(\'album\')">📚 Коллекции</button><button onclick="nftOpen(\'market\')">🛒 NFT-маркет</button></div>'
-       +'<div class="nft-profile-actions profile-tool-actions"><button onclick="nftOpen(\'history\')">📋 История баланса</button><button onclick="nftOpen(\'settings\')">⚙️ Настройки</button></div>';
-    we('winter-profile-grid').innerHTML=s.items.length?s.items.slice(0,6).map(i=>'<button class="nft-card nft-tappable" onclick="nftOpen(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+'<span class="nft-name">'+nftEsc(i.name)+' #'+i.serial+'</span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+(i.market_price?'На рынке':'Управлять')+'</small></button>').join(''):'<div class="nft-empty nft-span">Коллекция NFT пока пуста.</div>';
+       +'<div class="nft-profile-actions profile-tool-actions"><button onclick="nftOpen(\'history\')">📋 История баланса</button><button onclick="nftOpen(\'settings\')">⚙️ Настройки</button><button onclick="nftOpen(\'records\')">🏅 Рекорды</button><button onclick="nftOpen(\'summary\')">📅 Сводка</button></div>';
+    we('winter-profile-grid').innerHTML=s.items.length?s.items.slice(0,6).map(i=>'<button class="nft-card nft-tappable" onclick="nftOpen(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+rarityBadge(i)+'<span class="nft-name">'+nftEsc(i.name)+' #'+i.serial+'</span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+(i.market_price?'На рынке':'Управлять')+'</small></button>').join(''):'<div class="nft-empty nft-span">Коллекция NFT пока пуста.</div>';
     we('nft-count').textContent=p.nft_count;
 }
 winterProfile=async function(){
@@ -3754,7 +3763,7 @@ function nftNotificationsRender(){
     nftFeed.forEach(i=>nftReadIds.add(i.id));
     try{localStorage.setItem(nftReadKey,JSON.stringify([...nftReadIds].slice(-100)))}catch(_){}
     nftBadge();
-    we('winter-body').innerHTML=nftFeed.length?'<div class="nft-inbox">'+nftFeed.map(i=>'<article class="nft-inbox-card"><div class="nft-inbox-icon">'+(i.kind==='daily'?'🔑':i.kind==='sale'?'💸':'💎')+'</div><div><b>'+nftEsc(i.title)+'</b><p>'+nftEsc(i.body)+'</p>'+(i.at?'<small>'+nftEsc(new Date(i.at*1000).toLocaleString('ru-RU'))+'</small>':'')+(i.kind==='daily'?'<button onclick="nftOpen(\'daily\')">К календарю →</button>':'')+'</div></article>').join('')+'</div>':'<div class="nft-empty">Новых уведомлений пока нет.</div>';
+    we('winter-body').innerHTML=nftFeed.length?'<div class="nft-inbox">'+nftFeed.map(i=>'<article class="nft-inbox-card"><div class="nft-inbox-icon">'+(i.kind==='news'?'📰':i.kind==='daily'?'🔑':i.kind==='sale'?'💸':'💎')+'</div><div><b>'+nftEsc(i.title)+'</b><p>'+nftEsc(i.body)+'</p>'+(i.at?'<small>'+nftEsc(new Date(i.at*1000).toLocaleString('ru-RU'))+'</small>':'')+(i.kind==='daily'?'<button onclick="nftOpen(\'daily\')">К календарю →</button>':i.kind==='news'?'<button onclick="openCommunityNews()">Все новости →</button>':'')+'</div></article>').join('')+'</div>':'<div class="nft-empty">Новых уведомлений пока нет.</div>';
 }
 async function activityTick(){
     if(document.hidden||activityBusy||!window.Telegram.WebApp.initData)return;
@@ -3815,10 +3824,12 @@ async function loadAdminStats(){
 let toolEpoch=0,communityMode='rank',historyCursor=null,adminTab='overview',adminPanelEpoch=0,adminSelectedUid='',adminCursor=null,adminBusy=false;
 const dashboardUser=window.Telegram.WebApp.initDataUnsafe?.user?.id||'local';
 const prefsKey='flippy_prefs_'+dashboardUser;
-let gamePrefs={sound:true,motion:!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)};
-try{const stored=JSON.parse(localStorage.getItem(prefsKey)||'{}');for(const k of ['sound','motion'])if(typeof stored[k]==='boolean')gamePrefs[k]=stored[k]}catch(_){}
+const APP_THEMES={ice:'Ледяной',aurora:'Северное сияние',midnight:'Полночь',gold:'Золотой',rose:'Рубиновый',emerald:'Изумрудный'};
+let gamePrefs={theme:'ice',sound:true,motion:!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)};
+try{const stored=JSON.parse(localStorage.getItem(prefsKey)||'{}');for(const k of ['sound','motion'])if(typeof stored[k]==='boolean')gamePrefs[k]=stored[k];if(Object.prototype.hasOwnProperty.call(APP_THEMES,stored.theme))gamePrefs.theme=stored.theme}catch(_){}
 function applyGamePrefs(){
     window.gameAudioEnabled=gamePrefs.sound;
+    document.body.setAttribute('data-app-theme',gamePrefs.theme);
     document.body.classList.toggle('no-game-motion',!gamePrefs.motion);
     const a=we('boost-music');if(a){a.muted=!gamePrefs.sound;if(!gamePrefs.sound)a.pause();else if(typeof boostMusicOn!=='undefined'&&boostMusicOn)boostMusicSet(true)}
 }
@@ -3833,7 +3844,7 @@ function dashboardApi(path,params={},body){
         const data=await r.json();if(!r.ok)throw Error(data.error||'Данные временно недоступны');return data;
     });
 }
-const toolTitles={community:'Коллекционеры',public:'Профиль игрока',history:'История баланса',settings:'Настройки'};
+const toolTitles={community:'Коллекционеры',public:'Профиль игрока',history:'История баланса',settings:'Настройки',summary:'Сводка активности',records:'Рекорды'};
 function isToolsPanel(v){return Object.prototype.hasOwnProperty.call(toolTitles,v)}
 function selectNav(id){
     document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.id==='nav-'+id+'-btn'));
@@ -3842,7 +3853,7 @@ function syncOverlayNav(){
     const panel=we('winter-panel'),open=!panel.hidden;
     document.body.classList.toggle('overlay-nav',open);
     if(open){
-        selectNav(winterView==='market'?'nft':winterView==='daily'?'crash':['community','public'].includes(winterView)?'community':['items','item','style','history','settings','album'].includes(winterView)?'profile':'cases');
+        selectNav(winterView==='market'?'nft':winterView==='daily'?'crash':['community','public'].includes(winterView)?'community':['items','item','style','history','settings','album','summary','records'].includes(winterView)?'profile':'cases');
     }else{
         const current=document.querySelector('.view-section.active')?.id?.replace('section-','');
         selectNav(['upgrader','phone','market'].includes(current)?'upgrader':current||'cases');
@@ -3880,6 +3891,8 @@ function openToolsPanel(view,id){
     if(view==='community')return renderCommunity();
     if(view==='history'){historyCursor=null;return renderWalletHistory()}
     if(view==='settings')return renderGameSettings();
+    if(view==='summary')return openDailySummary();
+    if(view==='records')return renderRecords();
     if(view==='public')return renderPublicProfile(id);
 }
 function loadToolIsCurrent(epoch,view){return epoch===toolEpoch&&winterView===view&&!we('winter-panel').hidden}
@@ -3892,12 +3905,16 @@ function playerRows(players,action,rank=false){
 }
 function renderCommunity(){
     const b=we('winter-body');
-    b.innerHTML='<div class="tool-tabs"><button class="'+(communityMode==='rank'?'selected':'')+'" onclick="communityTab(\'rank\')">🏆 Рейтинг</button><button class="'+(communityMode==='search'?'selected':'')+'" onclick="communityTab(\'search\')">🔎 Поиск</button></div>'
+    if(['news','polls'].includes(communityMode)){
+        b.innerHTML=hubTabButtons()+'<div id="community-results" class="hub-feed">Загрузка…</div>';
+        return renderHubFeed(communityMode);
+    }
+    b.innerHTML=hubTabButtons()
       +(communityMode==='rank'?'<div class="tool-intro">Топ-50 по количеству уникальных NFT. При равенстве — по числу предметов и их каталожной стоимости.</div>':'<form class="tool-search" onsubmit="communitySearch();return false"><input id="community-query" autocomplete="off" maxlength="64" placeholder="@никнейм или ID" required><button type="submit">Найти</button></form>')
       +'<div id="community-results" class="player-list">'+(communityMode==='rank'?'Загрузка рейтинга…':'Введите никнейм или ID.')+'</div>';
     if(communityMode==='rank')return communityFetch('rank','');
 }
-function communityTab(tab){if(!['rank','search'].includes(tab))return;communityMode=tab;renderCommunity()}
+function communityTab(tab){if(!['rank','search','news','polls'].includes(tab))return;communityMode=tab;return renderCommunity()}
 function communitySearch(){const q=we('community-query').value.trim();if(q)communityFetch('search',q)}
 async function communityFetch(mode,q){
     const epoch=++toolEpoch,el=we('community-results');el.textContent='Загрузка…';
@@ -3917,7 +3934,7 @@ async function renderPublicProfile(uid){
 }
 function renderGameSettings(){
     const row=(label,desc,key)=>'<button class="setting-row" onclick="gameSetting(\''+key+'\')" role="switch" aria-checked="'+gamePrefs[key]+'"><span><b>'+label+'</b><small>'+desc+'</small></span><i class="game-toggle '+(gamePrefs[key]?'on':'')+'"></i></button>';
-    we('winter-body').innerHTML='<div class="settings-box">'+row('Звуки и музыка','Музыка событий и звук получения NFT','sound')+row('Анимации NFT','Прокрутка кейса, эффекты и переходы','motion')+'</div><div class="tool-intro">Настройки сохраняются на этом устройстве.</div>';
+    we('winter-body').innerHTML='<div class="settings-box">'+row('Звуки и музыка','Музыка событий и звук получения NFT','sound')+row('Анимации NFT','Прокрутка кейса, эффекты и переходы','motion')+'</div><div class="tool-intro">Настройки сохраняются на этом устройстве.</div>'+appThemesMarkup();
 }
 const operationNames={transfer_money:'Перевод игроку',bank_deposit:'Вклад в банк',bank_withdraw:'Снятие с банка',process_coin_exchange:'Обмен коинов',admin_balance_process:'Корректировка администратором','winter:sell':'Продажа NFT','winter:buy':'Сделка NFT','winter:claim':'Награда пасса','winter:daily':'Ежедневная награда','winter:album_claim':'Сбор коллекции',open_case:'Открытие кейса',sell_item:'Продажа предмета',sell_all:'Продажа предметов',activate_promo_code:'Промокод',admin_reset_user:'Сброс игрока',admin_reset_all_players:'Сброс прогресса',system:'Системная операция',calendar_settings:'Настройки календаря',enable_maintenance:'Технические работы включены',disable_maintenance:'Технические работы выключены',admin_ban_user:'Блокировка',admin_unban_user:'Разблокировка',admin_donate_pass_process:'Донат-пасс',admin_broadcast_process:'Рассылка',admin_give_creator:'Выдача креатора',admin_take_creator:'Снятие креатора',admin_keys:'Выдача ключей',keydrop:'Раздача ключей'};
 function opLabel(s){return operationNames[s]||(''+s).replaceAll('_',' ').replaceAll('/',' · ')}
@@ -3947,8 +3964,10 @@ function playRevealSound(){
 }
 function showNftReveal(i){
     if(!i)return;
-    revealItemId=i.id;const el=we('nft-reveal'),box=we('nft-reveal-card');el.hidden=false;
-    box.innerHTML='<div class="reveal-eyebrow">Новый NFT</div>'+nftRarity(i)+'<div class="reveal-art">'+nftVisual(i)+'</div><h2>'+nftEsc(i.name)+' <span>#'+nftEsc(i.serial)+'</span></h2><p>'+nftEsc(i.traits?.background||i.background)+' · '+nftEsc(i.traits?.effect||'')+'</p><strong>'+adminNum(i.price)+' ¢</strong><div class="reveal-actions"><button onclick="revealDetails()">Открыть NFT</button><button onclick="closeNftReveal()">Продолжить</button></div>';
+    revealItemId=i.id;const el=we('nft-reveal'),box=we('nft-reveal-card');
+    const t=i.traits||{},effect=['glow','frost','sparkle','halo','prism','aurora'].includes(t.effect_id)?t.effect_id:'glow';
+    box.setAttribute('data-reveal-effect',effect);box.setAttribute('style','--reveal-glow:'+nftHex(t.accent,'#aee9ff'));el.hidden=false;
+    box.innerHTML='<div class="reveal-vfx" aria-hidden="true">'+Array.from({length:8},(_,n)=>'<i style="--n:'+n+'"></i>').join('')+'</div><div class="reveal-content"><div class="reveal-eyebrow">Новый NFT</div>'+nftRarity(i)+'<div class="reveal-art">'+nftVisual(i)+'</div><h2>'+nftEsc(i.name)+' <span>#'+nftEsc(i.serial)+'</span></h2><p>'+nftEsc(t.background||i.background)+' · '+nftEsc(t.effect||'')+'</p>'+rarityBadge(i)+'<strong>'+adminNum(i.price)+' ¢</strong><div class="reveal-actions"><button onclick="revealDetails()">Открыть NFT</button><button onclick="closeNftReveal()">Продолжить</button></div></div>';
     playRevealSound();
 }
 function closeNftReveal(){we('nft-reveal').hidden=true}
@@ -4060,6 +4079,92 @@ function chartBars(samples,key,label,unit,zero=true){
 function adminCharts(samples){
     we('admin-stats-body').innerHTML='<div class="tool-intro">Реальные снимки за 24 часа, каждые 15 минут. История начинает накапливаться после обновления.</div>'+(samples.length?chartBars(samples,'active','Уникальные активные · 5 мин','',true)+chartBars(samples,'bot','Telegram · 5 мин','',true)+chartBars(samples,'web','Web App · 5 мин','',true)+chartBars(samples,'economy','Объём игровой валюты','¢',false)+chartBars(samples,'coins','Общее количество коинов','🪙',false):'<div class="tool-empty">Первый снимок ещё не сохранён.</div>');
 }
+// Shared news, polls, daily activity and personal records.
+let hubBusy=false,hubPollData=[],hubDay='today',hubSubscriptions={news:false,digest:false};
+function hubTabButtons(){
+    return '<div class="tool-tabs hub-tabs">'+[['rank','🏆 Рейтинг'],['search','🔎 Поиск'],['news','📰 Новости'],['polls','🗳 Опросы']].map(([k,v])=>'<button class="'+(communityMode===k?'selected':'')+'" onclick="communityTab(\''+k+'\')">'+v+'</button>').join('')+'</div>';
+}
+function openCommunityNews(){communityMode='news';nftOpen('community')}
+async function renderHubFeed(mode){
+    const el=we('community-results'),ep=++toolEpoch;
+    el.textContent='Загрузка…';
+    try{
+        const j=await dashboardApi('/api/hub',{mode});
+        if(!loadToolIsCurrent(ep,'community')||communityMode!==mode)return;
+        if(mode==='news'){hubSubscriptions=j.subscriptions;renderHubNews(j.articles)}
+        else{hubPollData=j.polls;renderHubPolls()}
+    }catch(e){if(loadToolIsCurrent(ep,'community')&&communityMode===mode)el.textContent=e.message}
+}
+function subscriptionButton(key){
+    const enabled=!!hubSubscriptions[key],label=key==='news'?'Новости в Telegram':'Ежедневная сводка в Telegram';
+    return '<button class="hub-subscribe" role="switch" aria-checked="'+enabled+'" onclick="hubSubscription(\''+key+'\','+!enabled+')"><div><b>'+label+'</b><small>'+(enabled?'Уведомления включены':'Уведомления выключены')+'</small></div><i class="game-toggle '+(enabled?'on':'')+'"></i></button>';
+}
+let hubArticles=[];
+function renderHubNews(articles){
+    hubArticles=articles;
+    we('community-results').innerHTML=subscriptionButton('news')+(articles.length?articles.map(a=>'<article class="hub-news-card"><div class="hub-news-top"><span>📰 Новости</span><time>'+nftEsc(timeLabel(a.at))+'</time></div><h3>'+nftEsc(a.title)+'</h3><p>'+nftEsc(a.body)+'</p></article>').join(''):'<div class="tool-empty">Новостей пока нет.</div>');
+}
+function renderHubPolls(){
+    const el=we('community-results');
+    el.innerHTML=hubPollData.length?hubPollData.map(p=>{
+        const id=String(p.id);if(!/^\d+$/.test(id))return '';
+        return '<article class="hub-poll-card"><div class="hub-news-top"><span>'+ (p.closed?'✓ Завершён':'🟢 Активен')+'</span><time>'+nftEsc(timeLabel(p.at))+'</time></div><h3>'+nftEsc(p.question)+'</h3><div class="hub-poll-options">'+p.options.map((o,i)=>{
+            const own=p.own===i,percent=Math.min(100,Math.max(0,Number(o.percent)||0));
+            return '<button class="hub-poll-choice '+(own?'voted':'')+'" '+(p.closed?'disabled':'')+' onclick="hubVote(\''+id+'\','+i+')"><i style="width:'+percent+'%"></i><span>'+ (own?'✓ ':'')+nftEsc(o.label)+'</span><b>'+percent+'%</b></button>';
+        }).join('')+'</div><small>'+adminNum(p.total)+' голосов'+(p.closed?'':' · Можно изменить выбор')+'</small></article>';
+    }).join(''):'<div class="tool-empty">Активных голосований пока нет.</div>';
+}
+async function hubVote(id,choice){
+    if(hubBusy)return;hubBusy=true;const epoch=toolEpoch;
+    try{const j=await dashboardApi('/api/hub',{mode:'vote'},{id,choice});
+        if(loadToolIsCurrent(epoch,'community')&&communityMode==='polls'){hubPollData=hubPollData.map(p=>p.id===j.poll.id?j.poll:p);renderHubPolls();appToast('Голос сохранён')}
+    }catch(e){appToast(e.message,true)}finally{hubBusy=false}
+}
+async function hubSubscription(key,enabled){
+    if(hubBusy)return;hubBusy=true;const epoch=toolEpoch,view=winterView;
+    try{const j=await dashboardApi('/api/hub',{mode:'subscription'},{key,enabled});hubSubscriptions=j.subscriptions;
+        if(loadToolIsCurrent(epoch,view)){
+            if(view==='community'&&communityMode==='news')renderHubNews(hubArticles);
+            else if(view==='summary')renderDailySummary(lastHubSummary);
+            appToast(enabled?'Подписка включена':'Подписка отключена')
+        }
+    }catch(e){appToast(e.message,true)}finally{hubBusy=false}
+}
+let lastHubSummary=null;
+function hubStat(label,value,note=''){
+    return '<div class="hub-stat"><span>'+label+'</span><b>'+value+'</b>'+(note?'<small>'+note+'</small>':'')+'</div>';
+}
+function hubSigned(x,unit){
+    try{const v=BigInt(x);return '<span class="'+(v>0n?'delta-plus':v<0n?'delta-minus':'')+'">'+(v>0n?'+':'')+adminNum(v)+' '+unit+'</span>'}catch(_){return '—'}
+}
+async function openDailySummary(day='today'){
+    hubDay=day;const ep=++toolEpoch,b=we('winter-body');b.textContent='Загрузка сводки…';
+    try{const j=await dashboardApi('/api/hub',{mode:'daily',day});if(!loadToolIsCurrent(ep,'summary'))return;
+        hubSubscriptions=j.subscriptions;lastHubSummary=j.daily;renderDailySummary(j.daily)
+    }catch(e){if(loadToolIsCurrent(ep,'summary'))b.textContent=e.message}
+}
+function renderDailySummary(d){
+    if(!d)return;
+    we('winter-body').innerHTML='<div class="tool-tabs"><button class="'+(hubDay==='today'?'selected':'')+'" onclick="openDailySummary(\'today\')">Сегодня</button><button class="'+(hubDay==='yesterday'?'selected':'')+'" onclick="openDailySummary(\'yesterday\')">Вчера</button></div><div class="hub-day-header"><b>'+nftEsc(d.day)+'</b><span>Игровые сутки · UTC</span></div>'
+        +'<div class="hub-stat-grid">'+hubStat('Открыто NFT',adminNum(d.opened))+hubStat('Редких NFT и выше',adminNum(d.rare))+hubStat('Сделок NFT',adminNum(d.sales))+hubStat('Календарь',d.daily?'✓ Получен':'Не получен')
+        +(d.tracked?hubStat('Операций с балансом',adminNum(d.operations))+hubStat('Изменение баланса',hubSigned(d.net,'¢'))+hubStat('Изменение коинов',hubSigned(d.coins,'🪙')):'')+'</div>'+subscriptionButton('digest');
+}
+async function renderRecords(){
+    const ep=++toolEpoch,b=we('winter-body');b.textContent='Загрузка рекордов…';
+    try{const {records:r}=await dashboardApi('/api/hub',{mode:'records'});if(!loadToolIsCurrent(ep,'records'))return;
+        b.innerHTML='<div class="hub-record-hero"><span>🏅 Ваши игровые рекорды</span><b>'+adminNum(r.peak)+' ¢</b><small>Зафиксированный максимум баланса</small></div><div class="hub-stat-grid">'
+        +hubStat('Открыто обычных кейсов',adminNum(r.cases))+hubStat('Открыто коллекционных кейсов',adminNum(r.opened))+hubStat('NFT в инвентаре',adminNum(r.nft))+hubStat('Уникальных',adminNum(r.unique))+hubStat('Самый ценный NFT сейчас',adminNum(r.best_nft)+' ¢')+hubStat('Продано NFT на рынке',adminNum(r.sold))+hubStat('Рекордная продажа',adminNum(r.best_sale)+' ¢')+hubStat('Крупнейший перевод',adminNum(r.largest_transfer)+' ¢')+'</div><p class="tool-intro">Исторические максимумы учитываются с появления журнала операций.</p>';
+    }catch(e){if(loadToolIsCurrent(ep,'records'))b.textContent=e.message}
+}
+function setAppTheme(k){
+    if(!Object.prototype.hasOwnProperty.call(APP_THEMES,k))return;
+    gamePrefs.theme=k;try{localStorage.setItem(prefsKey,JSON.stringify(gamePrefs))}catch(_){}
+    applyGamePrefs();renderGameSettings();
+}
+function appThemesMarkup(){
+    return '<h3 class="app-theme-heading">Тема Web App</h3><div class="app-theme-grid">'+Object.entries(APP_THEMES).map(([k,v])=>'<button class="app-theme-option '+(gamePrefs.theme===k?'selected':'')+'" onclick="setAppTheme(\''+k+'\')" aria-pressed="'+(gamePrefs.theme===k)+'"><span class="app-theme-preview" data-theme-swatch="'+k+'"><i></i><i></i><i></i></span><b>'+v+'</b><small>'+(gamePrefs.theme===k?'Выбрано':'Применить')+'</small></button>').join('')+'</div>';
+}
+
 applyGamePrefs();
 if(new URLSearchParams(location.search).get('admin')==='1'){
     let tries=0;const timer=setInterval(()=>{if(webIsAdmin){clearInterval(timer);openAdminModal();openAdminStats()}else if(++tries>20)clearInterval(timer)},500);
@@ -4156,6 +4261,52 @@ document.addEventListener('visibilitychange',()=>{document.body.classList.toggle
 @media(max-width:360px){.bottom-nav .nav-btn{font-size:9px}.player-row{padding:9px}.admin-tool-tabs button{font-size:10px}.ledger-row{padding:9px}.nft-reveal-card{padding:13px}}
 
 .calendar-event{display:block;color:#fce2a5;font-size:11px;margin-top:9px}
+</style>
+<style>
+/* Community feed, accessible theme selector and collection-index details. */
+.hub-feed{display:grid;gap:11px}.hub-tabs{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.hub-tabs button{min-width:0}
+.hub-news-card,.hub-poll-card{background:linear-gradient(145deg,var(--app-card-a,#254b65),var(--app-card-b,#163448));border:1px solid var(--app-line,#86bcdc47);border-radius:17px;padding:15px;color:#f0faff;box-shadow:0 8px 18px #03122224}
+.hub-news-top{display:flex;justify-content:space-between;gap:8px;align-items:center;color:var(--app-accent,#b9ebff);font-size:11px;font-weight:700}.hub-news-top time{color:var(--app-muted,#abc5d6);font-size:10px;font-weight:500;white-space:nowrap}.hub-news-card h3,.hub-poll-card h3{font-size:17px;line-height:1.3;margin:12px 0 9px;overflow-wrap:anywhere}.hub-news-card p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:13px;color:var(--app-muted,#c0dce9)}
+.hub-poll-options{display:grid;gap:7px;margin:13px 0 10px}.hub-poll-card small{font-size:11px;color:var(--app-muted,#a4c4d8)}
+#winter-panel .hub-poll-choice{position:relative;isolation:isolate;overflow:hidden;display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:12px;text-align:left;background:var(--app-card-b,#122c42);border:1px solid var(--app-line,#8ac8f044);color:#e9f6fc;border-radius:11px;font-size:12px}
+.hub-poll-choice i{position:absolute;z-index:-1;left:0;top:0;bottom:0;background:var(--app-accent,#9ae6fa);opacity:.19;transition:width .28s}.hub-poll-choice span{overflow-wrap:anywhere}.hub-poll-choice b{color:var(--app-accent,#bae8fc);white-space:nowrap}.hub-poll-choice.voted{border-color:var(--app-accent,#9cebff)!important}.hub-poll-choice.voted i{opacity:.34}
+#winter-panel .hub-subscribe{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;padding:14px;border:1px solid var(--app-line,#8ac7e44a);background:var(--app-card-b,#193a51);color:#effaff;border-radius:14px;margin:5px 0 8px}.hub-subscribe b,.hub-subscribe small{display:block}.hub-subscribe small{font-size:11px;color:var(--app-muted,#aac7db);margin-top:5px}
+.hub-day-header{padding:16px;border-radius:16px;background:linear-gradient(135deg,var(--app-card-a,#2b5a78),var(--app-card-b,#17394d));margin-bottom:11px}.hub-day-header b,.hub-day-header span{display:block}.hub-day-header b{font-size:18px;color:var(--app-accent,#cef3ff)}.hub-day-header span{font-size:11px;color:var(--app-muted,#b4d2e3);margin-top:4px}
+.hub-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0}.hub-stat{padding:14px 11px;background:var(--app-card-b,#193a50);border:1px solid var(--app-line,#86c9ed36);border-radius:14px;min-width:0}.hub-stat span,.hub-stat b,.hub-stat small{display:block;overflow-wrap:anywhere}.hub-stat>span{font-size:11px;line-height:1.35;color:var(--app-muted,#a7c7d8)}.hub-stat b{font-size:16px;color:var(--app-accent,#c6f5ff);margin-top:7px}.hub-stat small{font-size:10px;margin-top:5px;color:var(--app-muted,#a7c7d8)}.hub-stat b .delta-minus{color:#fba8ad}.hub-stat b .delta-plus{color:#97f1cf}
+.hub-record-hero{padding:20px 15px;text-align:center;background:radial-gradient(ellipse at top,var(--app-card-a,#436e86),var(--app-card-b,#163b52));border-radius:19px;border:1px solid var(--app-line,#a8d9ec88);color:#eefaff;margin:0 0 14px}.hub-record-hero span,.hub-record-hero b,.hub-record-hero small{display:block}.hub-record-hero span{font-size:13px;font-weight:750}.hub-record-hero b{font-size:25px;color:var(--app-accent,#a9eeff);margin:12px 0 7px;overflow-wrap:anywhere}.hub-record-hero small{font-size:11px;color:var(--app-muted,#bfd6e4)}
+.rarity-index-badge{display:inline-flex;align-items:center;justify-content:center;width:max-content;max-width:100%;padding:5px 8px;border-radius:8px;font-size:10px;font-weight:800;background:#c6a0fa24;border:1px solid #c5a6fb5c;color:#e0c8ff;white-space:nowrap}.nft-card .rarity-index-badge{margin:4px auto}.nft-market-card-info .rarity-index-badge{align-self:flex-start;margin:1px 0}
+.rarity-index-detail{padding:13px;border-radius:15px;background:var(--app-card-b,#132f47);border:1px solid #ba96f35c;margin:10px 0 14px;text-align:left}.rarity-index-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}.rarity-index-head>span{font-weight:750;color:#e1d0fc;font-size:13px}.rarity-index-head strong{color:#e0c8ff;font-size:22px}.rarity-index-head strong small{font-size:12px;color:#b7a3cf}.rarity-index-detail .nft-progress>span{background:linear-gradient(90deg,#77c7ee,#c29afb)}.rarity-index-breakdown{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.rarity-index-breakdown>div{background:#071a2d55;border-radius:8px;padding:8px}.rarity-index-breakdown span,.rarity-index-breakdown b{display:block;font-size:11px;color:var(--app-muted,#b1c9d9)}.rarity-index-breakdown b{color:#f0e4ff;font-size:14px;margin-top:5px}.rarity-index-detail>small,.rarity-index-pending{color:var(--app-muted,#b1c9d9);font-size:10px;line-height:1.4}.rarity-index-pending{margin:10px 0}
+/* Themes have global surfaces, while each NFT and the player's profile retain their own appearance. */
+body[data-app-theme],.app-theme-preview{--app-bg-a:#244c72;--app-bg-b:#081525;--app-card-a:#2a5270;--app-card-b:#163149;--app-accent:#b5ecff;--app-muted:#b8d4e8;--app-line:#6fabd54d}
+body[data-app-theme="aurora"],[data-theme-swatch="aurora"]{--app-bg-a:#1c655d;--app-bg-b:#071a2b;--app-card-a:#25685f;--app-card-b:#123e45;--app-accent:#a1ffe0;--app-muted:#b8e1d7;--app-line:#70dab25e}
+body[data-app-theme="midnight"],[data-theme-swatch="midnight"]{--app-bg-a:#3c386b;--app-bg-b:#101229;--app-card-a:#4b467c;--app-card-b:#242747;--app-accent:#d4c7ff;--app-muted:#c9c6e5;--app-line:#9e91e35a}
+body[data-app-theme="gold"],[data-theme-swatch="gold"]{--app-bg-a:#725535;--app-bg-b:#1c181c;--app-card-a:#705735;--app-card-b:#3d302d;--app-accent:#ffe1a0;--app-muted:#ead4b4;--app-line:#dbc18b65}
+body[data-app-theme="rose"],[data-theme-swatch="rose"]{--app-bg-a:#733b5b;--app-bg-b:#211326;--app-card-a:#803d60;--app-card-b:#41263f;--app-accent:#ffc6df;--app-muted:#e8c7d9;--app-line:#e5a3ce63}
+body[data-app-theme="emerald"],[data-theme-swatch="emerald"]{--app-bg-a:#275a46;--app-bg-b:#0d211e;--app-card-a:#366a50;--app-card-b:#1a3d35;--app-accent:#b8ffd2;--app-muted:#b5dfc6;--app-line:#8cccaa67}
+body[data-app-theme]:not([data-app-theme="ice"]){--bg:var(--app-bg-b);--card:var(--app-card-b);--muted:var(--app-muted);--accent:var(--app-accent);background:radial-gradient(ellipse at top,var(--app-bg-a),var(--app-bg-b) 70%)!important}
+body[data-app-theme]:not([data-app-theme="ice"]) header,body[data-app-theme]:not([data-app-theme="ice"]) .bottom-nav{background:var(--app-card-b)!important;border-color:var(--app-line)!important}
+body[data-app-theme]:not([data-app-theme="ice"]) #winter-panel{background:radial-gradient(ellipse at top,var(--app-bg-a),var(--app-bg-b) 70%)!important}
+body[data-app-theme]:not([data-app-theme="ice"]) .nav-btn.active{background:var(--app-card-a);color:var(--app-accent)}
+body[data-app-theme]:not([data-app-theme="ice"]) :is(.winter-main-card,.nft-card,.nft-feature,.nft-album-card,.calendar-hero,.calendar-progress,.calendar-days-panel,.calendar-quest,.nft-inbox-card,.player-row,.admin-econ,.admin-stat-tile,.settings-box .setting-row,.game-nav-menu,.modal-content,.admin-tool-tabs,.stat-card){background:linear-gradient(145deg,var(--app-card-a),var(--app-card-b))!important;border-color:var(--app-line)}
+body[data-app-theme]:not([data-app-theme="ice"]) :is(.winter-main-pass,.admin-dashboard-btn,.nft-all-btn,.nft-profile-actions button,.game-nav-menu button,.nft-market-entry){background:var(--app-card-a)!important;border-color:var(--app-line);color:#f6fbff}
+body[data-app-theme]:not([data-app-theme="ice"]) #winter-panel :is(.calendar-claim-btn:not(:disabled),.tool-tabs button.selected,.style-tabs button.selected,.nft-market-card>button:not(.nft-secondary)){background:var(--app-accent)!important;color:var(--app-bg-b)!important}
+body[data-app-theme]:not([data-app-theme="ice"]) .nft-bell{background:var(--app-card-a)}
+.app-theme-heading{font-size:15px;margin:18px 0 11px;color:#ebf6ff}.app-theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#winter-panel .app-theme-option{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;font-size:12px;color:#e9f8ff;background:var(--app-card-b,#19374f);border:1px solid var(--app-line,#7eafce55);padding:10px;border-radius:14px}#winter-panel .app-theme-option.selected{border:2px solid var(--app-accent,#9cebff)}.app-theme-option small{font-size:10px;color:var(--app-muted,#b6cddd)}.app-theme-preview{display:grid;align-items:center;grid-template-columns:1fr 1fr;gap:5px;width:100%;height:68px;padding:8px;border-radius:10px;border:1px solid var(--app-line);background:linear-gradient(135deg,var(--app-bg-a),var(--app-bg-b));overflow:hidden}.app-theme-preview i{display:block;height:22px;border-radius:5px;background:var(--app-card-a);border:1px solid var(--app-line)}.app-theme-preview i:first-child{grid-column:1/-1;height:10px;background:var(--app-accent)}
+/* Individual reveal effects follow the NFT's server-issued cosmetic trait. */
+.nft-reveal-card{isolation:isolate;overflow:hidden}.reveal-content{position:relative;z-index:1}.reveal-vfx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:0;opacity:.8}.reveal-vfx i{display:none;position:absolute;top:32%;left:50%;transform-origin:0 0;background:var(--reveal-glow,#b9ecff);pointer-events:none}.reveal-vfx:before,.reveal-vfx:after{content:"";position:absolute;pointer-events:none}
+.nft-reveal-card[data-reveal-effect="glow"] .reveal-vfx:before{inset:6% -20% 10%;background:radial-gradient(circle,var(--reveal-glow),transparent 64%);opacity:.3;animation:vfx-glow 2s ease-in-out infinite alternate}
+.nft-reveal-card[data-reveal-effect="halo"] .reveal-vfx:before{top:18%;left:10%;width:80%;aspect-ratio:1;border:2px solid var(--reveal-glow);border-radius:50%;box-shadow:0 0 27px var(--reveal-glow),inset 0 0 27px var(--reveal-glow);animation:vfx-halo 2.8s ease-out infinite}
+.nft-reveal-card[data-reveal-effect="halo"] .reveal-vfx:after{top:22%;left:17%;width:66%;aspect-ratio:1;border:1px solid var(--reveal-glow);border-radius:50%;animation:vfx-halo 2.8s .45s ease-out infinite}
+.nft-reveal-card[data-reveal-effect="prism"] .reveal-vfx:before{inset:-45%;background:conic-gradient(from 0deg,transparent 0deg,#e8a7ff70 40deg,transparent 65deg,#8afaff88 145deg,transparent 200deg,#eacc7580 280deg,transparent 340deg);animation:vfx-rotate 9s linear infinite}
+.nft-reveal-card[data-reveal-effect="aurora"] .reveal-vfx:before{inset:2% -30% 15%;background:linear-gradient(122deg,transparent 10%,#78ffd74d 35%,var(--reveal-glow) 48%,#c2a6ff65 63%,transparent 85%);filter:blur(18px);opacity:.55;animation:vfx-aurora 4s ease-in-out infinite alternate}
+.nft-reveal-card[data-reveal-effect="sparkle"] .reveal-vfx i{display:block;width:9px;height:9px;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:vfx-sparkle 1.6s calc(var(--n)*.12s) ease-out infinite}
+.nft-reveal-card[data-reveal-effect="frost"] .reveal-vfx i{display:block;width:7px;height:7px;left:calc(9% + var(--n)*11%);top:-12px;background:#e6fbff;box-shadow:0 0 10px #9de4ff;transform:rotate(45deg);animation:vfx-snow 3.5s calc(var(--n)*-.45s) linear infinite}
+@keyframes vfx-glow{from{transform:scale(.8);opacity:.18}to{transform:scale(1.25);opacity:.48}}@keyframes vfx-halo{from{transform:scale(.45);opacity:.7}to{transform:scale(1.45);opacity:0}}@keyframes vfx-rotate{to{transform:rotate(360deg)}}@keyframes vfx-aurora{from{transform:translate(-18%,-7%) rotate(-12deg)}to{transform:translate(18%,8%) rotate(12deg)}}@keyframes vfx-sparkle{0%{opacity:0;transform:rotate(calc(var(--n)*45deg)) translateY(-30px) scale(.45)}25%{opacity:1}100%{opacity:0;transform:rotate(calc(var(--n)*45deg)) translateY(-180px) scale(.9)}}@keyframes vfx-snow{to{transform:translate(20px,400px) rotate(180deg);opacity:.2}}
+.no-game-motion .reveal-vfx,.no-game-motion .reveal-vfx *, .no-game-motion .reveal-vfx:before,.no-game-motion .reveal-vfx:after{animation:none!important}.no-game-motion .reveal-vfx i{display:none!important}.no-game-motion .hub-poll-choice i{transition:none}
+@media(prefers-reduced-motion:reduce){.reveal-vfx,.reveal-vfx *,.reveal-vfx:before,.reveal-vfx:after{animation:none!important}.reveal-vfx i{display:none!important}.hub-poll-choice i{transition:none}}
+@media(max-width:370px){#winter-panel .hub-tabs button{font-size:10px;padding:10px 3px}.hub-stat b{font-size:14px}}
+
 </style>
 </body>
 </html>

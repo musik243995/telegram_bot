@@ -6,6 +6,7 @@ import asyncio
 import threading
 from html import escape as html_escape
 from game_dashboard import reward_settings, daily_xp
+from community_hub import news_notifications
 from cosmetic_style import (BACKGROUNDS, collectible_traits, decorate, trait_text, style_state, change_style, normalize_art, render_card)
 from collectibles import (MAX_PRICE, FEE_PERCENT, PAGE_SIZE, ALBUM_XP,
                           parse_price, album_state, profile_title, collectible_mutate)
@@ -885,7 +886,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         if cal["ready"]:
             feed.insert(0,dict(id="daily:"+cal["today"],kind="daily",title="Ежедневный ключ доступен",
                                body=f"Заберите награду за день {cal['next_day']}.",at=None))
-        return feed
+        return sorted(feed+news_notifications(c),key=lambda i:(i["at"] is None,i["at"] or 0),reverse=True)
 
     def notification_summary(u):
         with tx() as c:

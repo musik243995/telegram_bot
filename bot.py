@@ -9,6 +9,9 @@ import threading
 import logging
 from ops_monitor import OpsMonitor, ErrorMonitorHandler
 from game_dashboard import Dashboard, operation_context, USER_WRITE, record_transfer, MAX_UID
+from community_hub import CommunityHub, valid_id
+from hub_telegram import install_hub, summary_text
+from cosmetic_style import refresh_rarity_distribution
 
 ops_monitor=OpsMonitor()
 import psycopg2
@@ -132,6 +135,9 @@ def get_other_keyboard():
     kb = [
         [KeyboardButton(text="🎁 Бонус"), KeyboardButton(text="👥 Рефералы")],
         [KeyboardButton(text="📖 Помощь"), KeyboardButton(text="🪙 Обменять койны на баланс")],
+        [KeyboardButton(text="🛟 Поддержка"), KeyboardButton(text="📰 Новости")],
+        [KeyboardButton(text="🗳 Голосования"), KeyboardButton(text="🏅 Рекорды")],
+        [KeyboardButton(text="📅 Сводка")],
         [KeyboardButton(text="🔙 Назад")]
     ]
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
@@ -140,7 +146,8 @@ def get_admin_keyboard(private=False):
     return InlineKeyboardMarkup(
         inline_keyboard=([[
             InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url="https://telegram-bot-tg9i.onrender.com/?admin=1"))
-        ]] if private else [])+[
+        ],[InlineKeyboardButton(text="🛟 Поддержка",callback_data="hub:admin"),
+            InlineKeyboardButton(text="📰 Новости и опросы",callback_data="hub:manage")]] if private else [])+[
             [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
             [InlineKeyboardButton(text="📢 Сделать рассылку", callback_data="admin_broadcast")],
             [InlineKeyboardButton(text="💰 Изменить баланс", callback_data="admin_balance")],
@@ -248,6 +255,7 @@ def get_db():
     return PooledConnection(conn)
 
 dashboard=Dashboard(get_db)
+hub=CommunityHub(get_db)
 
 def admin_tx_audit(c,actor,action,detail):
     if dashboard.ready and actor in ADMIN_IDS:
@@ -3165,6 +3173,39 @@ async def api_community(request):
         return web.json_response({"error":"Некорректный запрос"},status=400)
     return web.json_response({"error":"Неизвестная операция"},status=400)
 
+async def api_hub(request):
+    u=api_uid(request)
+    if not await winter_router.winter_run_db(winter_allowed,u):
+        return web.json_response({"error":"Откройте бота или проверьте доступ"},status=403)
+    mode=request.query.get("mode","news")
+    try:
+        if request.method=="POST":
+            d=await request.json()
+            if not isinstance(d,dict):raise ValueError("Некорректный запрос")
+            if mode=="vote":
+                result=await winter_router.winter_run_db(hub.vote,u,valid_id(d.get("id")),d.get("choice"))
+                return web.json_response({"poll":result})
+            if mode=="subscription":
+                result=await winter_router.winter_run_db(hub.set_subscription,u,d.get("key"),d.get("enabled"))
+                return web.json_response({"subscriptions":result})
+            return web.json_response({"error":"Неизвестная операция"},status=400)
+        if mode=="news":
+            articles=await winter_router.winter_run_db(hub.news)
+            subscriptions=await winter_router.winter_run_db(hub.subscriptions,u)
+            return web.json_response({"articles":articles,"subscriptions":subscriptions})
+        if mode=="polls":
+            return web.json_response({"polls":await winter_router.winter_run_db(hub.polls,u)})
+        if mode=="daily":
+            yesterday=request.query.get("day")=="yesterday"
+            data=await winter_router.winter_run_db(hub.activity,u,yesterday)
+            subscriptions=await winter_router.winter_run_db(hub.subscriptions,u)
+            return web.json_response({"daily":data,"subscriptions":subscriptions})
+        if mode=="records":
+            return web.json_response({"records":await winter_router.winter_run_db(hub.records,u)})
+    except (ValueError,TypeError,OverflowError) as exc:
+        return web.json_response({"error":str(exc)[:150] or "Некорректный запрос"},status=400)
+    return web.json_response({"error":"Неизвестная операция"},status=400)
+
 async def api_balance_history(request):
     u=api_uid(request)
     if not await winter_router.winter_run_db(winter_allowed,u):
@@ -4924,6 +4965,8 @@ async def web_server():
     app.router.add_get("/api/nft-market", nft_market_api)
     app.router.add_get("/api/get_data", api_get_data)
     app.router.add_get("/api/community",api_community)
+    app.router.add_get("/api/hub",api_hub)
+    app.router.add_post("/api/hub",api_hub)
     app.router.add_get("/api/balance_history",api_balance_history)
     app.router.add_get("/api/admin/dashboard",api_admin_dashboard)
     app.router.add_post("/api/admin/dashboard",api_admin_dashboard)
@@ -5026,6 +5069,38 @@ async def dashboard_sample_loop():
             logging.exception("Dashboard snapshot unavailable; retrying")
             await asyncio.sleep(60)
 
+async def community_delivery_loop():
+    released=False
+    while True:
+        try:
+            if not released:
+                await winter_router.winter_run_db(hub.release)
+                released=True
+            news,digests=await winter_router.winter_run_db(hub.deliveries)
+            for uid,nid,title,body in news:
+                try:await bot.send_message(uid,f"📰 {title}\n\n{body}\n\n/news")
+                except Exception:pass
+                await asyncio.sleep(.08)
+            for uid in digests:
+                try:
+                    d=await winter_router.winter_run_db(hub.activity,uid,True)
+                    await bot.send_message(uid,summary_text(d,True)+"\n\n/daily_stats")
+                except Exception:pass
+                await asyncio.sleep(.08)
+        except Exception:
+            logging.exception("Community notifications unavailable; retrying")
+        await asyncio.sleep(60)
+
+async def rarity_snapshot_loop():
+    while True:
+        try:
+            await winter_router.winter_run_db(winter_router.winter_initialize)
+            await winter_router.winter_run_db(refresh_rarity_distribution,get_db)
+            await asyncio.sleep(600)
+        except Exception:
+            logging.exception("NFT rarity snapshot unavailable; retrying")
+            await asyncio.sleep(60)
+
 async def main():
     logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
     try:
@@ -5040,6 +5115,10 @@ async def main():
         await asyncio.to_thread(dashboard.initialize)
     except Exception:
         logging.exception("Dashboard migration deferred; retrying in background")
+    try:
+        await asyncio.to_thread(hub.initialize)
+    except Exception:
+        logging.exception("Community migration deferred; retrying in background")
     async def maintenance_guard(handler,event,data):
         u=getattr(event,"from_user",None)
         if MAINTENANCE_MODE and u and u.id not in ADMIN_IDS:
@@ -5078,6 +5157,7 @@ async def main():
     dp.callback_query.outer_middleware(maintenance_guard)
     dp.message.middleware(activity_guard)
     dp.callback_query.middleware(activity_guard)
+    dp.include_router(install_hub(hub,ADMIN_IDS,winter_router.winter_run_db,winter_allowed,safe_audit))
     dp.include_router(winter_router)
     dp.include_router(router)
     
@@ -5095,7 +5175,9 @@ async def main():
         web_server(),
         dp.start_polling(bot),
         company_accrual_loop(),
-        dashboard_sample_loop()
+        dashboard_sample_loop(),
+        community_delivery_loop(),
+        rarity_snapshot_loop()
     )
 
 if __name__ == "__main__":

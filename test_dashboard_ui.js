@@ -7,12 +7,26 @@ const prefs={},nodes={},calls=[];const cl=()=>({set:new Set(),toggle(k,v){if(v)t
 function we(id){return nodes[id]??={id,innerHTML:'',textContent:'',value:'',hidden:false,style:{},attrs:{},classList:cl(),setAttribute(k,v){this.attrs[k]=v},querySelectorAll(){return []},pause(){this.paused=true}}}
 const docs={hidden:false,body:we('body'),querySelectorAll:()=>[],querySelector:()=>({id:'section-profile'})};
 let savedRewards={daily_xp:100,premium_xp:200,event_name:'',event_bonus:0,event_until:0,event_active:false};
+let subscriptions={news:false,digest:false};
+let poll={id:'9',question:'Что добавить?',options:[{label:'Коллекции',votes:2,percent:100},{label:'Питомцы',votes:0,percent:0}],total:2,closed:false,at:1760000000,own:null};
+base.traits.rarity={score:82,total:100,at:1760000000,components:{background:{percent:5},effect:{percent:10},pattern:{percent:19}},serial_points:100};
+
 const hist={rows:[{id:'1',source:'transfer_money',balance_delta:'9223372036854775807',coins_delta:'-1',balance_after:'9223372036854775807',coins_after:'2',at:1760000000}],next:null};
 const c=vm.createContext({console,URLSearchParams,location:{search:''},document:docs,window:{Telegram:{WebApp:{initData:'mock',initDataUnsafe:{user:{id:7}}}},matchMedia:()=>({matches:false})},localStorage:{getItem:k=>prefs[k],setItem:(k,v)=>prefs[k]=v},we,wm:x=>x+' ¢',wi:x=>x.name,winterState:state,winterView:'cases',winterBusy:false,winterRender(){},winterCase(){},winterShow(){},winterRequest(){},winterProfile(){},winterMainCases(){},switchNavTab(){},openAdminModal(){},closeAdminModal(){},userMedals:'',userBalance:0,userCoins:0,webIsAdmin:true,boostMusicOn:false,boostMusicSet(){},setTimeout:()=>1,clearTimeout:()=>{},confirm:()=>true,
 fetch:async(url,opts)=>{
  calls.push([url,opts]);const [path,q]=url.split('?'),params=new URLSearchParams(q);let data={};
  if(path==='/api/community')data=params.get('mode')==='profile'?{profile:publicProfile}:{players:[{id:'123',name:'<Игрок>',username:'player',unique:3,count:9}]};
  if(path==='/api/balance_history')data=hist;
+ if(path==='/api/hub'){
+   const mode=params.get('mode');
+   if(mode==='news')data={articles:[{id:'1',title:'<Новость>',body:'Текст обновления',at:1760000000}],subscriptions};
+   if(mode==='polls')data={polls:[poll]};
+   if(mode==='vote'){const body=JSON.parse(opts.body);assert.equal(body.id,'9');poll={...poll,own:body.choice,options:[{label:'Коллекции',votes:2,percent:67},{label:'Питомцы',votes:1,percent:33}],total:3};data={poll}}
+   if(mode==='subscription'){const body=JSON.parse(opts.body);subscriptions={...subscriptions,[body.key]:body.enabled};data={subscriptions}}
+   if(mode==='daily')data={daily:{day:params.get('day')==='yesterday'?'2026-12-15':'2026-12-16',opened:3,rare:1,sales:2,daily:true,tracked:true,operations:5,net:'2000000',coins:'-1'},subscriptions};
+   if(mode==='records')data={records:{cases:30,opened:15,nft:10,unique:8,best_nft:'1000000',sold:3,best_sale:'20000000',peak:'8000000000',largest_transfer:'1200000'}};
+ }
+
  if(path==='/api/admin/dashboard'){
   const mode=params.get('mode');
   if(mode==='search')data={players:[{id:'123',name:'Тест',banned:true}]};
@@ -41,5 +55,19 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  run("adminTab='rewards'");await run("loadAdminStats()");assert.match(we('admin-stats-body').innerHTML,/Обычный XP/);
  for(const [k,v] of Object.entries({'reward-daily':'150','reward-premium':'300','reward-event-name':'Событие','reward-bonus':'100','reward-duration':'1'}))we(k).value=v;
  await run("saveAdminRewards()");assert.equal(savedRewards.daily_xp,150);assert.match(we('reward-status').textContent,/сохранены/);
- console.log('Community, public profile, exact ledger, settings, server item reveal, admin search, flags, audit, charts and reward editor passed.');
+
+ await run("nftOpen('settings')");assert.match(we('winter-body').innerHTML,/Тема Web App/);
+ run("setAppTheme('midnight')");assert.equal(we('body').attrs['data-app-theme'],'midnight');assert.equal(JSON.parse(prefs.flippy_prefs_7).theme,'midnight');
+ await run("nftOpen('community')");await run("communityTab('news')");assert.match(we('community-results').innerHTML,/&lt;Новость&gt;/);
+ await run("hubSubscription('news',true)");assert.equal(subscriptions.news,true);
+ await run("communityTab('polls')");assert.match(we('community-results').innerHTML,/Что добавить/);
+ await run("hubVote('9',1)");assert.equal(poll.own,1);assert.match(we('community-results').innerHTML,/✓ Питомцы/);
+ await run("nftOpen('summary')");assert.match(we('winter-body').innerHTML,/2026-12-16/);
+ await run("openDailySummary('yesterday')");assert.match(we('winter-body').innerHTML,/2026-12-15/);
+ await run("hubSubscription('digest',true)");assert.equal(subscriptions.digest,true);
+ await run("nftOpen('records')");assert.match(we('winter-body').innerHTML,/8.000.000.000/);
+ run("nftSelectedId=1;winterView='item';nftItemRender()");assert.match(we('winter-body').innerHTML,/Индекс редкости/);assert.match(we('winter-body').innerHTML,/5%/);
+ run("showNftReveal(winterState.items.find(x=>x.id===1))");assert.equal(we('nft-reveal-card').attrs['data-reveal-effect'],'halo');assert.match(we('nft-reveal-card').innerHTML,/Индекс 82\/100/);
+ console.log('Previous dashboard flows + settings/theme persistence, news, voting, subscriptions, daily summary, records, rarity and unique reveal passed.');
+
 })().catch(e=>{console.error(e);process.exitCode=1});
