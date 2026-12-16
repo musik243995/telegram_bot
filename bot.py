@@ -1242,10 +1242,7 @@ async def new_profile_text(user_id,fallback,private=True):
               f"\n🏅 {profile['title']}\n🆔 {user_id}\n\n❄️ Флипи-пасс • {level}/50\n{progress} • {profile['xp']} XP\n\n"+
               text.split("\n\n",1)[1]+
               f"\n\n💎 КОЛЛЕКЦИЯ\nNFT: {profile['nft_count']} • Уникальных: {profile['unique_count']}/{profile['catalog_count']}"+
-              f"\nСтоимость по каталогу: {profile['nft_value']:,} ¢"+
-              f"\nАльбомы: {profile['collections_claimed']}/{profile['collections_total']}"+
-              f"\nКейсов с NFT открыто: {profile['opened']}"+
-              f"\nНа рынке куплено / продано: {profile['bought']} / {profile['sold']}").replace(","," ")
+              f"\nСтоимость по каталогу: {profile['nft_value']:,} ¢").replace(","," ")
         favorite=profile["favorite"]
         text+=f"\n⭐ Любимый NFT: {favorite['name']} #{favorite['serial']}" if favorite else "\n⭐ Любимый NFT не выбран"
         if private:

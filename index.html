@@ -847,14 +847,10 @@
             <div style="font-size: 0.85rem; font-weight: 800; color: var(--muted); margin-top: 4px;">СТАТИСТИКА</div>
             <div class="stats-grid">
                 <div class="stat-card">
-                    <div class="stat-value" id="stat-cases-opened">0</div>
-                    <div class="stat-label">Кейсов открыто</div>
-                </div>
-                <div class="stat-card">
                     <div class="stat-value" id="stat-upgrades-count">0 / 0</div>
                     <div class="stat-label">Апгрейды</div>
                 </div>
-                <div class="stat-card" style="grid-column: span 2;">
+                <div class="stat-card">
                     <div class="stat-value" id="stat-join-date">...</div>
                     <div class="stat-label">Первый запуск на устройстве</div>
                 </div>
@@ -2592,7 +2588,6 @@
         async function loadProfile() {
             document.getElementById('user-display-name').innerText = userMedals ? `${firstName} ${userMedals}` : firstName;
             document.getElementById('user-display-id').innerText = `${username} • ID ${userId}`;
-            document.getElementById('stat-cases-opened').innerText = casesOpenedCount;
             document.getElementById('stat-upgrades-count').innerText = `${successfulUpgrades} / ${failedUpgrades}`;
             document.getElementById('stat-join-date').innerText = firstJoinDate;
             document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
@@ -3428,6 +3423,36 @@ winterMainCases();
 @media(max-width:350px){.nft-category-grid,.nft-market-grid{gap:7px}#winter-panel .nft-category-card{padding:9px}.nft-category-label{font-size:12px}.nft-market-card{padding:7px}.nft-market-card .nft-price{font-size:13px}.nft-market-wallet{padding:12px}.nft-market-wallet strong{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.nft-market-grid,.nft-market-skeleton i,.nft-market-skeleton span{animation:none}#winter-panel .nft-category-card{transition:none}}
 
+/* Winter calendar — a dedicated, mobile-first reward screen. */
+#winter-panel.winter-calendar-panel{background:radial-gradient(ellipse at 70% -8%,#2c5876,#122d43 40%,#091729 84%);padding-top:max(20px,env(safe-area-inset-top))}
+#winter-panel.winter-calendar-panel>.snow{opacity:.07}
+#winter-panel.winter-calendar-panel #winter-body,#winter-panel.winter-calendar-panel #winter-title,#winter-panel.winter-calendar-panel #nft-notice{max-width:530px;margin-left:auto;margin-right:auto}
+#winter-panel.winter-calendar-panel #winter-back-button{background:#1b3951;color:#e1f4ff;border:1px solid #7cb6d746;padding:10px 14px;font-size:13px;margin-left:max(0px,calc((100% - 530px)/2))}
+#winter-panel.winter-calendar-panel #winter-title{font-size:26px;letter-spacing:-.5px;line-height:1.15;margin-top:18px;margin-bottom:15px}
+.calendar-hero{position:relative;display:flex;align-items:center;gap:10px;overflow:hidden;min-height:118px;padding:17px;border-radius:20px;border:1px solid #9fddf074;background:radial-gradient(ellipse at 85% 40%,#5da8c86b,transparent 60%),linear-gradient(140deg,#285675,#17364f 70%);box-shadow:0 12px 28px #07182b40}
+.calendar-hero-copy{flex:1;min-width:0;position:relative;z-index:1}.calendar-eyebrow{color:#bfe5f8;font-weight:700;font-size:12px}.calendar-hero h3{font-weight:850;font-size:21px;line-height:1.15;letter-spacing:-.5px;margin:8px 0;color:#f4fbff;overflow-wrap:anywhere}.calendar-hero p{font-size:12px;line-height:1.45;color:#c5ddec;margin:0}
+.calendar-key{flex:none;display:grid;place-items:center;font-size:46px;width:81px;height:81px;border-radius:22px;background:radial-gradient(circle,#b6ebff55,#28526a2a 70%);filter:drop-shadow(0 7px 10px #061b3160);transform:rotate(-10deg)}
+.calendar-progress{margin-top:12px;padding:15px 15px 12px;border:1px solid #79bdde40;background:#17354c;border-radius:16px}.calendar-progress-line{display:flex;justify-content:space-between;align-items:center;gap:10px}.calendar-progress-line>span{font-size:13px;font-weight:650;color:#bad2e3}.calendar-progress-line strong{font-size:22px;line-height:1;color:#a6f0d7;font-variant-numeric:tabular-nums}.calendar-progress-line small{font-size:14px;color:#b8c9da}.calendar-progress .nft-progress{height:8px;margin:11px 0 2px}
+.calendar-days-panel{margin-top:14px;padding:14px 11px 12px;border:1px solid #99c8e42c;border-radius:19px;background:linear-gradient(160deg,#17374e,#11273b)}.calendar-days-heading{display:flex;justify-content:space-between;align-items:center;gap:7px;margin:0 2px 12px}.calendar-days-heading h3{margin:0;font-size:16px;font-weight:800;color:#edf8ff}.calendar-days-heading>span{font-size:11px;color:#aac9dd;text-align:right}
+.calendar-days-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+#winter-panel .calendar-day{aspect-ratio:1/1.02;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:5px 2px;gap:3px;border-radius:12px;font-weight:760;transition:transform .15s,border-color .15s;position:relative;box-sizing:border-box}
+#winter-panel .calendar-day:disabled{opacity:1;cursor:default}
+.calendar-day-number{font-size:17px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.calendar-day-symbol{font-size:14px;line-height:1.1}
+#winter-panel .calendar-day.claimed{background:linear-gradient(145deg,#224d51,#183d42);border:1px solid #7cdeb57b;color:#c9ffeb}#winter-panel .calendar-day.claimed .calendar-day-symbol{color:#91efbb;font-size:16px}
+#winter-panel .calendar-day.locked{background:#102737;border:1px solid #779bad26;color:#87a5bb}#winter-panel .calendar-day.locked .calendar-day-symbol{opacity:.52;font-size:12px;filter:grayscale(.65)}
+#winter-panel .calendar-day.available{background:linear-gradient(145deg,#c3f4ff,#7ed6ed);border:1px solid #defbff;color:#10334b;box-shadow:0 0 0 2px #8ee6ff2b,0 7px 15px #53c6f331;animation:calendarPulse 2.6s ease-in-out infinite;cursor:pointer}
+#winter-panel .calendar-day.available:active{transform:scale(.95)}@keyframes calendarPulse{50%{box-shadow:0 0 0 3px #9deaff44,0 7px 18px #53c6f355}}
+.calendar-legend{display:flex;align-items:center;justify-content:center;gap:11px;flex-wrap:wrap;margin-top:14px;color:#abc6d8;font-size:10px;line-height:1.2}.calendar-legend>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.calendar-legend i{width:8px;height:8px;display:inline-block;border-radius:3px}.legend-claimed{background:#79dcb1}.legend-available{background:#9deaff}.legend-locked{background:#4b667b}
+#winter-panel .calendar-claim-btn{margin-top:14px;display:block;width:100%;padding:16px 10px;font-size:15px;font-weight:850;border-radius:15px;border:1px solid #c5f7ff;background:linear-gradient(110deg,#a9edf8,#7bc9ed);color:#0f3047;box-shadow:0 9px 20px #3d9fc744}
+#winter-panel .calendar-claim-btn:disabled{background:#234156;color:#b4c9d9;border-color:#6ca2be35;box-shadow:none;opacity:1}
+.calendar-reset{text-align:center;margin-top:12px;font-size:11px;color:#9eb9cd}
+.calendar-empty{text-align:center;padding:25px 12px;border-radius:16px;background:#17354a;color:#c3dce9}
+#winter-panel .calendar-quest-link{display:flex;justify-content:space-between;align-items:center;width:100%;margin:0 0 15px;background:#21475f;color:#e2f4ff;border:1px solid #76b9de55;padding:14px 16px;font-size:14px}
+.calendar-quests-list{display:grid;gap:10px}.calendar-quest{padding:15px;border-radius:16px;border:1px solid #87c8f03d;background:linear-gradient(145deg,#214760,#142f45)}.calendar-quest-line{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:#bbd2e3}.calendar-quest-line b{font-size:14px;color:#effaff}.calendar-quest-line>span:last-child{white-space:nowrap;color:#b3ebff;font-weight:700}
+@media(max-width:350px){.calendar-days-panel{padding:12px 7px}.calendar-days-grid{gap:5px}#winter-panel .calendar-day{border-radius:9px}.calendar-day-number{font-size:15px}.calendar-day-symbol{font-size:12px}.calendar-key{width:62px;height:62px;font-size:36px}.calendar-hero h3{font-size:18px}.calendar-legend{gap:7px}}
+@media(prefers-reduced-motion:reduce){#winter-panel .calendar-day.available{animation:none}#winter-panel .calendar-day{transition:none}}
+
+
 
 </style>
 <script>
@@ -3440,7 +3465,7 @@ const nftHeader=()=>({'Content-Type':'application/json','X-Init-Data':window.Tel
 const nftArtwork=i=>'<img class="winter-cutout nft-art" loading="lazy" decoding="async" alt="'+nftEsc(i.name)+'" src="/winter-image/'+encodeURIComponent(i.slug)+'">';
 const nftRarity=i=>'<span class="nft-rarity nft-'+nftEsc(i.tier)+'">'+nftEsc(winterState.labels[i.tier]||i.tier)+'</span>';
 const nftProgress=(value,total)=>'<div class="nft-progress"><span style="width:'+Math.min(100,Math.max(0,total?100*value/total:0))+'%"></span></div>';
-const nftTitles={market:'NFT-маркет',album:'Альбом коллекций',items:'Мои NFT',item:'Карточка NFT',cases:'Коллекционные кейсы',pass:'Флипи-пасс',daily:'Зимний календарь'};
+const nftTitles={market:'NFT-маркет',album:'Альбом коллекций',items:'Мои NFT',item:'Карточка NFT',cases:'Коллекционные кейсы',pass:'Флипи-пасс',daily:'Зимний календарь',quests:'Зимние задания'};
 function nftNotice(message,error=false){
     let el=we('nft-notice'); if(!el)return;
     el.textContent=message; el.classList.toggle('error',error); el.hidden=!message;
@@ -3462,8 +3487,9 @@ winterRequest=async function(d){
 const originalWinterRender=winterRender;
 function winterBackState(){
     const isMarket=winterView==='market', isCategory=isMarket&&nftFilter!=='categories';
-    we('winter-back-button').textContent=isCategory?'← К категориям':'← Назад';
+    we('winter-back-button').textContent=isCategory?'← К категориям':winterView==='quests'?'← К Флипи-пассу':'← Назад';
     we('winter-panel').classList.toggle('nft-market-panel',isMarket);
+    we('winter-panel').classList.toggle('winter-calendar-panel',winterView==='daily');
 }
 function winterPanelBack(){
     if(winterBusy)return;
@@ -3471,6 +3497,7 @@ function winterPanelBack(){
         nftMarketNav('categories');
         return;
     }
+    if(winterView==='quests'){nftGo('pass');return;}
     ++nftShowEpoch;++nftMarketEpoch;
     we('winter-panel').hidden=true;
     winterMainCases();
@@ -3500,7 +3527,13 @@ winterRender=function(){
     if(winterView==='album')return nftAlbumRender();
     if(winterView==='items')return nftInventoryRender();
     if(winterView==='item')return nftItemRender();
+    if(winterView==='daily')return winterCalendarRender();
+    if(winterView==='quests')return winterQuestsRender();
     originalWinterRender();
+    if(winterView==='pass'){
+        const body=we('winter-body');
+        body.innerHTML='<button class="calendar-quest-link" onclick="nftGo(\'quests\')">📜 Зимние задания <span>›</span></button>'+body.innerHTML;
+    }
 };
 function nftOpen(view,id){
     if(winterBusy)return;
@@ -3578,6 +3611,52 @@ async function nftMarketRender(){
         if(epoch===nftMarketEpoch&&winterView==='market'&&nftFilter===filter&&we('nft-results'))we('nft-results').textContent=e.message;
     }
 }
+
+// Calendar uses the same server-side daily claim and 31-day sequence as Telegram.
+function winterCalendarRender(){
+    const s=winterState,c=s.calendar;
+    const b=we('winter-body');
+    if(!c){
+        b.innerHTML='<div class="calendar-empty">Календарь временно недоступен. Откройте его ещё раз после обновления.</div>';
+        return;
+    }
+    const total=c.total,claimed=c.claimed,completed=claimed>=total,ready=c.ready&&!completed;
+    const next=ready?c.next_day:null;
+    const status=completed?'Все награды получены':ready?'День '+next+' доступен':'Награда на сегодня получена';
+    b.innerHTML='<section class="calendar-hero"><div class="calendar-hero-copy"><div class="calendar-eyebrow">❄️ Ежедневные награды</div><h3>'+status+'</h3><p>'+ (completed?'Вы прошли все 31 день календаря!':ready?'Заберите случайный ключ и '+(s.premium?200:100)+' XP.':'Следующий ключ станет доступен после 00:00 UTC.') +'</p></div><div class="calendar-key" aria-hidden="true">🔑</div></section>'
+      +'<section class="calendar-progress"><div class="calendar-progress-line"><span>Ваш прогресс</span><strong>'+claimed+' <small>/ '+total+'</small></strong></div>'+nftProgress(claimed,total)+'</section>'
+      +'<section class="calendar-days-panel"><div class="calendar-days-heading"><h3>31 день</h3><span>'+ (completed?'Завершено':ready?'Выберите день '+next:'Новый ключ завтра') +'</span></div><div class="calendar-days-grid">'
+      +Array.from({length:total},(_,i)=>{
+          const day=i+1,got=day<=claimed,active=day===next;
+          const cls=got?'claimed':active?'available':'locked',symbol=got?'✓':active?'🎁':'🔒',description=got?'Получено':active?'Забрать награду':'Закрыто';
+          return '<button class="calendar-day '+cls+'" aria-label="День '+day+': '+description+'" '+(active?'onclick="winterClaimDay('+day+')"':'disabled')+'><span class="calendar-day-number">'+day+'</span><span class="calendar-day-symbol" aria-hidden="true">'+symbol+'</span></button>';
+      }).join('')+'</div><div class="calendar-legend"><span><i class="legend-claimed"></i>Получено</span><span><i class="legend-available"></i>Доступно</span><span><i class="legend-locked"></i>Закрыто</span></div></section>'
+      +'<button class="calendar-claim-btn" id="calendar-claim-btn" '+(ready?'onclick="winterClaimDay('+next+')"':'disabled')+'>'+(completed?'✓ Все награды забраны':ready?'🎁 Забрать ключ — день '+next:'✓ Сегодня уже получено')+'</button>'
+      +'<div class="calendar-reset">Одна награда в сутки · сброс в 00:00 UTC</div>';
+}
+async function winterClaimDay(day){
+    const c=winterState?.calendar;
+    if(winterBusy||winterView!=='daily'||!c?.ready||c.next_day!==day)return;
+    const button=we('calendar-claim-btn');
+    if(button){button.disabled=true;button.textContent='Получаем награду…'}
+    const active=we('winter-body').querySelector('.calendar-day.available');
+    if(active)active.disabled=true;
+    try{await nftAction({op:'daily'})}
+    finally{
+        // Restore the CTA only if the request failed and today's claim is still available.
+        if(winterView==='daily'&&winterState?.calendar?.ready){
+            winterCalendarRender();
+        }
+    }
+}
+function winterQuestsRender(){
+    const s=winterState;
+    we('winter-body').innerHTML='<div class="calendar-quests-list">'+Object.entries(s.quests||{}).map(([key,q])=>{
+        const progress=s.counts[key.replace('premium_','')]||0,done=s.done.includes(key),premiumLocked=q[3]&&!s.premium;
+        const ready=!done&&!premiumLocked&&progress>=q[1];
+        return '<section class="calendar-quest"><div class="calendar-quest-line"><b>'+nftEsc(q[0])+'</b><span>'+(q[3]?'👑 ':'')+'+'+q[2]+' XP</span></div>'+nftProgress(Math.min(progress,q[1]),q[1])+'<div class="calendar-quest-line"><span>'+nftNumber(Math.min(progress,q[1]))+' / '+nftNumber(q[1])+'</span><button '+(ready?'onclick="nftAction({op:\'quest\',kind:\''+key+'\'})"':'disabled')+'>'+(done?'✓ Получено':premiumLocked?'Премиум':ready?'Забрать XP':'В процессе')+'</button></div></section>';
+    }).join('')+'</div>';
+}
 function nftBuy(id,price){
     if(confirm('Купить этот NFT за '+wm(price)+'?'))nftAction({op:'buy',id,price:String(price)});
 }
@@ -3631,9 +3710,9 @@ function nftProfileRender(){
     const p=winterState.profile,s=winterState;
     if(p.display_name)we('user-display-name').textContent=p.display_name+(userMedals?' '+userMedals:'');
     we('nft-profile-summary').innerHTML='<section class="nft-profile-feature"><div class="nft-row"><span class="nft-profile-title">'+nftEsc(p.title)+'</span><span>Ур. '+p.level+'/50</span></div>'+nftProgress(Math.min(p.xp,5000),5000)+'<div class="nft-muted">'+nftNumber(p.xp)+' XP • '+(s.premium?'👑 Премиум':'Флипи-пасс')+'</div></section>'
-       +'<div class="nft-profile-stats"><div><span>Баланс в банке</span><b>'+wm(p.bank)+'</b></div><div><span>Во флипинге</span><b>'+wm(p.invested)+'</b></div><div><span>Стоимость NFT по каталогу</span><b>'+wm(p.nft_value)+'</b></div><div><span>Уникальные NFT</span><b>'+p.unique_count+'/'+p.catalog_count+'</b></div><div><span>Кейсов с NFT</span><b>'+p.opened+'</b></div><div><span>На рынке: куплено / продано</span><b>'+p.bought+' / '+p.sold+'</b></div><div><span>Недвижимость</span><b>'+p.apartments+'/10</b></div><div><span>Приглашено друзей</span><b>'+p.referrals+'</b></div></div>'
+       +'<div class="nft-profile-stats"><div><span>Баланс в банке</span><b>'+wm(p.bank)+'</b></div><div><span>Во флипинге</span><b>'+wm(p.invested)+'</b></div><div><span>Стоимость NFT по каталогу</span><b>'+wm(p.nft_value)+'</b></div><div><span>Уникальные NFT</span><b>'+p.unique_count+'/'+p.catalog_count+'</b></div><div><span>Недвижимость</span><b>'+p.apartments+'/10</b></div><div><span>Приглашено друзей</span><b>'+p.referrals+'</b></div></div>'
        +'<section class="nft-profile-favorite">'+(p.favorite?nftArtwork(p.favorite)+'<div><span class="nft-muted">ЛЮБИМЫЙ NFT</span><b>'+nftEsc(p.favorite.name)+' #'+p.favorite.serial+'</b><small>'+nftEsc(s.labels[p.favorite.tier])+'</small></div><button onclick="nftOpen(\'item\','+p.favorite.id+')">Открыть</button>':'<div><b>Любимый NFT</b><small>Выберите предмет для профиля</small></div><button onclick="nftOpen(\'items\')">Выбрать</button>')+'</section>'
-       +'<div class="nft-profile-actions"><button onclick="nftOpen(\'album\')">📚 Коллекции <small>'+p.collections_claimed+'/'+p.collections_total+'</small></button><button onclick="nftOpen(\'market\')">🛒 NFT-маркет</button></div>';
+       +'<div class="nft-profile-actions"><button onclick="nftOpen(\'album\')">📚 Коллекции</button><button onclick="nftOpen(\'market\')">🛒 NFT-маркет</button></div>';
     we('winter-profile-grid').innerHTML=s.items.length?s.items.slice(0,6).map(i=>'<button class="nft-card nft-tappable" onclick="nftOpen(\'item\','+i.id+')">'+nftRarity(i)+nftArtwork(i)+'<span class="nft-name">'+nftEsc(i.name)+' #'+i.serial+'</span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+(i.market_price?'На рынке':'Управлять')+'</small></button>').join(''):'<div class="nft-empty nft-span">Коллекция NFT пока пуста.</div>';
     we('nft-count').textContent=p.nft_count;
 }

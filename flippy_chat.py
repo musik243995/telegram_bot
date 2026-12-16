@@ -239,19 +239,37 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     @r.message(F.text=="📅 Календарь",F.chat.type=="private")
     async def calendar(m):
         await calendar_view(m,m.from_user.id)
-    async def calendar_view(m,u):
-        import calendar as cal
-        from datetime import datetime,timezone
-        now=datetime.now(timezone.utc).date()
+    def calendar_state(c,u,last):
+        # The server's UTC date and real claims are authoritative in both clients.
+        c.execute("SELECT COUNT(*),MAX(day),(NOW() AT TIME ZONE 'UTC')::date FROM fp_chat_calendar WHERE uid=%s",(u,))
+        count,last_claim,today=c.fetchone()
+        collected=min(31,count)
+        ready=collected<31 and (last is None or last<today) and (last_claim is None or last_claim<today)
+        return dict(claimed=collected,total=31,ready=ready,next_day=collected+1 if collected<31 else None,
+                    today=today.isoformat())
+
+    def calendar_summary(u):
         with tx() as c:
-            c.execute("SELECT day FROM fp_chat_calendar WHERE uid=%s ORDER BY day",(u,))
-            days=set(range(1,len(c.fetchall())+1))
             _,_,last=player(c,u,False)
-            next_day=len(days)+1 if last!=now else 0
+            return calendar_state(c,u,last)
+
+    async def calendar_view(m,u,edit=False,notice=None):
+        state=await run_db(calendar_summary,u)
+        claimed=state["claimed"]
+        available=state["next_day"] if state["ready"] else None
         rows=[]
         for start in range(1,32,5):
-            rows.append([(f"{d}"+("✅" if d in days else "🎁" if d==next_day else "🔒"),"fp:daily" if d==next_day else "fp:info") for d in range(start,min(start+5,32))])
-        await m.answer(f"❄️ ЗИМНИЙ КАЛЕНДАРЬ • 31 день\n🎁 Сегодня • ✅ Получено • 🔒 Закрыто\nОдин случайный ключ в день (UTC).",reply_markup=kb(rows))
+            rows.append([(f"{d}"+("✅" if d<=claimed else "🎁" if d==available else "🔒"),"fp:daily" if d==available else "fp:info") for d in range(start,min(start+5,32))])
+        msg=f"❄️ ЗИМНИЙ КАЛЕНДАРЬ • 31 день\n\nПолучено: {claimed}/31\n🎁 Доступно • ✅ Получено • 🔒 Закрыто\nОдин случайный ключ в день (00:00 UTC)."
+        if notice: msg+="\n\n"+notice
+        markup=kb(rows)
+        if edit:
+            try:
+                await m.edit_text(msg,reply_markup=markup)
+                return
+            except TelegramAPIError as exc:
+                if "message is not modified" in str(exc).lower(): return
+        await m.answer(msg,reply_markup=markup)
     @r.message(F.text=="🔑 Кейсы",F.chat.type=="private")
     async def cases(m):
         await case_menu(m,m.from_user.id)
@@ -667,6 +685,9 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         winner=None
         photo_slug=None
         result,markup,winner,photo_slug=await run_db(mutate,u,a)
+        if op=="daily":
+            await calendar_view(q.message,u,edit=True,notice=result)
+            return
         if (op=="buy" and len(a)==6) or (op=="unlist" and len(a)==5):
             origin,page=a[-2:]
             if origin in ("mine",*TIERS) and page.isdigit():
@@ -699,8 +720,9 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             if op in ("list","unlist","buy","album_claim","favorite"):
                 result=collectible_mutate(c,u,op,a,CAT)
             elif op=="daily":
-                c.execute("SELECT COUNT(*) FROM fp_chat_calendar WHERE uid=%s",(u,))
-                if c.fetchone()[0]>=31: return "Все 31 награда получены",None,None,None
+                cal=calendar_state(c,u,last)
+                if cal["claimed"]>=31: return "Все 31 награда получены",None,None,None
+                if not cal["ready"]: return "Сегодня награда уже получена (UTC).",None,None,None
                 c.execute("UPDATE fp_chat_players SET last_day=(NOW() AT TIME ZONE 'UTC')::date,xp=xp+%s WHERE uid=%s AND (last_day IS NULL OR last_day<(NOW() AT TIME ZONE 'UTC')::date) RETURNING uid",(200 if p else 100,u))
                 if c.fetchone():
                     t=random.choices(TIERS,weights=[59,25,10,4.5,.5,1])[0]
@@ -799,7 +821,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
             done=[x[0] for x in c.fetchall()]
             profile,album=profile_data(c,u,items,xp)
-        return dict(profile=profile,album=album,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=CAT,labels=LABELS,quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
+            cal=calendar_state(c,u,last)
+        return dict(profile=profile,album=album,calendar=cal,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=CAT,labels=LABELS,quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
     r.winter_initialize=initialize
     r.winter_run_db=run_db
     r.winter_market=market_page
