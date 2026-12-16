@@ -5,6 +5,7 @@ import random
 import asyncio
 import threading
 from html import escape as html_escape
+from cosmetic_style import (BACKGROUNDS, collectible_traits, decorate, trait_text, style_state, change_style, normalize_art, render_card)
 from collectibles import (MAX_PRICE, FEE_PERCENT, PAGE_SIZE, ALBUM_XP,
                           parse_price, album_state, profile_title, collectible_mutate)
 from aiogram.exceptions import TelegramAPIError
@@ -63,6 +64,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                 CREATE TABLE IF NOT EXISTS fp_keydrop_claims(drop_id BIGINT REFERENCES fp_keydrops(id),uid BIGINT,PRIMARY KEY(drop_id,uid));
                 CREATE TABLE IF NOT EXISTS fp_album_claims(uid BIGINT,tier TEXT,PRIMARY KEY(uid,tier));
                 CREATE TABLE IF NOT EXISTS fp_profiles(uid BIGINT PRIMARY KEY,favorite_id BIGINT);
+                CREATE TABLE IF NOT EXISTS fp_profile_style(uid BIGINT PRIMARY KEY,theme TEXT NOT NULL DEFAULT 'ice',frame TEXT NOT NULL DEFAULT 'classic',title TEXT NOT NULL DEFAULT 'auto');
                 CREATE TABLE IF NOT EXISTS fp_market_sales(id BIGSERIAL PRIMARY KEY,item_id BIGINT NOT NULL,seller_id BIGINT NOT NULL,buyer_id BIGINT NOT NULL,price BIGINT NOT NULL,fee BIGINT NOT NULL,sold_at TIMESTAMPTZ NOT NULL DEFAULT NOW());""")
                 c.execute("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='fp_chat_items'")
                 cols=dict(c.fetchall())
@@ -136,73 +138,70 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             if not done and xp>=l*100: rows.append([(f"Уровень {l}: +{bonus} XP",f"fp:milestone:{l}")])
         await m.answer("\n".join(lines),reply_markup=kb(rows) if rows else None)
     photo_cache={}
-    async def gift_card(m,slug,caption,markup):
+    art_cache={}
+    art_locks={}
+    async def gift_card(m,slug,caption,markup,traits=None):
         import aiohttp
-        from html.parser import HTMLParser
-        from urllib.parse import urlparse
-        from aiogram.types import BufferedInputFile
-        class Preview(HTMLParser):
-            url=None
-            def handle_starttag(self,tag,attrs):
-                d=dict(attrs)
-                if tag=="meta" and d.get("property")=="og:image":
-                    self.url=d.get("content")
-        label=caption+"\n🖼 Изображение коллекции • игровой предмет"
-        if slug in photo_cache:
-            try:
-                return await m.answer_photo(photo_cache[slug],caption=label,reply_markup=markup)
-            except TelegramAPIError:
-                photo_cache.pop(slug,None)
-        urls=[f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-1.large.jpg"]
-        names={i["slug"]:i["name"] for group in CAT.values() for i in group}
         import re
-        short=re.sub(r"[^a-z_]", "", names.get(slug,slug).lower().replace(" ","_"))
-        urls.extend([f"https://fragment.com/file/gifts/{slug}/thumb.webp",f"https://cdn.jsdelivr.net/gh/ssamy2/TG_Photos@main/webp/by_name/{short}.webp"])
-        try:
-            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=6)) as session:
-                try:
-                    async with session.get(f"https://t.me/nft/{slug}-1") as response:
-                        if response.status==200:
-                            parser=Preview()
-                            parser.feed(await response.text())
-                            if parser.url and urlparse(parser.url).scheme=="https" and urlparse(parser.url).hostname=="nft.fragment.com" and slug+"-1." in urlparse(parser.url).path.lower():
-                                urls.insert(0,parser.url)
-                except (aiohttp.ClientError,asyncio.TimeoutError):
-                    pass
-                for url in dict.fromkeys(urls):
+        from aiogram.types import BufferedInputFile
+        label=caption+(("\n"+trait_text(traits)) if traits else "")+"\n🖼 Игровой коллекционный предмет"
+        cache_key=(slug,traits["code"] if traits else None)
+        if cache_key in photo_cache:
+            try:
+                return await m.answer_photo(photo_cache[cache_key],caption=label,reply_markup=markup)
+            except TelegramAPIError:
+                photo_cache.pop(cache_key,None)
+        # One network load per model; simultaneous cards share downsampled art.
+        async with art_locks.setdefault(slug,asyncio.Lock()):
+            cached=art_cache.get(slug)
+            if cached:
+                art=cached
+            else:
+                names={i["slug"]:i["name"] for group in CAT.values() for i in group}
+                short=re.sub(r"[^a-z_]","",names.get(slug,slug).lower().replace(" ","_"))
+                urls=[f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",
+                      f"https://nft.fragment.com/gift/{slug}-1.large.jpg",
+                      f"https://fragment.com/file/gifts/{slug}/thumb.webp",
+                      f"https://cdn.jsdelivr.net/gh/ssamy2/TG_Photos@main/webp/by_name/{short}.webp"]
+                async def fetch_one(session,url):
                     try:
                         async with session.get(url) as response:
                             if response.status!=200 or not response.content_type.startswith("image/"):
-                                continue
+                                return None
                             data=bytearray()
                             async for chunk in response.content.iter_chunked(65536):
                                 data.extend(chunk)
-                                if len(data)>10000000: break
-                            if not data or len(data)>10000000: continue
-                            data=bytes(data)
-                            from PIL import Image
-                            from io import BytesIO
-                            try:
-                                with Image.open(BytesIO(data)) as img:
-                                    img.verify()
-                                with Image.open(BytesIO(data)) as img:
-                                    img.load()
-                                    rgba=img.convert("RGBA")
-                                    canvas=Image.new("RGB",rgba.size,(235,240,248))
-                                    canvas.paste(rgba,mask=rgba.getchannel("A"))
-                                    out=BytesIO()
-                                    canvas.save(out,format="JPEG",quality=95)
-                                    data=out.getvalue()
-                            except (OSError,ValueError):
-                                continue
-                        sent=await m.answer_photo(BufferedInputFile(data,filename=slug+".jpg"),caption=label,reply_markup=markup)
-                        if sent and sent.photo: photo_cache[slug]=sent.photo[-1].file_id
-                        return sent
-                    except (aiohttp.ClientError,asyncio.TimeoutError,TelegramAPIError):
-                        continue
-        except (aiohttp.ClientError,asyncio.TimeoutError):
-            pass
-        return await m.answer(caption+"\nИзображение коллекции временно недоступно.",reply_markup=markup)
+                                if len(data)>5_000_000:return None
+                        if not data:return None
+                        return await asyncio.to_thread(normalize_art,bytes(data))
+                    except (aiohttp.ClientError,asyncio.TimeoutError,OSError,ValueError):
+                        return None
+                art=None
+                try:
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
+                        tasks=[asyncio.create_task(fetch_one(session,url)) for url in urls]
+                        try:
+                            for future in asyncio.as_completed(tasks):
+                                art=await future
+                                if art:break
+                        finally:
+                            for task in tasks:
+                                if not task.done():task.cancel()
+                            await asyncio.gather(*tasks,return_exceptions=True)
+                except (aiohttp.ClientError,asyncio.TimeoutError):
+                    pass
+                if art:art_cache[slug]=art
+        if art:
+            try:
+                photo=await asyncio.to_thread(render_card,art,traits)
+                sent=await m.answer_photo(BufferedInputFile(photo,filename=slug+".jpg"),caption=label,reply_markup=markup)
+                if sent and sent.photo:
+                    if len(photo_cache)>=256:photo_cache.pop(next(iter(photo_cache)))
+                    photo_cache[cache_key]=sent.photo[-1].file_id
+                return sent
+            except (TelegramAPIError,OSError,ValueError):
+                pass
+        return await m.answer(label+"\nИзображение временно недоступно.",reply_markup=markup)
     def money(n): return f"{n:,}".replace(","," ")
     def cash(l,p): return (1+((l-1)*44)//48)*1000000000
     def reward(l,p):
@@ -433,28 +432,25 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             async def answer_photo(self,*args,**kwargs): return await q.bot.send_photo(d["target"],*args,**kwargs)
             async def answer(self,*args,**kwargs): return await q.bot.send_message(d["target"],*args,**kwargs)
         try:
-            await gift_card(Recipient(),row[5],f"🎁 Вам подарили NFT!\nОт: {q.from_user.full_name}\n{row[0]} #{row[1]}\n{LABELS[row[3]]}\nФон: {row[4]}\nЦена: {money(row[2])} ¢\nЭтот NFT добавлен в ваш инвентарь.",None)
+            await gift_card(Recipient(),row[5],f"🎁 Вам подарили NFT!\nОт: {q.from_user.full_name}\n{row[0]} #{row[1]}\n{LABELS[row[3]]}\nФон: {row[4]}\nЦена: {money(row[2])} ¢\nЭтот NFT добавлен в ваш инвентарь.",None,collectible_traits(row[5],row[1],row[4]))
         except TelegramAPIError:
             await q.message.answer("NFT передан, но уведомление получателю не доставлено.")
     def profile_data(c,u,items,xp):
+        for item in items:decorate(item)
         c.execute("SELECT tier FROM fp_album_claims WHERE uid=%s",(u,))
         album=album_state(CAT,items,{row[0] for row in c.fetchall()})
-        c.execute("SELECT favorite_id FROM fp_profiles WHERE uid=%s",(u,))
-        favorite_row=c.fetchone()
-        favorite=next((i for i in items if favorite_row and i["id"]==favorite_row[0]),None)
-        c.execute("SELECT COALESCE(SUM(n),0) FROM fp_chat_events WHERE uid=%s AND kind='open'",(u,))
-        opened=int(c.fetchone()[0])
-        c.execute("SELECT COUNT(*) FROM fp_market_sales WHERE seller_id=%s",(u,))
-        sold=c.fetchone()[0]
-        c.execute("SELECT COUNT(*) FROM fp_market_sales WHERE buyer_id=%s",(u,))
-        bought=c.fetchone()[0]
-        c.execute("SELECT COALESCE(balance,0),COALESCE(bank_balance,0),COALESCE(invested,0),COALESCE(coins,0),COALESCE(cases_opened,0),custom_name,username,COALESCE(ref_count,0),(SELECT COUNT(*) FROM user_apartments WHERE user_id=%s) FROM users WHERE user_id=%s",(u,u))
-        balance,bank,invested,coins,cases,custom,username,refs,apartments=c.fetchone() or (0,0,0,0,0,None,None,0,0)
-        profile=dict(title=profile_title(album),favorite=favorite,level=min(50,xp//100),xp=xp,
+        c.execute("SELECT p.favorite_id,s.theme,s.frame,s.title FROM (SELECT %s::bigint AS uid) u LEFT JOIN fp_profiles p ON p.uid=u.uid LEFT JOIN fp_profile_style s ON s.uid=u.uid",(u,))
+        row=c.fetchone()
+        favorite=next((i for i in items if row and i["id"]==row[0]),None)
+        complete=sum(a["claimed"] for a in album)
+        style=style_state(row[1:] if row and row[1] else None,complete,profile_title(album))
+        c.execute("SELECT COALESCE(balance,0),COALESCE(coins,0),custom_name,username,COALESCE(ref_count,0) FROM users WHERE user_id=%s",(u,))
+        balance,coins,custom,username,refs=c.fetchone() or (0,0,None,None,0)
+        profile=dict(title=style["display_title"],style=style,favorite=favorite,
                      nft_count=len(items),nft_value=sum(i["price"] for i in items),
                      unique_count=sum(a["owned"] for a in album),catalog_count=sum(a["total"] for a in album),
-                     collections_claimed=sum(a["claimed"] for a in album),collections_total=len(album),
-                     opened=opened,sold=sold,bought=bought,balance=balance,bank=bank,invested=invested,coins=coins,cases=cases,display_name=custom or username,referrals=refs,apartments=apartments)
+                     collections_claimed=complete,collections_total=len(album),balance=balance,coins=coins,
+                     display_name=custom or username,referrals=refs)
         return profile,album
 
     def profile_summary(u):
@@ -493,6 +489,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         for item in items:
             item["mine"]=item.pop("seller_id")==u
             item["seller"]=item["seller"] or "Игрок"
+            decorate(item)
         return dict(items=items,tier=tier,page=page,pages=max(1,(total+PAGE_SIZE-1)//PAGE_SIZE),total=total,fee=FEE_PERCENT)
 
     def market_item(u,i):
@@ -607,7 +604,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         rows=[[("Снять с рынка",f"fp:unlist:{i}:{origin}:{page}")]] if seller==u else [[(f"Купить за {money(price)} ¢",f"fp:buy:{i}:{price}:{origin}:{page}")]]
         rows.append([("← К лотам",f"fp:market:{origin}:{page}")])
         caption=f"💎 {name} #{serial}\n{LABELS[tier]} · {bg}\n\n💰 {money(price)} ¢\nПродавец: {'Вы' if seller==u else username or 'Игрок'}"
-        sent=await gift_card(q.message,slug,caption,kb(rows))
+        sent=await gift_card(q.message,slug,caption,kb(rows),collectible_traits(slug,serial,bg))
         if sent:
             await remove_market_message(q.message)
 
@@ -656,6 +653,38 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     r.message.middleware(guard)
     r.callback_query.middleware(guard)
+
+    async def style_menu(m,u,kind=None,notice=None):
+        profile,_=await run_db(profile_summary,u)
+        st=profile["style"]
+        labels={"theme":"Оформление","frame":"Рамка","title":"Титул"}
+        if kind in labels:
+            text=f"<b>{labels[kind]}</b>\n\nВыберите вариант."
+            rows=[]
+            for o in st["options"][kind]:
+                mark="✅" if st[kind]==o["id"] else o.get("icon","") or "◈" if o["unlocked"] else "🔒"
+                desc=f"{mark} {o['label']}"
+                if not o["unlocked"]:desc+=f" · {o['required']} коллекц."
+                rows.append([(desc,f"fp:style:{kind}:{o['id']}" if o["unlocked"] else "fp:info")])
+            rows.append([("← К оформлению","fp:style")])
+        else:
+            text=(f"<b>{st['theme_icon']} ОФОРМЛЕНИЕ ПРОФИЛЯ</b>\n\n"
+                  f"🎨 Тема: {st['theme_name']}\n🖼 Рамка: {st['frame_name']}\n"
+                  f"🏅 Титул: {st['display_title'] or 'Не выбран'}\n\nВсе темы и рамки доступны бесплатно.")
+            rows=[[("🎨 Тема","fp:style:theme"),("🖼 Рамка","fp:style:frame")],
+                  [("🏅 Титулы","fp:style:title")],[("← Профиль","profile_open")]]
+        if notice:text+="\n\n"+html_escape(notice)
+        await market_replace(m,text,rows,edit=True)
+
+    @r.callback_query(F.data.regexp(r"^fp:style(?::(?:theme|frame|title)(?::[a-z_]+)?)?$"),F.message.chat.type=="private")
+    async def profile_style_callback(q):
+        a=q.data.split(":"); u=q.from_user.id
+        await q.answer()
+        kind=a[2] if len(a)>2 else None
+        notice=None
+        if len(a)==4:
+            notice,_,_,_=await run_db(mutate,u,a)
+        await style_menu(q.message,u,kind,notice)
 
     @r.callback_query(F.data.startswith("fp:"),F.message.chat.type=="private")
     async def action(q):
@@ -707,7 +736,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             except TelegramAPIError:
                 pass
         if photo_slug:
-            await gift_card(q.message,photo_slug,("🎉 ВЫИГРЫШ!\n\n" if winner else "")+result,markup)
+            slug,serial,bg=photo_slug
+            await gift_card(q.message,slug,("🎉 ВЫИГРЫШ!\n\n" if winner else "")+result,markup,collectible_traits(slug,serial,bg))
         elif result: await q.message.answer(result,reply_markup=markup)
     def mutate(u,a):
         op=a[1]
@@ -717,7 +747,9 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         photo_slug=None
         with tx() as c:
             xp,p,last=player(c,u,op!="item")
-            if op in ("list","unlist","buy","album_claim","favorite"):
+            if op=="style":
+                result=change_style(c,u,a[2],a[3])
+            elif op in ("list","unlist","buy","album_claim","favorite"):
                 result=collectible_mutate(c,u,op,a,CAT)
             elif op=="daily":
                 cal=calendar_state(c,u,last)
@@ -773,13 +805,13 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     item=random.choices(CAT[t],weights=[i["weight"] for i in CAT[t]])[0]
                     c.execute("INSERT INTO fp_chat_serial VALUES(%s,1) ON CONFLICT(slug) DO UPDATE SET n=fp_chat_serial.n+1 RETURNING n",(item["slug"],))
                     serial=c.fetchone()[0]
-                    bg=random.choice(["Ледяной синий","Северное сияние","Снежный белый","Рубиновый","Полярная ночь","Золотой"])
+                    bg=random.choice(tuple(BACKGROUNDS))
                     c.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",(u,item["slug"],item["name"],serial,item["price"],t,bg))
                     i=c.fetchone()[0]
                     event(c,u,"open")
                     if t!="common": event(c,u,"rare_drop")
                     winner=(t,item["name"])
-                    photo_slug=item["slug"]
+                    photo_slug=(item["slug"],serial,bg)
                     result=f"🎁 {item['name']} #{serial}\nРедкость: {LABELS[t]}\nФон: {bg}\nЦена: {money(item['price'])} ¢"
                     markup=kb([[("🛒 Выставить",f"fp:list_start:{i}"),("💰 Продать боту",f"fp:sell:{i}")],[("⭐ В профиль",f"fp:favorite:{i}"),("🎒 Инвентарь","fp:inv")]])
             elif op in ("item","sell"):
@@ -798,7 +830,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     c.execute("SELECT name,serial,price,tier,background,slug,market_price FROM fp_chat_items WHERE id=%s AND uid=%s AND NOT sold",(i,u))
                     row=c.fetchone()
                     if row:
-                        photo_slug=row[5]
+                        photo_slug=(row[5],row[1],row[4])
                         result=f"{row[0]} #{row[1]}\n{LABELS[row[3]]}\nФон: {row[4]}\nЦена: {money(row[2])} ¢"
                         if row[6]:
                             result+=f"\n🛒 На рынке: {money(row[6])} ¢"
@@ -807,6 +839,31 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                             markup=kb([[("🛒 Выставить",f"fp:list_start:{i}"),("💰 Продать боту",f"fp:sell:{i}")],[("⭐ В профиль",f"fp:favorite:{i}")]])
                     else: result="Предмет недоступен"
         return result,markup,winner,photo_slug
+    def notifications(c,u,cal):
+        c.execute("""SELECT s.id,i.name,i.serial,s.seller_id,s.buyer_id,s.price,s.fee,
+                            EXTRACT(EPOCH FROM s.sold_at)::bigint
+                     FROM fp_market_sales s JOIN fp_chat_items i ON i.id=s.item_id
+                     WHERE s.seller_id=%s OR s.buyer_id=%s ORDER BY s.id DESC LIMIT 15""",(u,u))
+        feed=[]
+        for sid,name,serial,seller,buyer,price,fee,ts in c.fetchall():
+            sold=seller==u
+            feed.append(dict(id=f"market:{sid}",kind="sale" if sold else "purchase",
+                             title="NFT продан" if sold else "NFT куплен",body=f"{name} #{serial} · "+money(price-fee if sold else price)+" ¢",
+                             at=ts))
+        if cal["ready"]:
+            feed.insert(0,dict(id="daily:"+cal["today"],kind="daily",title="Ежедневный ключ доступен",
+                               body=f"Заберите награду за день {cal['next_day']}.",at=None))
+        return feed
+
+    def notification_summary(u):
+        with tx() as c:
+            c.execute("SELECT COALESCE(banned,0) FROM users WHERE user_id=%s",(u,))
+            user=c.fetchone()
+            if not user or user[0]:return []
+            c.execute("SELECT last_day FROM fp_chat_players WHERE uid=%s",(u,))
+            row=c.fetchone()
+            return notifications(c,u,calendar_state(c,u,row[0] if row else None))
+
     def web_state(u):
         with tx() as c:
             xp,p,last=player(c,u,False)
@@ -822,11 +879,13 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             done=[x[0] for x in c.fetchall()]
             profile,album=profile_data(c,u,items,xp)
             cal=calendar_state(c,u,last)
-        return dict(profile=profile,album=album,calendar=cal,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=CAT,labels=LABELS,quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
+            feed=notifications(c,u,cal)
+        return dict(profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=CAT,labels=LABELS,quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
     r.winter_initialize=initialize
     r.winter_run_db=run_db
     r.winter_market=market_page
     r.winter_profile=profile_summary
+    r.winter_notifications=notification_summary
     r.winter_state=web_state
     r.winter_mutate=mutate
     return r

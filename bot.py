@@ -7,6 +7,9 @@ import json
 import asyncio
 import threading
 import logging
+from ops_monitor import OpsMonitor, ErrorMonitorHandler
+
+ops_monitor=OpsMonitor()
 import psycopg2
 from psycopg2 import extensions as pg_ext
 from psycopg2.pool import ThreadedConnectionPool
@@ -1161,16 +1164,11 @@ async def callback_gang_rob(callback: CallbackQuery):
 
 # --- ПРОФИЛЬ (ВКЛЮЧАЯ КОИНЫ) ---
 def format_profile(user_data):
-    user_id, display_name, balance, bank_balance, invested, apt_count, ref_count, is_creat, coins = user_data
-    badge = " 🎬" if is_creat == 1 else ""
-    return (
-        f"👤 Профиль игрока: {display_name}{badge}\n\n"
-        f"💵 Баланс наличными: {balance or 0:,} ¢ ({coins} койнов)\n"
-        f"🏦 В банке: {bank_balance or 0:,} ¢\n"
-        f"📈 Вложено во флипинг: {invested or 0:,} ¢\n"
-        f"🏢 Недвижимость: {apt_count}/10 шт.\n"
-        f"👥 Приглашено друзей: {ref_count} шт."
-    ).replace(",", " ")
+    user_id,display_name,balance,ref_count,is_creat,coins=user_data
+    badge=" 🎬" if is_creat==1 else ""
+    return (f"👤 Профиль игрока: {display_name}{badge}\n\n"
+            f"💵 Баланс наличными: {balance or 0:,} ¢ ({coins} койнов)\n"
+            f"👥 Приглашено друзей: {ref_count} шт.").replace(","," ")
 
 # --- ДОСТИЖЕНИЯ ---
 ACHIEVEMENTS = {
@@ -1217,16 +1215,15 @@ def get_user_medals(cursor, user_id, limit=3):
 def profile_core(user_id, fallback):
     with get_db() as conn:
         cursor=conn.cursor()
-        cursor.execute("""SELECT custom_name,username,balance,bank_balance,invested,is_creator,
-                          COALESCE(coins,0),COALESCE(ref_count,0),
-                          (SELECT COUNT(*) FROM user_apartments WHERE user_id=users.user_id)
+        cursor.execute("""SELECT custom_name,username,balance,is_creator,
+                          COALESCE(coins,0),COALESCE(ref_count,0)
                           FROM users WHERE user_id=%s""",(user_id,))
         u=cursor.fetchone()
-        if not u: return None
-        custom,uname,balance,bank,invested,is_creat,coins,ref_count,apt_count=u
+        if not u:return None
+        custom,uname,balance,is_creat,coins,ref_count=u
         name=custom or uname or fallback
         medals=get_user_medals(cursor,user_id)
-    return (user_id,f"{name} {medals}" if medals else name,balance,bank,invested,apt_count,ref_count,is_creat,coins)
+    return (user_id,f"{name} {medals}" if medals else name,balance,ref_count,is_creat,coins)
 
 async def new_profile_text(user_id,fallback,private=True):
     core=await winter_router.winter_run_db(profile_core,user_id,fallback)
@@ -1236,23 +1233,35 @@ async def new_profile_text(user_id,fallback,private=True):
     buttons=[[InlineKeyboardButton(text="🏅 Достижения",callback_data="achievements_menu")]]
     try:
         profile,_=await winter_router.winter_run_db(winter_router.winter_profile,user_id)
-        level=profile["level"]
-        progress="▰"*(level//5)+"▱"*(10-level//5)
-        text=(f"👤 {core[1]}"+(" 🎬" if core[7]==1 else "")+
-              f"\n🏅 {profile['title']}\n🆔 {user_id}\n\n❄️ Флипи-пасс • {level}/50\n{progress} • {profile['xp']} XP\n\n"+
-              text.split("\n\n",1)[1]+
+        st=profile["style"]
+        frame=st["frame_icon"]
+        title=f"\n🏅 {profile['title']}" if profile["title"] else ""
+        text=(f"{st['theme_icon']} {frame} {core[1]} {frame}"+(" 🎬" if core[4]==1 else "")+
+              title+f"\n🆔 {user_id}\n\n"+text.split("\n\n",1)[1]+
               f"\n\n💎 КОЛЛЕКЦИЯ\nNFT: {profile['nft_count']} • Уникальных: {profile['unique_count']}/{profile['catalog_count']}"+
               f"\nСтоимость по каталогу: {profile['nft_value']:,} ¢").replace(","," ")
         favorite=profile["favorite"]
         text+=f"\n⭐ Любимый NFT: {favorite['name']} #{favorite['serial']}" if favorite else "\n⭐ Любимый NFT не выбран"
         if private:
-            buttons.extend([[InlineKeyboardButton(text="📚 Коллекции", callback_data="fp:album"),InlineKeyboardButton(text="🛒 NFT-маркет",callback_data="fp:market:all:0")],
+            buttons.extend([[InlineKeyboardButton(text="🎨 Оформление профиля",callback_data="fp:style")],
+                            [InlineKeyboardButton(text="📚 Коллекции", callback_data="fp:album"),InlineKeyboardButton(text="🛒 NFT-маркет",callback_data="fp:market:all:0")],
                             [InlineKeyboardButton(text="🎒 Инвентарь / выбрать любимый NFT", callback_data="fp:inv")]])
-            if favorite: buttons.append([InlineKeyboardButton(text="Убрать любимый NFT",callback_data="fp:favorite:0")])
+            if favorite:buttons.append([InlineKeyboardButton(text="Убрать любимый NFT",callback_data="fp:favorite:0")])
     except Exception:
         logging.exception("Collectible profile unavailable uid=%s",user_id)
         text+="\n\nКоллекционная статистика временно недоступна."
     return text,InlineKeyboardMarkup(inline_keyboard=buttons)
+
+@router.callback_query(F.data=="profile_open",F.message.chat.type=="private")
+async def cb_profile_open(q:CallbackQuery):
+    if not await winter_router.winter_run_db(winter_allowed,q.from_user.id):
+        return await q.answer("Профиль недоступен",show_alert=True)
+    await q.answer()
+    text,markup=await new_profile_text(q.from_user.id,q.from_user.first_name,True)
+    try:
+        await q.message.edit_text(text,reply_markup=markup)
+    except Exception:
+        await q.message.answer(text,reply_markup=markup)
 
 @router.message(F.text.casefold().in_(["👤 профиль", "я"]))
 async def msg_profile(message: Message):
@@ -2586,16 +2595,76 @@ async def admin_history(message: Message):
         lines.append(f"• {timestamp} — {action_type}: {details}")
     await message.answer("\n".join(lines))
 
-@router.callback_query(F.data == "admin_stats")
-async def admin_stats_callback(callback: CallbackQuery):
-    if callback.from_user.id not in ADMIN_IDS: return
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM users")
-    cnt = cursor.fetchone()[0]
-    conn.close()
-    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_back")]])
-    await callback.message.edit_text(f"📊 Всего игроков в базе: {cnt}", reply_markup=kb)
+def admin_economy():
+    with get_db() as conn:
+        c=conn.cursor()
+        c.execute("""SELECT COUNT(*),COUNT(*) FILTER(WHERE COALESCE(banned,0)=1),
+                     COALESCE(SUM(balance),0),COALESCE(SUM(bank_balance),0),
+                     COALESCE(SUM(invested),0),COALESCE(SUM(nyachka),0),COALESCE(SUM(coins),0)
+                     FROM users""")
+        cnt,banned,cash,bank,invested,hidden,coins=c.fetchone()
+    economy=dict(players=cnt,banned=banned,cash=str(int(cash)),bank=str(int(bank)),
+                 invested=str(int(invested)),hidden=str(int(hidden)),coins=str(int(coins)),
+                 total=str(int(cash+bank+invested+hidden)))
+    try:
+        winter_router.winter_initialize()
+        with get_db() as conn:
+            c=conn.cursor()
+            c.execute("""SELECT COUNT(*) FILTER(WHERE NOT sold),
+                         COUNT(*) FILTER(WHERE NOT sold AND market_price IS NOT NULL),
+                         COALESCE(SUM(price) FILTER(WHERE NOT sold),0) FROM fp_chat_items""")
+            nft,listed,value=c.fetchone()
+            c.execute("""SELECT COUNT(*),COALESCE(SUM(price),0),COALESCE(SUM(fee),0)
+                         FROM fp_market_sales WHERE sold_at>=NOW()-INTERVAL '24 hours'""")
+            sales,turnover,fee=c.fetchone()
+            economy.update(nft=nft,listed=listed,nft_value=str(int(value)),sales_24h=sales,
+                           turnover_24h=str(int(turnover)),fees_24h=str(int(fee)))
+    except Exception:
+        logging.exception("Admin collectible statistics unavailable")
+        economy["collectibles_unavailable"]=True
+    return economy
+
+async def admin_overview():
+    e=await winter_router.winter_run_db(admin_economy)
+    return dict(economy=e,activity=ops_monitor.snapshot(),maintenance=MAINTENANCE_MODE)
+
+def admin_stats_text(s):
+    from datetime import timezone
+    e,a=s["economy"],s["activity"]
+    def fmt(k):return f"{int(e.get(k,0)):,}".replace(","," ")
+    lines=["📊 СТАТИСТИКА БОТА","",f"👥 Аккаунтов: {fmt('players')} • заблокировано: {fmt('banned')}",
+           f"🟢 Активны за 5 мин: {a['active_5m']} (бот: {a['bot_5m']}, Web: {a['web_5m']})",
+           f"За 24 часа: {a['active_24h']} • с момента запуска",f"🛠 Тех. работы: {'включены' if s['maintenance'] else 'выключены'}",
+           "", "💰 ЭКОНОМИКА",f"Наличные: {fmt('cash')} ¢",f"Банк: {fmt('bank')} ¢",
+           f"Флипинг: {fmt('invested')} ¢",f"Нычка: {fmt('hidden')} ¢",f"Всего: {fmt('total')} ¢",f"Койны: {fmt('coins')}"]
+    if e.get("collectibles_unavailable"):
+        lines.extend(["","NFT-статистика временно недоступна."])
+    else:
+        lines.extend(["","💎 NFT И РЫНОК",f"NFT в инвентарях: {fmt('nft')} • лотов: {fmt('listed')}",
+                      f"Каталожная стоимость NFT: {fmt('nft_value')} ¢",
+                      f"Сделок за 24 ч: {fmt('sales_24h')}",f"Оборот: {fmt('turnover_24h')} ¢ • комиссии: {fmt('fees_24h')} ¢"])
+    seconds=a["uptime"]
+    lines.extend(["","⚙️ СОСТОЯНИЕ",f"Аптайм: {seconds//3600} ч {seconds%3600//60} мин",
+                  f"Ошибок с запуска: {a['errors']}"])
+    for error in a["recent_errors"][:5]:
+        stamp=datetime.fromtimestamp(error["at"],timezone.utc).strftime("%H:%M UTC")
+        lines.append(f"• {stamp} · {error['source']} / {error['kind']}")
+    return "\n".join(lines)
+
+@router.callback_query(F.data=="admin_stats")
+async def admin_stats_callback(callback:CallbackQuery):
+    if callback.from_user.id not in ADMIN_IDS:return
+    await callback.answer()
+    kb=InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🔄 Обновить",callback_data="admin_stats")],
+        [InlineKeyboardButton(text="🔙 Назад",callback_data="admin_back")]])
+    try:
+        stats=await admin_overview()
+        await callback.message.edit_text(admin_stats_text(stats),reply_markup=kb)
+    except Exception as exc:
+        if "message is not modified" not in str(exc).lower():
+            logging.exception("Admin overview failed")
+            await callback.message.answer("⚠️ Статистика временно недоступна.",reply_markup=kb)
 
 @router.callback_query(F.data == "admin_back")
 async def admin_back_callback(callback: CallbackQuery):
@@ -2915,6 +2984,9 @@ async def telegram_auth_middleware(request, handler):
         return web.json_response({"error": "Не авторизовано"}, status=401)
     if MAINTENANCE_MODE and uid not in ADMIN_IDS:
         return web.json_response({"error": "Ведутся технические работы"},status=503)
+    # Background music polling is not evidence that the player is active.
+    if request.path not in ("/api/music_state","/api/battle/state") and not request.path.startswith("/api/admin"):
+        ops_monitor.touch(uid,"web")
     return await handler(request)
 
 from flippy_chat import install as install_winter
@@ -2993,6 +3065,7 @@ async def winter_api(request):
             elif op=="quest": a=["fp",op,str(d["kind"])]
             elif op=="album_claim": a=["fp",op,str(d["tier"])]
             elif op=="daily": a=["fp",op]
+            elif op=="style": a=["fp",op,str(d["kind"]),str(d["value"])]
             else: return web.json_response({"error":"Неизвестная операция"},status=400)
             result,_,winner,_=await winter_router.winter_run_db(winter_router.winter_mutate,u,a)
         except (ValueError,KeyError,TypeError,OverflowError):
@@ -3010,6 +3083,31 @@ async def nft_market_api(request):
         return web.json_response({"error":"Некорректная страница"},status=400)
     data=await winter_router.winter_run_db(winter_router.winter_market,u,request.query.get("tier","all"),page)
     return web.json_response(data)
+
+async def api_admin_stats(request):
+    if api_uid(request) not in ADMIN_IDS:
+        return web.json_response({"error":"Только для админов"},status=403)
+    return web.json_response(await admin_overview())
+
+async def api_activity(request):
+    # One lightweight inbox read, rather than refreshing the player's entire inventory.
+    u=api_uid(request)
+    feed=await winter_router.winter_run_db(winter_router.winter_notifications,u)
+    return web.json_response({"ok":True,"notifications":feed})
+
+@web.middleware
+async def monitor_web_errors(request,handler):
+    try:
+        response=await handler(request)
+    except web.HTTPException as exc:
+        if exc.status>=500:ops_monitor.error("web",f"HTTP {exc.status}")
+        raise
+    except Exception:
+        # aiohttp logs unhandled errors; the logging handler captures their type.
+        raise
+    if response.status>=500 and not (MAINTENANCE_MODE and response.status==503):
+        ops_monitor.error("web",f"HTTP {response.status}")
+    return response
 
 async def index_handler(request):
     resp = web.FileResponse("index.html")
@@ -4696,7 +4794,7 @@ async def api_battle_state(request):
     })
 
 async def web_server():
-    app = web.Application(middlewares=[telegram_auth_middleware])
+    app = web.Application(middlewares=[monitor_web_errors,telegram_auth_middleware])
     app.router.add_get("/", index_handler)
     app.router.add_get("/creator", creator_index_handler)
     app.router.add_get("/creator.html", creator_index_handler)
@@ -4711,6 +4809,8 @@ async def web_server():
     app.router.add_post("/api/winter", winter_api)
     app.router.add_get("/api/nft-market", nft_market_api)
     app.router.add_get("/api/get_data", api_get_data)
+    app.router.add_get("/api/admin/stats",api_admin_stats)
+    app.router.add_post("/api/activity",api_activity)
     app.router.add_get("/api/get_inventory", api_get_inventory)
     app.router.add_post("/api/open_case", api_open_case)
     app.router.add_post("/api/sell_item", api_sell_item)
@@ -4798,6 +4898,7 @@ async def company_accrual_loop():
         await asyncio.sleep(1)
 
 async def main():
+    logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
     try:
         await asyncio.to_thread(init_db)
     except (psycopg2.errors.QueryCanceled,psycopg2.errors.LockNotAvailable):
@@ -4816,8 +4917,15 @@ async def main():
             return
         return await handler(event,data)
 
+    async def activity_guard(handler,event,data):
+        u=getattr(event,"from_user",None)
+        if u and not u.is_bot:ops_monitor.touch(u.id,"bot")
+        return await handler(event,data)
+
     dp.message.outer_middleware(maintenance_guard)
     dp.callback_query.outer_middleware(maintenance_guard)
+    dp.message.middleware(activity_guard)
+    dp.callback_query.middleware(activity_guard)
     dp.include_router(winter_router)
     dp.include_router(router)
     
