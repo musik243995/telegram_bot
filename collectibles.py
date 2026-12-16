@@ -1,0 +1,110 @@
+"""Shared, game-only collectible marketplace and album helpers."""
+from decimal import Decimal, InvalidOperation
+import re
+
+MAX_PRICE = 1_000_000_000_000_000
+FEE_PERCENT = 5
+PAGE_SIZE = 12
+ALBUM_XP = dict(zip(("common", "rare", "epic", "legendary", "secret", "winter"),
+                    (300, 400, 500, 600, 800, 700)))
+
+
+def parse_price(value):
+    """Accept integer amounts and familiar game shorthand, without floats."""
+    raw = str(value).strip().lower().replace(" ", "").replace(",", ".")
+    m = re.fullmatch(r"([0-9]{1,16}(?:\.[0-9]{1,6})?)(кккк|ккк|кк|к|tr|b|m|k|м)?", raw)
+    if not m:
+        return None
+    scales = {"к": 1000, "k": 1000, "кк": 10**6, "m": 10**6, "м": 10**6,
+              "ккк": 10**9, "b": 10**9, "кккк": 10**12, "tr": 10**12}
+    try:
+        n = Decimal(m[1]) * scales.get(m[2], 1)
+        return int(n) if 1 <= n <= MAX_PRICE and n == n.to_integral_value() else None
+    except InvalidOperation:
+        return None
+
+
+def seller_proceeds(price):
+    # Round the fee down to whole game currency units.
+    return price - price * FEE_PERCENT // 100
+
+
+def album_state(catalog, items, claimed):
+    owned = {(i["tier"], i["slug"]) for i in items}
+    return [
+        {"tier": t, "owned": sum((t, i["slug"]) in owned for i in group),
+         "total": len(group), "claimed": t in claimed, "xp": ALBUM_XP[t],
+         "items": [{"slug": i["slug"], "name": i["name"],
+                    "owned": (t, i["slug"]) in owned} for i in group]}
+        for t, group in catalog.items()
+    ]
+
+
+def profile_title(album):
+    complete = sum(x["claimed"] for x in album)
+    return ("Легенда коллекций" if complete >= 6 else
+            "Мастер коллекций" if complete >= 3 else
+            "Коллекционер" if complete >= 1 else "Начинающий коллекционер")
+
+
+def format_money(n):
+    return f"{n:,}".replace(",", " ")
+
+
+def collectible_mutate(c,u,op,a,catalog):
+    if op=="album_claim":
+        t=a[2]
+        if t not in catalog: return "Коллекция не найдена."
+        c.execute("SELECT 1 FROM fp_album_claims WHERE uid=%s AND tier=%s",(u,t))
+        if c.fetchone(): return "Награда уже получена."
+        c.execute("SELECT slug FROM fp_chat_items WHERE uid=%s AND tier=%s AND NOT sold ORDER BY id FOR UPDATE",(u,t))
+        owned={row[0] for row in c.fetchall()}
+        if not {i["slug"] for i in catalog[t]}.issubset(owned):
+            return "Соберите все уникальные NFT этой коллекции."
+        c.execute("INSERT INTO fp_album_claims(uid,tier) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING uid",(u,t))
+        if not c.fetchone(): return "Награда уже получена."
+        c.execute("UPDATE fp_chat_players SET xp=xp+%s WHERE uid=%s",(ALBUM_XP[t],u))
+        return f"🏆 Коллекция собрана! +{ALBUM_XP[t]} XP. Предметы остались у вас."
+    i=int(a[2])
+    if op=="favorite":
+        if i:
+            c.execute("SELECT id FROM fp_chat_items WHERE id=%s AND uid=%s AND NOT sold FOR UPDATE",(i,u))
+            if not c.fetchone(): return "Этот NFT вам не принадлежит."
+            c.execute("INSERT INTO fp_profiles(uid,favorite_id) VALUES(%s,%s) ON CONFLICT(uid) DO UPDATE SET favorite_id=EXCLUDED.favorite_id",(u,i))
+        else:
+            c.execute("DELETE FROM fp_profiles WHERE uid=%s",(u,))
+        return "⭐ Любимый NFT обновлён." if i else "Любимый NFT убран."
+    if op=="list":
+        price=parse_price(a[3])
+        if price is None: return "Введите целую цену от 1 до 1 000 000 000 000 000 ¢."
+        c.execute("UPDATE fp_chat_items SET market_price=%s,listed_at=NOW() WHERE id=%s AND uid=%s AND NOT sold AND market_price IS NULL RETURNING id",(price,i,u))
+        return f"✅ NFT выставлен за {format_money(price)} ¢. После продажи вы получите {format_money(seller_proceeds(price))} ¢." if c.fetchone() else "NFT недоступен или уже выставлен."
+    if op=="unlist":
+        c.execute("UPDATE fp_chat_items SET market_price=NULL,listed_at=NULL WHERE id=%s AND uid=%s AND NOT sold AND market_price IS NOT NULL RETURNING id",(i,u))
+        return "✅ NFT снят с рынка." if c.fetchone() else "Лот уже недоступен."
+    if op=="buy":
+        expected=parse_price(a[3])
+        if expected is None: return "Некорректная цена."
+        c.execute("SELECT uid,market_price,name,serial FROM fp_chat_items WHERE id=%s AND NOT sold AND market_price IS NOT NULL FOR UPDATE",(i,))
+        row=c.fetchone()
+        if not row: return "Лот уже продан или снят."
+        seller,price,name,serial=row
+        if seller==u: return "Нельзя купить собственный NFT."
+        if expected!=price: return "Цена изменилась. Обновите рынок."
+        # Both balances are locked in consistent user-id order. All transfers,
+        # ownership changes and sale history commit or roll back together.
+        c.execute("SELECT user_id,COALESCE(balance,0),COALESCE(banned,0) FROM users WHERE user_id IN (%s,%s) ORDER BY user_id FOR UPDATE",(u,seller))
+        users={row[0]:(row[1],row[2]) for row in c.fetchall()}
+        if u not in users or seller not in users or users[u][1] or users[seller][1]:
+            return "Покупка недоступна."
+        if users[u][0]<price: return "Недостаточно средств."
+        proceeds=seller_proceeds(price)
+        if users[seller][0]>9223372036854775807-proceeds: return "Баланс продавца достиг лимита."
+        c.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s",(price,u))
+        c.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(proceeds,seller))
+        c.execute("UPDATE fp_chat_items SET uid=%s,market_price=NULL,listed_at=NULL WHERE id=%s",(u,i))
+        c.execute("INSERT INTO fp_market_sales(item_id,seller_id,buyer_id,price,fee) VALUES(%s,%s,%s,%s,%s)",(i,seller,u,price,price-proceeds))
+        c.execute("DELETE FROM fp_profiles WHERE uid=%s AND favorite_id=%s",(seller,i))
+        return f"✅ Куплен {name} #{serial} за {format_money(price)} ¢. NFT в вашем инвентаре."
+    return "Неизвестная операция."
+

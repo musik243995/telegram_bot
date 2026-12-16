@@ -786,6 +786,7 @@
 
     <div id="section-market" class="view-section">
         <div class="market-section-wrap">
+            <button class="nft-market-entry" onclick="nftOpen('market')">🛒 NFT-маркет<small>Купить, продать или выставить коллекционные предметы →</small></button>
             <div class="market-tabs">
                 <button class="market-tab-btn active" id="market-tab-btn-browse" onclick="switchMarketTab('browse')">Сим-карты</button>
                 <button class="market-tab-btn" id="market-tab-btn-sell" onclick="switchMarketTab('sell')">Выставить сим-карту</button>
@@ -842,6 +843,7 @@
                 <div style="font-size: 1.2rem; font-weight: bold; color: #fbbf24;" id="profile-balance-badge">0 ¢</div>
             </div>
 
+            <div id="nft-profile-summary" aria-live="polite"></div>
             <div style="font-size: 0.85rem; font-weight: 800; color: var(--muted); margin-top: 4px;">СТАТИСТИКА</div>
             <div class="stats-grid">
                 <div class="stat-card">
@@ -854,19 +856,26 @@
                 </div>
                 <div class="stat-card" style="grid-column: span 2;">
                     <div class="stat-value" id="stat-join-date">...</div>
-                    <div class="stat-label">В игре с</div>
+                    <div class="stat-label">Первый запуск на устройстве</div>
                 </div>
             </div>
 
             <div class="profile-inventory-section">
                 <div class="profile-inv-header">
-                    <span>ИНВЕНТАРЬ</span>
+                    <span>КОЛЛЕКЦИОННЫЕ NFT <span class="profile-inv-count" id="nft-count">0</span></span>
+                    <button class="nft-all-btn" onclick="nftOpen('items')">Все NFT</button>
+                </div>
+                <div class="inventory-grid" id="winter-profile-grid"></div>
+            </div>
+            <div class="profile-inventory-section">
+                <div class="profile-inv-header">
+                    <span>ИГРОВЫЕ ПРЕДМЕТЫ</span>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <button class="sell-all-btn" id="sell-all-btn" style="display: none;" onclick="openSellAllModal()">💰 Продать всё</button>
                         <span class="profile-inv-count" id="inv-count-badge">0</span>
                     </div>
                 </div>
-                <div class="inventory-grid" id="winter-profile-grid"></div><div class="inventory-grid" id="inventory-grid"></div>
+                <div class="inventory-grid" id="inventory-grid"></div>
             </div>
         </div>
     </div>
@@ -3328,11 +3337,11 @@
 #winter-launch{position:fixed;right:14px;top:80px;z-index:9000;background:linear-gradient(135deg,#a6efff,#527de8);color:#10274c;border:0;border-radius:18px;padding:14px 20px;font-weight:900;box-shadow:0 5px 25px #66caff66}
 #winter-panel{position:fixed;inset:0;z-index:10000;overflow:auto;background:radial-gradient(ellipse at top,#284c79,#091426 65%);color:#eefaff;padding:24px 14px 100px;font-family:system-ui}
 #winter-panel button{border:0;border-radius:12px;padding:12px;background:#b9eaff;color:#10274c;font-weight:800;cursor:pointer}#winter-panel button:disabled{opacity:.4}#winter-panel h2{font-size:24px;margin:16px 0}#winter-panel .wg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#winter-panel .wc{background:#203c59;border:1px solid #78c7ff55;border-radius:18px;padding:12px;text-align:center;overflow:hidden}#winter-panel img{width:100%;height:110px;object-fit:contain;border-radius:12px}#winter-panel .wn{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}#winter-panel .wn button{flex:1}#winter-spin{overflow:hidden;position:relative;border:2px solid #b9eaff;border-radius:16px;margin:12px 0}#winter-spin:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 12px #fff}#winter-track{display:flex;width:max-content;gap:8px;padding:8px;transition:transform 4s cubic-bezier(.12,.65,.12,1)}#winter-track .wc{width:120px;flex:none}#winter-panel .snow{position:fixed;pointer-events:none;inset:0;background-image:radial-gradient(circle,#fff8 1px,transparent 2px);background-size:43px 57px;opacity:.2;animation:wsnow 12s linear infinite}@keyframes wsnow{to{background-position:43px 114px}}
-</style><section id="winter-panel" hidden><div class="snow"></div><button onclick="if(!winterBusy)document.getElementById('winter-panel').hidden=true">← Назад</button><h2 id="winter-title"></h2><div id="winter-status"></div><div id="winter-body"></div></section>
+</style><section id="winter-panel" hidden><div class="snow"></div><button onclick="if(!winterBusy)document.getElementById('winter-panel').hidden=true">← Назад</button><h2 id="winter-title"></h2><div id="winter-status"></div><div id="nft-notice" role="status" hidden></div><div id="winter-body"></div></section>
 <script>
 let winterState,winterView='cases',winterBusy=false;
 const we=id=>document.getElementById(id), wm=n=>Number(n).toLocaleString('ru-RU')+' ¢';
-function wi(i){return '<img class="winter-cutout" loading="eager" decoding="async" alt="'+i.name+'" src="/winter-image/'+encodeURIComponent(i.slug)+'">'} 
+function wi(i){return '<img class="winter-cutout" loading="lazy" decoding="async" alt="'+i.name+'" src="/winter-image/'+encodeURIComponent(i.slug)+'">'}
 async function winterRequest(d){let r=await fetch('/api/winter',{method:d?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':window.Telegram.WebApp.initData},...(d?{body:JSON.stringify(d)}:{})});let j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка сервера');winterState=j.state;return j}
 async function winterShow(tier=null){if(winterBusy)return;we('winter-panel').hidden=false;we('winter-panel').scrollTop=0;we('winter-title').textContent=tier?'❄️ Коллекционный кейс':winterView==='pass'?'❄️ Флипи-пасс':winterView==='daily'?'📅 Зимний календарь':'🎒 Инвентарь';we('winter-status').hidden=winterView!=='pass';we('winter-body').textContent='Загрузка…';try{await winterRequest();if(tier){we('winter-title').textContent='❄️ '+winterState.labels[tier];winterCase(tier)}else winterRender()}catch(e){we('winter-body').textContent=e.message}}
 function winterTab(t){if(winterBusy)return;winterView=t;winterRender()}
@@ -3351,5 +3360,196 @@ async function winterProfileSell(id){if(!confirm('Продать NFT?')||winterB
 document.querySelector('#winter-panel > button').addEventListener('click',()=>{winterMainCases();if(we('section-profile').classList.contains('active'))winterProfile()});
 initCasesList=winterMainCases;
 winterMainCases();
-</script><style>.winter-cutout{background:transparent!important;border-radius:0!important;object-fit:contain;filter:drop-shadow(0 5px 8px #0004)}.winter-photo-fallback{clip-path:inset(8% round 18px)}</style></body>
+</script><style>.winter-cutout{background:transparent!important;border-radius:0!important;object-fit:contain;filter:drop-shadow(0 5px 8px #0004)}.winter-photo-fallback{clip-path:inset(8% round 18px)}</style>
+<style>
+/* A consistent winter collection interface shared across profile, inventory and market. */
+#nft-profile-summary{display:grid;gap:10px}
+#nft-notice{position:sticky;top:0;z-index:2;background:#d5f4e8;color:#103d35;border:1px solid #9ddfce;padding:12px 14px;border-radius:13px;margin:12px 0;font-weight:700;font-size:13px;box-shadow:0 4px 15px #0003}
+#nft-notice.error{background:#ffe1df;color:#792725;border-color:#efb4b2}
+.nft-profile-feature,.nft-feature,.nft-album-card,.nft-profile-favorite{background:linear-gradient(145deg,#23496a,#112b42);border:1px solid #85c8ee44;border-radius:18px;padding:16px;box-shadow:0 10px 25px #06142036;color:#eefaff}
+.nft-profile-title{font-weight:800;color:#ddf6ff}.nft-profile-feature .nft-muted{margin-top:6px}
+.nft-profile-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.nft-profile-stats>div{min-width:0;padding:12px;border:1px solid #80bbdf30;border-radius:14px;background:#132e47}
+.nft-profile-stats span,.nft-muted{display:block;font-size:12px;line-height:1.35;color:#a7c4da;overflow-wrap:anywhere}
+.nft-profile-stats b{display:block;margin-top:6px;font-size:14px;color:#f1f9ff;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.nft-profile-favorite{display:flex;align-items:center;gap:12px}.nft-profile-favorite img{width:70px;height:70px;object-fit:contain;flex:none}.nft-profile-favorite div{flex:1;min-width:0}.nft-profile-favorite b,.nft-profile-favorite small{display:block;overflow-wrap:anywhere}.nft-profile-favorite small{color:#b4cde2;font-size:12px}
+.nft-profile-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.nft-profile-actions button,.nft-profile-favorite button,.nft-market-entry,.nft-all-btn{border:1px solid #81d6ff44;border-radius:12px;background:#1f5279;color:#eafaff;padding:12px;font-weight:800;font-size:13px;cursor:pointer}.nft-profile-actions small{display:block;color:#bbe7ff;margin-top:3px}
+#section-profile .profile-card{background:linear-gradient(150deg,#214e72,#102b43);border-color:#87cfff55;flex-wrap:wrap;gap:12px}.profile-user-info{min-width:0;flex:1}.profile-name{overflow-wrap:anywhere}
+#profile-balance-badge{white-space:normal;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.nft-grid,#winter-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.nft-card{display:flex;flex-direction:column;gap:7px;align-items:stretch;text-align:left;background:linear-gradient(165deg,#234665,#142d45);color:#eefaff;border:1px solid #74bcea44;border-radius:17px;min-width:0;padding:11px;box-shadow:0 8px 20px #0002;overflow:hidden}
+#winter-panel .nft-card.nft-tappable,#winter-profile-grid .nft-tappable{background:linear-gradient(165deg,#234665,#142d45);color:#eefaff;text-align:left;border:1px solid #74bcea44;border-radius:17px;padding:11px;font-weight:normal}.nft-tappable{cursor:pointer}.nft-tappable:active{transform:scale(.98)}
+.nft-rarity{font-size:11px;line-height:1.4;font-weight:750;overflow-wrap:anywhere;color:#d3e7f8}.nft-common{color:#d3e7f8}.nft-rare{color:#92ccff}.nft-epic{color:#d6a7ff}.nft-legendary{color:#ffe5a1}.nft-secret{color:#ffb3b6}.nft-winter{color:#a1efff}
+.nft-art{width:100%;height:112px;object-fit:contain;display:block;margin:auto}.nft-name{font-size:14px;line-height:1.35;font-weight:800;overflow-wrap:anywhere}.nft-name small{font-size:11px;color:#a7c4da}.nft-price{font-size:14px;color:#9af1d5;font-weight:800;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.nft-card>small{font-size:11px;color:#bdd7ec}
+#winter-panel .nft-card>button{margin-top:auto;font-size:13px;padding:11px 5px}
+.nft-toolbar,.nft-row,.nft-pager{display:flex;align-items:center;justify-content:space-between;gap:10px}.nft-toolbar{padding:12px;border-radius:16px;border:1px solid #88d5ff44;background:#17354e;margin-bottom:12px}.nft-toolbar strong{display:block;font-size:17px;overflow-wrap:anywhere;margin-top:4px}.nft-toolbar>div{min-width:0}.nft-toolbar>button{flex:none}.nft-help{color:#b9d3e7;font-size:13px;line-height:1.45;margin:12px 0}.nft-summary{font-size:13px;color:#abc8df;margin:10px 0}.nft-filters{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
+#winter-panel .nft-filters button{flex:none;font-size:12px;padding:9px 12px;background:#203b53;color:#cde5f5;border:1px solid #8dc5e740;white-space:nowrap}#winter-panel .nft-filters button.selected{background:#b9eaff;color:#122e45}
+.nft-feature strong{font-weight:900;font-size:24px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.nft-feature strong small{font-size:16px;color:#accbe2}
+.nft-progress{height:8px;margin:12px 0;background:#0d2339;border-radius:99px;overflow:hidden}.nft-progress span{height:100%;display:block;background:linear-gradient(90deg,#6fb9f1,#a1f5d5);border-radius:99px}
+.nft-album-card{margin:12px 0}.nft-album-card h3{margin:6px 0 12px}.nft-album-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}.nft-stamp{background:#10273d;border:1px solid #b0d8f32a;border-radius:12px;padding:7px 3px;text-align:center;min-width:0}.nft-stamp img,#winter-panel .nft-stamp img{height:62px;object-fit:contain}.nft-stamp span,.nft-stamp small{display:block;overflow-wrap:anywhere;font-size:10px;margin-top:4px}.nft-stamp small{color:#a8c9df}.nft-stamp.owned{border-color:#82e4b277}.nft-stamp.owned small{color:#a0ffd0}.nft-stamp.missing img{opacity:.27;filter:grayscale(1)}.nft-reward{font-weight:800;color:#a4f6d2}.nft-pager{margin:16px 0;justify-content:center}.nft-pager span{font-weight:700;color:#d4e6f4}.nft-empty{text-align:center;padding:24px 12px;border:1px dashed #82c1e955;border-radius:16px;color:#c6dfef}.nft-empty p{font-size:13px;color:#a6c0d5}.nft-span{grid-column:1/-1}
+.nft-detail{text-align:center;margin:12px 0}#winter-panel .nft-detail .nft-art{width:100%;height:180px}.nft-detail h2{margin:6px 0!important}.nft-detail p{color:#a7c4da;margin:8px 0 14px}
+#nft-price-input{width:100%;box-sizing:border-box;border:1px solid #84ccef55;background:#10283e;border-radius:12px;color:#fff;font-size:16px;padding:13px;margin:8px 0 2px;outline:none}#nft-price-input:focus{border-color:#abdfff}
+#winter-panel .nft-album-card>button,#winter-panel .nft-favorite{display:block;width:100%;margin-top:8px}#winter-panel .nft-secondary{background:#244965;color:#ddf4ff;border:1px solid #80c2e64d}.nft-loading{color:#b6d3e9;text-align:center;padding:24px}.nft-market-entry{width:100%;margin:0 0 12px;background:linear-gradient(110deg,#2b608a,#15435d);font-size:16px;padding:15px;text-align:left}.nft-market-entry small{display:block;font-size:12px;color:#b4d9ef;margin-top:4px;font-weight:normal}
+@media(max-width:350px){.nft-grid,#winter-profile-grid{gap:7px}.nft-card{padding:8px}.nft-album-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nft-art{height:88px}.nft-profile-favorite{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){#winter-panel .snow{display:none}}
+
+</style>
+<script>
+// Collectibles use the same inventory, balance and transactions as the Telegram bot.
+let nftFilter='all', nftPage=0, nftMarketEpoch=0, nftSelectedId=0, nftInventoryPage=0;
+let nftRead=null, nftRevision=0;
+const nftEsc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nftNumber=value=>Number(value||0).toLocaleString('ru-RU');
+const nftHeader=()=>({'Content-Type':'application/json','X-Init-Data':window.Telegram.WebApp.initData});
+const nftArtwork=i=>'<img class="winter-cutout nft-art" loading="lazy" decoding="async" alt="'+nftEsc(i.name)+'" src="/winter-image/'+encodeURIComponent(i.slug)+'">';
+const nftRarity=i=>'<span class="nft-rarity nft-'+nftEsc(i.tier)+'">'+nftEsc(winterState.labels[i.tier]||i.tier)+'</span>';
+const nftProgress=(value,total)=>'<div class="nft-progress"><span style="width:'+Math.min(100,Math.max(0,total?100*value/total:0))+'%"></span></div>';
+const nftTitles={market:'NFT-маркет',album:'Альбом коллекций',items:'Мои NFT',item:'Карточка NFT',cases:'Коллекционные кейсы',pass:'Флипи-пасс',daily:'Зимний календарь'};
+function nftNotice(message,error=false){
+    let el=we('nft-notice'); if(!el)return;
+    el.textContent=message; el.classList.toggle('error',error); el.hidden=!message;
+}
+// Coalesce simultaneous read requests. A slow response from before a write cannot overwrite new state.
+winterRequest=async function(d){
+    const revision=d?++nftRevision:nftRevision;
+    if(!d&&nftRead&&nftRead.revision===revision)return nftRead.promise;
+    const promise=(async()=>{
+        const response=await fetch('/api/winter',{method:d?'POST':'GET',headers:nftHeader(),...(d?{body:JSON.stringify(d)}:{})});
+        const data=await response.json();
+        if(!response.ok)throw Error(data.error||'Не удалось загрузить данные');
+        if(revision===nftRevision)winterState=data.state;
+        return data;
+    })();
+    if(!d)nftRead={revision,promise};
+    try{return await promise}finally{if(nftRead?.promise===promise)nftRead=null}
+};
+const originalWinterRender=winterRender;
+winterShow=async function(tier=null){
+    if(winterBusy)return;
+    let panel=we('winter-panel'); panel.hidden=false; panel.scrollTop=0;
+    we('winter-title').textContent=tier?'Коллекционный кейс':nftTitles[winterView]||'Флипи-пасс';
+    we('winter-status').hidden=winterView!=='pass';
+    nftNotice(''); we('winter-body').textContent='Загрузка…';
+    try{
+        await winterRequest();
+        if(tier){we('winter-title').textContent=winterState.labels[tier];winterCase(tier)}
+        else winterRender();
+    }catch(e){we('winter-body').textContent=e.message}
+};
+winterRender=function(){
+    if(!winterState)return;
+    we('winter-title').textContent=nftTitles[winterView]||'Флипи-пасс';
+    we('winter-status').hidden=winterView!=='pass';
+    if(winterView==='market')return nftMarketRender();
+    if(winterView==='album')return nftAlbumRender();
+    if(winterView==='items')return nftInventoryRender();
+    if(winterView==='item')return nftItemRender();
+    originalWinterRender();
+};
+function nftOpen(view,id){
+    if(winterBusy)return;
+    if(view==='item')nftSelectedId=Number(id);
+    if(view==='items')nftInventoryPage=0;
+    if(view==='market'){nftFilter='all';nftPage=0}
+    winterView=view;
+    winterShow();
+}
+function nftGo(view,id){
+    if(winterBusy)return;
+    if(view==='item')nftSelectedId=Number(id);
+    winterView=view; nftNotice(''); winterRender();
+    we('winter-panel').scrollTop=0;
+}
+function nftMarketNav(filter,page=0){
+    if(winterBusy)return;
+    nftFilter=filter;nftPage=page;nftMarketRender();
+}
+async function nftMarketRender(){
+    const epoch=++nftMarketEpoch;
+    let b=we('winter-body'),s=winterState;
+    const filters=[['all','Все'],['mine','Мои лоты'],...Object.entries(s.labels)];
+    b.innerHTML='<div class="nft-toolbar"><div><span class="nft-muted">ВАШ БАЛАНС</span><strong>'+wm(s.profile.balance)+'</strong></div><button onclick="nftGo(\'items\')">+ Выставить</button></div>'
+        +'<p class="nft-help">Торговля между игроками за ¢. Комиссия продавца — 5%.</p><div class="nft-filters">'
+        +filters.map(([key,label])=>'<button class="'+(key===nftFilter?'selected':'')+'" onclick="nftMarketNav(\''+key+'\')">'+nftEsc(label)+'</button>').join('')
+        +'</div><div id="nft-results" aria-live="polite" class="nft-loading">Загрузка предложений…</div>';
+    try{
+        const res=await fetch('/api/nft-market?tier='+encodeURIComponent(nftFilter)+'&page='+nftPage,{headers:nftHeader()});
+        const data=await res.json();
+        if(epoch!==nftMarketEpoch||winterView!=='market')return;
+        if(!res.ok)throw Error(data.error||'Ошибка рынка');
+        nftPage=data.page;
+        we('nft-results').classList.remove('nft-loading');
+        we('nft-results').innerHTML='<div class="nft-summary">'+nftNumber(data.total)+' лотов</div>'
+          +(data.items.length?'<div class="nft-grid">'+data.items.map(i=>
+            '<article class="nft-card">'+nftRarity(i)+nftArtwork(i)+'<div class="nft-name">'+nftEsc(i.name)+' <small>#'+i.serial+'</small></div><div class="nft-muted">'+nftEsc(i.background)+'</div><div class="nft-price">'+wm(i.market_price)+'</div><div class="nft-muted">'+(i.mine?'Ваш лот':nftEsc(i.seller))+'</div>'
+            +(i.mine?'<button class="nft-secondary" onclick="nftAction({op:\'unlist\',id:'+i.id+'})">Снять с рынка</button>':'<button onclick="nftBuy('+i.id+','+i.market_price+')">Купить</button>')+'</article>').join('')+'</div>'
+          :'<div class="nft-empty">Здесь пока нет лотов.<p>Вы можете выставить свой NFT из инвентаря.</p><button onclick="nftGo(\'items\')">Мои NFT</button></div>')
+          +'<div class="nft-pager"><button '+(!data.page?'disabled':'')+' onclick="nftMarketNav(nftFilter,'+(data.page-1)+')">←</button><span>'+(data.page+1)+' / '+data.pages+'</span><button '+(data.page+1>=data.pages?'disabled':'')+' onclick="nftMarketNav(nftFilter,'+(data.page+1)+')">→</button></div>';
+    }catch(e){if(epoch===nftMarketEpoch&&we('nft-results'))we('nft-results').textContent=e.message}
+}
+function nftBuy(id,price){
+    if(confirm('Купить этот NFT за '+wm(price)+'?'))nftAction({op:'buy',id,price:String(price)});
+}
+function nftAlbumRender(){
+    const s=winterState,p=s.profile;
+    we('winter-body').innerHTML='<div class="nft-feature"><div class="nft-muted">УНИКАЛЬНЫЕ ПРЕДМЕТЫ</div><strong>'+p.unique_count+' <small>/ '+p.catalog_count+'</small></strong>'+nftProgress(p.unique_count,p.catalog_count)+'<p>'+p.collections_claimed+' из '+p.collections_total+' наград получено</p></div><p class="nft-help">Соберите по одному NFT каждого вида в коллекции. XP можно получить один раз; предметы останутся у вас.</p>'
+      +s.album.map(a=>'<section class="nft-album-card"><div class="nft-row"><b>'+nftEsc(s.labels[a.tier])+'</b><span>'+a.owned+'/'+a.total+'</span></div>'+nftProgress(a.owned,a.total)
+          +'<div class="nft-album-grid">'+a.items.map(i=>'<div class="nft-stamp '+(i.owned?'owned':'missing')+'">'+nftArtwork(i)+'<span>'+nftEsc(i.name)+'</span><small>'+(i.owned?'✓':'Не собран')+'</small></div>').join('')+'</div><div class="nft-row"><span class="nft-reward">+'+a.xp+' XP</span><button '+(a.claimed||a.owned!==a.total?'disabled':'')+' onclick="nftAction({op:\'album_claim\',tier:\''+a.tier+'\'})">'+(a.claimed?'✓ Получено':a.owned===a.total?'Забрать XP':'Не собрана')+'</button></div></section>').join('');
+}
+function nftInventoryCard(i){
+    return '<button class="nft-card nft-tappable" onclick="nftGo(\'item\','+i.id+')">'+nftRarity(i)+nftArtwork(i)+'<span class="nft-name">'+nftEsc(i.name)+' <small>#'+i.serial+'</small></span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+ (i.market_price?'На рынке':(winterState.profile.favorite?.id===i.id?'⭐ Любимый NFT':'Управлять')) +'</small></button>';
+}
+function nftInventoryRender(){
+    const items=winterState.items,size=12;
+    const pages=Math.max(1,Math.ceil(items.length/size));nftInventoryPage=Math.min(nftInventoryPage,pages-1);
+    we('winter-body').innerHTML='<div class="nft-toolbar"><div><span class="nft-muted">ВАША КОЛЛЕКЦИЯ</span><strong>'+items.length+' NFT</strong></div><button onclick="nftGo(\'market\')">Маркет</button></div>'
+     +(items.length?'<div class="nft-grid">'+items.slice(nftInventoryPage*size,(nftInventoryPage+1)*size).map(nftInventoryCard).join('')+'</div><div class="nft-pager"><button '+(!nftInventoryPage?'disabled':'')+' onclick="nftInventoryPage--;nftInventoryRender()">←</button><span>'+(nftInventoryPage+1)+' / '+pages+'</span><button '+(nftInventoryPage+1>=pages?'disabled':'')+' onclick="nftInventoryPage++;nftInventoryRender()">→</button></div>':'<div class="nft-empty">У вас пока нет NFT.<p>Откройте кейс или найдите предмет на рынке.</p><button onclick="nftGo(\'market\')">NFT-маркет</button></div>');
+}
+function nftItemRender(){
+    const i=winterState.items.find(x=>x.id===nftSelectedId);
+    if(!i){winterView='items';we('winter-title').textContent=nftTitles.items;return nftInventoryRender()}
+    let favorite=winterState.profile.favorite?.id===i.id;
+    we('winter-body').innerHTML='<button class="nft-secondary" onclick="nftGo(\'items\')">← Мои NFT</button><div class="nft-feature nft-detail">'+nftRarity(i)+nftArtwork(i)+'<h2>'+nftEsc(i.name)+' #'+i.serial+'</h2><p>'+nftEsc(i.background)+'</p><div class="nft-muted">ЦЕНА ПО КАТАЛОГУ</div><strong>'+wm(i.price)+'</strong></div>'
+      +(i.market_price?'<section class="nft-album-card"><div class="nft-muted">ВЫСТАВЛЕН НА РЫНКЕ</div><h3>'+wm(i.market_price)+'</h3><button onclick="nftAction({op:\'unlist\',id:'+i.id+'})">Снять с рынка</button></section>'
+      :'<section class="nft-album-card"><h3>Выставить на рынок</h3><label for="nft-price-input" class="nft-muted">Цена в игровой валюте ¢</label><input id="nft-price-input" inputmode="text" maxlength="32" placeholder="Например, 1ккк" value="'+i.price+'"><p class="nft-help">После сделки вы получите цену за вычетом 5% комиссии.</p><button onclick="nftList('+i.id+')">Выставить NFT</button><button class="nft-secondary" onclick="nftSellDirect('+i.id+')">Продать боту за '+wm(i.price)+'</button></section>')
+      +'<button class="nft-favorite" onclick="nftAction({op:\'favorite\',id:'+(favorite?0:i.id)+'})">'+(favorite?'⭐ Убрать из профиля':'☆ Сделать любимым NFT')+'</button>';
+}
+function nftList(id){
+    const price=we('nft-price-input').value.trim();
+    if(!price){nftNotice('Введите цену.',true);return}
+    nftAction({op:'list',id,price});
+}
+function nftSellDirect(id){
+    if(confirm('Продать NFT боту? Предмет будет удалён из инвентаря.'))nftAction({op:'sell',id});
+}
+async function nftAction(data){
+    if(winterBusy)return;
+    winterBusy=true;
+    nftNotice('Выполняется…');
+    try{
+        const j=await winterRequest(data);
+        winterRender();
+        nftProfileRender();
+        nftNotice(j.result);
+        if(typeof fetchData==='function')fetchData();
+    }catch(e){nftNotice(e.message,true)}
+    finally{winterBusy=false}
+}
+function nftProfileRender(){
+    if(!winterState?.profile||!we('nft-profile-summary'))return;
+    const p=winterState.profile,s=winterState;
+    if(p.display_name)we('user-display-name').textContent=p.display_name+(userMedals?' '+userMedals:'');
+    we('nft-profile-summary').innerHTML='<section class="nft-profile-feature"><div class="nft-row"><span class="nft-profile-title">'+nftEsc(p.title)+'</span><span>Ур. '+p.level+'/50</span></div>'+nftProgress(Math.min(p.xp,5000),5000)+'<div class="nft-muted">'+nftNumber(p.xp)+' XP • '+(s.premium?'👑 Премиум':'Флипи-пасс')+'</div></section>'
+       +'<div class="nft-profile-stats"><div><span>Баланс в банке</span><b>'+wm(p.bank)+'</b></div><div><span>Во флипинге</span><b>'+wm(p.invested)+'</b></div><div><span>Стоимость NFT по каталогу</span><b>'+wm(p.nft_value)+'</b></div><div><span>Уникальные NFT</span><b>'+p.unique_count+'/'+p.catalog_count+'</b></div><div><span>Кейсов с NFT</span><b>'+p.opened+'</b></div><div><span>На рынке: куплено / продано</span><b>'+p.bought+' / '+p.sold+'</b></div><div><span>Недвижимость</span><b>'+p.apartments+'/10</b></div><div><span>Приглашено друзей</span><b>'+p.referrals+'</b></div></div>'
+       +'<section class="nft-profile-favorite">'+(p.favorite?nftArtwork(p.favorite)+'<div><span class="nft-muted">ЛЮБИМЫЙ NFT</span><b>'+nftEsc(p.favorite.name)+' #'+p.favorite.serial+'</b><small>'+nftEsc(s.labels[p.favorite.tier])+'</small></div><button onclick="nftOpen(\'item\','+p.favorite.id+')">Открыть</button>':'<div><b>Любимый NFT</b><small>Выберите предмет для профиля</small></div><button onclick="nftOpen(\'items\')">Выбрать</button>')+'</section>'
+       +'<div class="nft-profile-actions"><button onclick="nftOpen(\'album\')">📚 Коллекции <small>'+p.collections_claimed+'/'+p.collections_total+'</small></button><button onclick="nftOpen(\'market\')">🛒 NFT-маркет</button></div>';
+    we('winter-profile-grid').innerHTML=s.items.length?s.items.slice(0,6).map(i=>'<button class="nft-card nft-tappable" onclick="nftOpen(\'item\','+i.id+')">'+nftRarity(i)+nftArtwork(i)+'<span class="nft-name">'+nftEsc(i.name)+' #'+i.serial+'</span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+(i.market_price?'На рынке':'Управлять')+'</small></button>').join(''):'<div class="nft-empty nft-span">Коллекция NFT пока пуста.</div>';
+    we('nft-count').textContent=p.nft_count;
+}
+winterProfile=async function(){
+    try{await winterRequest();nftProfileRender()}
+    catch(e){we('nft-profile-summary').textContent=e.message}
+};
+
+</script>
+</body>
 </html>
