@@ -214,6 +214,50 @@ def install(get_db,admin_ids=()):
         await m.answer("🎒 Инвентарь"+("" if items else " пуст"),reply_markup=kb([[(f"{j}. {n} #{s} • {money(p)}",f"fp:item:{i}")] for j,(i,n,s,p) in enumerate(items[:90],1)]+[[("🎁 Подарить NFT","fp:gift")]]) if items else None)
     @r.message(F.text=="🎒 Инвентарь",F.chat.type=="private")
     async def inv(m): await inventory(m,m.from_user.id)
+    def drop_text(t,total,left):
+        return f"🎁 РАЗДАЧА КЛЮЧЕЙ!\n🔑 Тип: {LABELS[t]}\n📦 Осталось: {left} из {total}\n👤 Один ключ на игрока." + ("\n✅ Раздача завершена." if not left else "")
+    @r.message(Command("keydrop"))
+    async def keydrop(m):
+        if not m.from_user or m.from_user.id not in admin_ids: return
+        p=m.text.split()
+        if len(p)!=3 or p[1].lower() not in CAT or not p[2].isascii() or not p[2].isdigit() or len(p[2])>5 or not 1<=int(p[2])<=10000:
+            await m.answer("Формат: /keydrop legendary 100\nТипы: "+", ".join(TIERS)); return
+        t,total=p[1].lower(),int(p[2])
+        with tx() as c:
+            c.execute("CREATE TABLE IF NOT EXISTS fp_keydrops(id BIGSERIAL PRIMARY KEY,tier TEXT NOT NULL,total INTEGER NOT NULL,remaining INTEGER NOT NULL,chat_id BIGINT NOT NULL)")
+            c.execute("CREATE TABLE IF NOT EXISTS fp_keydrop_claims(drop_id BIGINT REFERENCES fp_keydrops(id),uid BIGINT,PRIMARY KEY(drop_id,uid))")
+            c.execute("INSERT INTO fp_keydrops(tier,total,remaining,chat_id) VALUES(%s,%s,%s,%s) RETURNING id",(t,total,total,m.chat.id))
+            d=c.fetchone()[0]
+        await m.answer(drop_text(t,total,total),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]))
+    @r.callback_query(F.data.regexp(r"^keydrop:[0-9]{1,18}$"))
+    async def keydrop_claim(q):
+        if not q.message: return
+        d=int(q.data.split(":")[1])
+        u=q.from_user.id
+        with tx() as c:
+            c.execute("SELECT tier,total,remaining FROM fp_keydrops WHERE id=%s AND chat_id=%s FOR UPDATE",(d,q.message.chat.id))
+            row=c.fetchone()
+            status="Раздача не найдена."
+            if row:
+                t,total,left=row
+                c.execute("SELECT 1 FROM fp_keydrop_claims WHERE drop_id=%s AND uid=%s",(d,u))
+                if c.fetchone(): status="Вы уже получили ключ."
+                elif not left: status="Все ключи разобраны."
+                else:
+                    c.execute("SELECT 1 FROM users WHERE user_id=%s",(u,))
+                    if not c.fetchone(): status="Сначала зарегистрируйтесь через /start в личке бота."
+                    else:
+                        c.execute("INSERT INTO fp_keydrop_claims VALUES(%s,%s)",(d,u))
+                        key(c,u,t)
+                        c.execute("UPDATE fp_keydrops SET remaining=remaining-1 WHERE id=%s",(d,))
+                        left-=1
+                        status="✅ Получен ключ: "+LABELS[t]
+        await q.answer(status,show_alert=True)
+        if row:
+            try:
+                await q.message.edit_text(drop_text(t,total,left),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]) if left else None)
+            except TelegramAPIError:
+                pass
     @r.message(Command("fpkeys"),F.chat.type=="private")
     async def admin_keys(m):
         if m.from_user.id not in admin_ids: return
