@@ -5,6 +5,7 @@ import random
 import asyncio
 import threading
 from html import escape as html_escape
+from game_dashboard import reward_settings, daily_xp
 from cosmetic_style import (BACKGROUNDS, collectible_traits, decorate, trait_text, style_state, change_style, normalize_art, render_card)
 from collectibles import (MAX_PRICE, FEE_PERCENT, PAGE_SIZE, ALBUM_XP,
                           parse_price, album_state, profile_title, collectible_mutate)
@@ -249,8 +250,12 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     def calendar_summary(u):
         with tx() as c:
-            _,_,last=player(c,u,False)
-            return calendar_state(c,u,last)
+            _,premium,last=player(c,u,False)
+            cal=calendar_state(c,u,last)
+            settings=reward_settings(c)
+            cal["reward_xp"]=daily_xp(settings,premium)
+            cal["event"]=settings["event_name"] if settings["event_active"] else ""
+            return cal
 
     async def calendar_view(m,u,edit=False,notice=None):
         state=await run_db(calendar_summary,u)
@@ -260,6 +265,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         for start in range(1,32,5):
             rows.append([(f"{d}"+("✅" if d<=claimed else "🎁" if d==available else "🔒"),"fp:daily" if d==available else "fp:info") for d in range(start,min(start+5,32))])
         msg=f"❄️ ЗИМНИЙ КАЛЕНДАРЬ • 31 день\n\nПолучено: {claimed}/31\n🎁 Доступно • ✅ Получено • 🔒 Закрыто\nОдин случайный ключ в день (00:00 UTC)."
+        msg+=f"\nНаграда: +{state['reward_xp']} XP"
+        if state["event"]:msg+="\n🎉 Событие: "+state["event"]
         if notice: msg+="\n\n"+notice
         markup=kb(rows)
         if edit:
@@ -459,6 +466,29 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             c.execute("SELECT id,slug,name,serial,price,tier,background,market_price FROM fp_chat_items WHERE uid=%s AND NOT sold",(u,))
             items=[dict(zip(("id","slug","name","serial","price","tier","background","market_price"),row)) for row in c.fetchall()]
             return profile_data(c,u,items,xp)
+
+    def public_profile_summary(u):
+        # Read-only public projection. Never creates another player's pass row
+        # or selects their financial fields, private inventory, or activity.
+        with tx() as c:
+            c.execute("""SELECT u.custom_name,u.username,s.theme,s.frame,s.title
+                FROM users u LEFT JOIN fp_profile_style s ON s.uid=u.user_id
+                WHERE u.user_id=%s AND COALESCE(u.banned,0)=0""",(u,))
+            row=c.fetchone()
+            if not row:return None
+            c.execute("SELECT COUNT(*),COUNT(DISTINCT slug),COALESCE(SUM(price),0) FROM fp_chat_items WHERE uid=%s AND NOT sold",(u,))
+            count,unique,value=c.fetchone()
+            c.execute("SELECT tier FROM fp_album_claims WHERE uid=%s",(u,))
+            claimed=[x[0] for x in c.fetchall() if x[0] in CAT]
+            st=style_state(row[2:] if row[2] else None,len(claimed),profile_title([{"claimed":True} for _ in claimed]))
+            c.execute("""SELECT i.slug,i.name,i.serial,i.tier,i.background FROM fp_profiles p
+                JOIN fp_chat_items i ON i.id=p.favorite_id AND i.uid=p.uid
+                WHERE p.uid=%s AND NOT i.sold""",(u,))
+            favorite=c.fetchone()
+            favorite=decorate(dict(zip(("slug","name","serial","tier","background"),favorite))) if favorite else None
+            return dict(id=str(u),display_name=row[0] or row[1] or "Игрок",
+                title=st["display_title"],style={k:st[k] for k in ("theme","frame","theme_icon","display_title")},
+                nft_count=count,unique_count=unique,catalog_count=sum(len(group) for group in CAT.values()),nft_value=str(value),favorite=favorite)
 
     def market_page(u,tier="all",page=0):
         if tier=="categories":
@@ -755,13 +785,15 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                 cal=calendar_state(c,u,last)
                 if cal["claimed"]>=31: return "Все 31 награда получены",None,None,None
                 if not cal["ready"]: return "Сегодня награда уже получена (UTC).",None,None,None
-                c.execute("UPDATE fp_chat_players SET last_day=(NOW() AT TIME ZONE 'UTC')::date,xp=xp+%s WHERE uid=%s AND (last_day IS NULL OR last_day<(NOW() AT TIME ZONE 'UTC')::date) RETURNING uid",(200 if p else 100,u))
+                settings=reward_settings(c)
+                gained=daily_xp(settings,p)
+                c.execute("UPDATE fp_chat_players SET last_day=(NOW() AT TIME ZONE 'UTC')::date,xp=xp+%s WHERE uid=%s AND (last_day IS NULL OR last_day<(NOW() AT TIME ZONE 'UTC')::date) RETURNING uid",(gained,u))
                 if c.fetchone():
                     t=random.choices(TIERS,weights=[59,25,10,4.5,.5,1])[0]
                     key(c,u,t)
                     c.execute("INSERT INTO fp_chat_calendar VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING",(u,))
                     event(c,u,"daily")
-                    result="🎁 "+LABELS[t]+" ключ! XP начислен."
+                    result="🎁 "+LABELS[t]+f" ключ! +{gained} XP." 
                 else: result="Сегодня награда уже получена (UTC)."
             elif op=="milestone" and int(a[2]) in milestones:
                 l=int(a[2]); bonus=milestones[l]
@@ -810,7 +842,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     i=c.fetchone()[0]
                     event(c,u,"open")
                     if t!="common": event(c,u,"rare_drop")
-                    winner=(t,item["name"])
+                    winner=(t,item["name"],i)
                     photo_slug=(item["slug"],serial,bg)
                     result=f"🎁 {item['name']} #{serial}\nРедкость: {LABELS[t]}\nФон: {bg}\nЦена: {money(item['price'])} ¢"
                     markup=kb([[("🛒 Выставить",f"fp:list_start:{i}"),("💰 Продать боту",f"fp:sell:{i}")],[("⭐ В профиль",f"fp:favorite:{i}"),("🎒 Инвентарь","fp:inv")]])
@@ -879,12 +911,16 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             done=[x[0] for x in c.fetchall()]
             profile,album=profile_data(c,u,items,xp)
             cal=calendar_state(c,u,last)
+            settings=reward_settings(c)
+            cal["reward_xp"]=daily_xp(settings,p)
+            cal["event"]=settings["event_name"] if settings["event_active"] else ""
             feed=notifications(c,u,cal)
         return dict(profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=CAT,labels=LABELS,quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
     r.winter_initialize=initialize
     r.winter_run_db=run_db
     r.winter_market=market_page
     r.winter_profile=profile_summary
+    r.winter_public_profile=public_profile_summary
     r.winter_notifications=notification_summary
     r.winter_state=web_state
     r.winter_mutate=mutate

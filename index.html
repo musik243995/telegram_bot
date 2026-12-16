@@ -883,7 +883,7 @@
     </div>
 
     <!-- Музыка везения (общая, управляется сервером) -->
-    <audio id="boost-music" loop preload="auto" src="/music/boost.mp3"></audio>
+    <audio id="boost-music" loop preload="none" src="/music/boost.mp3"></audio>
     <div id="rainbow-bg"></div>
     <div id="admin-banner"></div>
     <button id="admin-music-off-btn" style="display:none" onclick="adminMusicOff()">🔇 Выключить музыку и фон</button>
@@ -920,58 +920,29 @@
     <div class="modal" id="admin-stats-modal">
         <div class="modal-content admin-stats-content">
             <div class="admin-stats-header"><h3>Статистика бота</h3><button onclick="loadAdminStats()" aria-label="Обновить">↻</button></div>
-            <div id="admin-stats-body" aria-live="polite"></div>
+            <div id="admin-tool-tabs" class="admin-tool-tabs"></div><div id="admin-stats-body" aria-live="polite"></div>
             <button class="admin-dashboard-btn" onclick="closeAdminStats()">← К админ-панели</button>
         </div>
     </div>
     <div id="nft-toast" role="status" aria-live="polite" hidden></div>
-
-    <div class="bottom-nav">
-        <button class="nav-btn active" id="nav-cases-btn" onclick="switchNavTab('cases')">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="3" y="8" width="18" height="13" rx="2"></rect>
-                <path d="M12 8v13"></path>
-                <path d="M3 12h18"></path>
-                <path d="M8 8c0-2 1.5-4 4-4s4 2 4 4"></path>
-            </svg>
-            <span>Кейсы</span>
-        </button>
-
-        <button class="nav-btn" id="nav-upgrader-btn" onclick="switchNavTab('upgrader')">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="17 11 12 6 7 11"></polyline>
-                <polyline points="17 18 12 13 7 18"></polyline>
-            </svg>
-            <span>Апгрейдер</span>
-        </button>
-
-        <button class="nav-btn" id="nav-phone-btn" onclick="switchNavTab('phone')">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                <line x1="12" y1="18" x2="12.01" y2="18"></line>
-            </svg>
-            <span>Симки</span>
-        </button>
-
-        <button class="nav-btn" id="nav-market-btn" onclick="switchNavTab('market')">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <path d="M16 10a4 4 0 0 1-8 0"></path>
-            </svg>
-            <span>Рынок</span>
-        </button>
-
-        <button class="nav-btn" id="nav-crash-btn" onclick="winterView='daily';winterShow()">📅<span>Календарь</span></button>
-
-        <button class="nav-btn" id="nav-profile-btn" onclick="switchNavTab('profile')">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-            <span>Профиль</span>
-        </button>
+    <div id="nft-reveal" role="dialog" aria-modal="true" aria-label="Полученный NFT" hidden><div id="nft-reveal-card" class="nft-reveal-card"></div></div>
+    <div id="game-nav-menu" class="game-nav-menu" hidden>
+        <button onclick="switchNavTab('upgrader')">🎯 Апгрейдер <span>›</span></button>
+        <button onclick="switchNavTab('phone')">📱 Сим-карты <span>›</span></button>
+        <button onclick="switchNavTab('market')">🛒 Рынок сим-карт <span>›</span></button>
+        <button onclick="hideGameMenu()">Закрыть</button>
     </div>
+
+    <nav class="bottom-nav" aria-label="Основное меню">
+        <button class="nav-btn active" id="nav-cases-btn" onclick="switchNavTab('cases')"><span class="nav-icon">🎁</span><span>Кейсы</span></button>
+        <button class="nav-btn" id="nav-nft-btn" onclick="nftOpen('market')"><span class="nav-icon">💎</span><span>NFT</span></button>
+        <button class="nav-btn" id="nav-upgrader-btn" onclick="toggleGameMenu()"><span class="nav-icon">🎮</span><span>Игры</span></button>
+        <button class="nav-btn" id="nav-crash-btn" onclick="nftOpen('daily')"><span class="nav-icon">📅</span><span>Календарь</span></button>
+        <button class="nav-btn" id="nav-community-btn" onclick="nftOpen('community')"><span class="nav-icon">🏆</span><span>Топ</span></button>
+        <button class="nav-btn" id="nav-profile-btn" onclick="switchNavTab('profile')"><span class="nav-icon">👤</span><span>Профиль</span></button>
+        <button class="nav-btn" id="nav-phone-btn" hidden></button>
+        <button class="nav-btn" id="nav-market-btn" hidden></button>
+    </nav>
 
     <div class="modal" id="sell-modal">
         <div class="modal-content">
@@ -1204,7 +1175,7 @@
 
         function setBottomNav(hidden) {
             const nav = document.querySelector('.bottom-nav');
-            if (nav) nav.style.display = hidden ? 'none' : 'flex';
+            if (nav) nav.style.display = hidden ? 'none' : 'grid';
         }
 
         function openBattlesMenu() {
@@ -2908,7 +2879,7 @@
             if (rb) rb.classList.toggle('on', on);
             const a = document.getElementById('boost-music');
             if (!a) { updateAdminMusicBtn(); return; }
-            if (on) {
+            if (on && window.gameAudioEnabled !== false) {
                 if (a.paused) {
                     a.loop = true;
                     const p = a.play();
@@ -2924,7 +2895,7 @@
 
         // Если автоплей заблокирован — музыка включится при первом касании экрана
         document.addEventListener('pointerdown', () => {
-            if (boostMusicOn) {
+            if (boostMusicOn && window.gameAudioEnabled !== false) {
                 const a = document.getElementById('boost-music');
                 if (a && a.paused) {
                     a.loop = true;
@@ -3653,7 +3624,7 @@ function winterCalendarRender(){
     const total=c.total,claimed=c.claimed,completed=claimed>=total,ready=c.ready&&!completed;
     const next=ready?c.next_day:null;
     const status=completed?'Все награды получены':ready?'День '+next+' доступен':'Награда на сегодня получена';
-    b.innerHTML='<section class="calendar-hero"><div class="calendar-hero-copy"><div class="calendar-eyebrow">❄️ Ежедневные награды</div><h3>'+status+'</h3><p>'+ (completed?'Вы прошли все 31 день календаря!':ready?'Заберите случайный ключ и '+(s.premium?200:100)+' XP.':'Следующий ключ станет доступен после 00:00 UTC.') +'</p></div><div class="calendar-key" aria-hidden="true">🔑</div></section>'
+    b.innerHTML='<section class="calendar-hero"><div class="calendar-hero-copy"><div class="calendar-eyebrow">❄️ Ежедневные награды</div><h3>'+status+'</h3><p>'+ (completed?'Вы прошли все 31 день календаря!':ready?'Заберите случайный ключ и '+(c.reward_xp??(s.premium?200:100))+' XP.':'Следующий ключ станет доступен после 00:00 UTC.') +'</p>'+(c.event?'<small class="calendar-event">🎉 '+nftEsc(c.event)+'</small>':'')+'</div><div class="calendar-key" aria-hidden="true">🔑</div></section>'
       +'<section class="calendar-progress"><div class="calendar-progress-line"><span>Ваш прогресс</span><strong>'+claimed+' <small>/ '+total+'</small></strong></div>'+nftProgress(claimed,total)+'</section>'
       +'<section class="calendar-days-panel"><div class="calendar-days-heading"><h3>31 день</h3><span>'+ (completed?'Завершено':ready?'Выберите день '+next:'Новый ключ завтра') +'</span></div><div class="calendar-days-grid">'
       +Array.from({length:total},(_,i)=>{
@@ -3745,7 +3716,8 @@ function nftProfileRender(){
     we('nft-profile-summary').innerHTML='<section class="nft-profile-feature profile-style-heading"><div><span class="nft-profile-title">'+nftEsc(st.theme_icon)+' '+nftEsc(st.title==='none'?'Профиль':p.title||'Профиль игрока')+'</span></div><button onclick="nftOpen(\'style\')">🎨 Оформить</button></section>'
        +'<div class="nft-profile-stats"><div><span>Стоимость NFT по каталогу</span><b>'+wm(p.nft_value)+'</b></div><div><span>Уникальные NFT</span><b>'+p.unique_count+'/'+p.catalog_count+'</b></div><div class="profile-friends"><span>Приглашено друзей</span><b>'+p.referrals+'</b></div></div>'
        +'<section class="nft-profile-favorite">'+(p.favorite?nftVisual(p.favorite,true)+'<div><span class="nft-muted">ЛЮБИМЫЙ NFT</span><b>'+nftEsc(p.favorite.name)+' #'+p.favorite.serial+'</b><small>'+nftEsc(s.labels[p.favorite.tier])+'</small></div><button onclick="nftOpen(\'item\','+p.favorite.id+')">Открыть</button>':'<div><b>Любимый NFT</b><small>Выберите предмет для профиля</small></div><button onclick="nftOpen(\'items\')">Выбрать</button>')+'</section>'
-       +'<div class="nft-profile-actions"><button onclick="nftOpen(\'album\')">📚 Коллекции</button><button onclick="nftOpen(\'market\')">🛒 NFT-маркет</button></div>';
+       +'<div class="nft-profile-actions"><button onclick="nftOpen(\'album\')">📚 Коллекции</button><button onclick="nftOpen(\'market\')">🛒 NFT-маркет</button></div>'
+       +'<div class="nft-profile-actions profile-tool-actions"><button onclick="nftOpen(\'history\')">📋 История баланса</button><button onclick="nftOpen(\'settings\')">⚙️ Настройки</button></div>';
     we('winter-profile-grid').innerHTML=s.items.length?s.items.slice(0,6).map(i=>'<button class="nft-card nft-tappable" onclick="nftOpen(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+'<span class="nft-name">'+nftEsc(i.name)+' #'+i.serial+'</span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+(i.market_price?'На рынке':'Управлять')+'</small></button>').join(''):'<div class="nft-empty nft-span">Коллекция NFT пока пуста.</div>';
     we('nft-count').textContent=p.nft_count;
 }
@@ -3838,6 +3810,261 @@ async function loadAdminStats(){
     try{const r=await fetch('/api/admin/stats',{headers:nftHeader()});const s=await r.json();if(!r.ok)throw Error(s.error||'Статистика недоступна');if(epoch===adminStatsEpoch)body.innerHTML=adminStatsMarkup(s)}
     catch(e){if(epoch===adminStatsEpoch)body.textContent=e.message}
 }
+
+// Community, wallet history, accessibility preferences, and operational administration.
+let toolEpoch=0,communityMode='rank',historyCursor=null,adminTab='overview',adminPanelEpoch=0,adminSelectedUid='',adminCursor=null,adminBusy=false;
+const dashboardUser=window.Telegram.WebApp.initDataUnsafe?.user?.id||'local';
+const prefsKey='flippy_prefs_'+dashboardUser;
+let gamePrefs={sound:true,motion:!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)};
+try{const stored=JSON.parse(localStorage.getItem(prefsKey)||'{}');for(const k of ['sound','motion'])if(typeof stored[k]==='boolean')gamePrefs[k]=stored[k]}catch(_){}
+function applyGamePrefs(){
+    window.gameAudioEnabled=gamePrefs.sound;
+    document.body.classList.toggle('no-game-motion',!gamePrefs.motion);
+    const a=we('boost-music');if(a){a.muted=!gamePrefs.sound;if(!gamePrefs.sound)a.pause();else if(typeof boostMusicOn!=='undefined'&&boostMusicOn)boostMusicSet(true)}
+}
+function gameSetting(k){
+    if(!['motion','sound'].includes(k))return;
+    gamePrefs[k]=!gamePrefs[k];try{localStorage.setItem(prefsKey,JSON.stringify(gamePrefs))}catch(_){}
+    applyGamePrefs();renderGameSettings();
+}
+function dashboardApi(path,params={},body){
+    const q=new URLSearchParams(params);
+    return fetch(path+'?'+q,{method:body===undefined?'GET':'POST',headers:nftHeader(),...(body===undefined?{}:{body:JSON.stringify(body)})}).then(async r=>{
+        const data=await r.json();if(!r.ok)throw Error(data.error||'Данные временно недоступны');return data;
+    });
+}
+const toolTitles={community:'Коллекционеры',public:'Профиль игрока',history:'История баланса',settings:'Настройки'};
+function isToolsPanel(v){return Object.prototype.hasOwnProperty.call(toolTitles,v)}
+function selectNav(id){
+    document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.id==='nav-'+id+'-btn'));
+}
+function syncOverlayNav(){
+    const panel=we('winter-panel'),open=!panel.hidden;
+    document.body.classList.toggle('overlay-nav',open);
+    if(open){
+        selectNav(winterView==='market'?'nft':winterView==='daily'?'crash':['community','public'].includes(winterView)?'community':['items','item','style','history','settings','album'].includes(winterView)?'profile':'cases');
+    }else{
+        const current=document.querySelector('.view-section.active')?.id?.replace('section-','');
+        selectNav(['upgrader','phone','market'].includes(current)?'upgrader':current||'cases');
+    }
+}
+function toggleGameMenu(){if(winterBusy)return;const el=we('game-nav-menu');el.hidden=!el.hidden}
+function hideGameMenu(){we('game-nav-menu').hidden=true}
+const oldSwitchNavTab=switchNavTab;
+switchNavTab=function(tab){
+    if(winterBusy)return;
+    hideGameMenu();++toolEpoch;++nftShowEpoch;++nftMarketEpoch;we('winter-panel').hidden=true;document.body.classList.remove('overlay-nav');
+    oldSwitchNavTab(tab);syncOverlayNav();
+};
+const oldWinterBackState= winterBackState;
+winterBackState=function(){oldWinterBackState();syncOverlayNav()};
+const oldWinterPanelBack=winterPanelBack;
+winterPanelBack=function(){
+    if(winterBusy)return;
+    hideGameMenu();
+    if(winterView==='public'&&!we('winter-panel').hidden){openToolsPanel('community');return}
+    ++toolEpoch;oldWinterPanelBack();syncOverlayNav();
+};
+const oldNftOpen=nftOpen;
+nftOpen=function(view,id){
+    if(winterBusy)return;
+    hideGameMenu();++toolEpoch;
+    if(isToolsPanel(view))return openToolsPanel(view,id);
+    return oldNftOpen(view,id);
+};
+function openToolsPanel(view,id){
+    if(winterBusy)return;
+    hideGameMenu();++nftShowEpoch;++nftMarketEpoch;++toolEpoch;
+    winterView=view;const panel=we('winter-panel');panel.hidden=false;panel.scrollTop=0;
+    winterBackState();we('winter-title').textContent=toolTitles[view];we('winter-status').hidden=true;nftNotice('');
+    if(view==='community')return renderCommunity();
+    if(view==='history'){historyCursor=null;return renderWalletHistory()}
+    if(view==='settings')return renderGameSettings();
+    if(view==='public')return renderPublicProfile(id);
+}
+function loadToolIsCurrent(epoch,view){return epoch===toolEpoch&&winterView===view&&!we('winter-panel').hidden}
+function playerRows(players,action,rank=false){
+    if(!players?.length)return '<div class="tool-empty">Игроки не найдены.</div>';
+    return players.map((p,i)=>{
+        const uid=String(p.id);if(!/^\d+$/.test(uid))return '';
+        return '<button class="player-row" onclick="'+action+'(\''+uid+'\')">'+(rank?'<span class="player-rank">'+(i+1)+'</span>':'<span class="player-rank">👤</span>')+'<span class="player-summary"><b>'+nftEsc(p.name)+'</b><small>'+(p.username?'@'+nftEsc(p.username):'ID '+uid)+(p.banned?' · Заблокирован':'')+'</small></span>'+(rank?'<span class="rank-value"><b>'+adminNum(p.unique)+'</b><small>уникальных</small></span>':'<span>›</span>')+'</button>';
+    }).join('');
+}
+function renderCommunity(){
+    const b=we('winter-body');
+    b.innerHTML='<div class="tool-tabs"><button class="'+(communityMode==='rank'?'selected':'')+'" onclick="communityTab(\'rank\')">🏆 Рейтинг</button><button class="'+(communityMode==='search'?'selected':'')+'" onclick="communityTab(\'search\')">🔎 Поиск</button></div>'
+      +(communityMode==='rank'?'<div class="tool-intro">Топ-50 по количеству уникальных NFT. При равенстве — по числу предметов и их каталожной стоимости.</div>':'<form class="tool-search" onsubmit="communitySearch();return false"><input id="community-query" autocomplete="off" maxlength="64" placeholder="@никнейм или ID" required><button type="submit">Найти</button></form>')
+      +'<div id="community-results" class="player-list">'+(communityMode==='rank'?'Загрузка рейтинга…':'Введите никнейм или ID.')+'</div>';
+    if(communityMode==='rank')return communityFetch('rank','');
+}
+function communityTab(tab){if(!['rank','search'].includes(tab))return;communityMode=tab;renderCommunity()}
+function communitySearch(){const q=we('community-query').value.trim();if(q)communityFetch('search',q)}
+async function communityFetch(mode,q){
+    const epoch=++toolEpoch,el=we('community-results');el.textContent='Загрузка…';
+    try{const j=await dashboardApi('/api/community',{mode,q});if(loadToolIsCurrent(epoch,'community')&&communityMode===mode)el.innerHTML=playerRows(j.players,'openPublicPlayer',mode==='rank')}
+    catch(e){if(loadToolIsCurrent(epoch,'community'))el.textContent=e.message}
+}
+function openPublicPlayer(uid){openToolsPanel('public',uid)}
+async function renderPublicProfile(uid){
+    const epoch=++toolEpoch,b=we('winter-body');b.textContent='Загрузка профиля…';
+    try{
+        const {profile:p}=await dashboardApi('/api/community',{mode:'profile',id:uid});if(!loadToolIsCurrent(epoch,'public'))return;
+        const st=p.style||{},favorite=p.favorite;
+        b.innerHTML='<div class="style-preview" data-profile-theme="'+nftEsc(st.theme||'ice')+'"><div class="style-preview-avatar" data-profile-frame="'+nftEsc(st.frame||'classic')+'">'+nftEsc(st.theme_icon||'👤')+'</div><div><b>'+nftEsc(p.display_name)+'</b><small>'+nftEsc(p.title||'')+'</small><small>ID '+nftEsc(p.id)+'</small></div></div>'
+        +'<div class="public-stats"><div><b>'+adminNum(p.unique_count)+'/'+adminNum(p.catalog_count)+'</b><span>Уникальные NFT</span></div><div><b>'+adminNum(p.nft_count)+'</b><span>Всего NFT</span></div><div><b>'+adminNum(p.nft_value)+' ¢</b><span>Стоимость по каталогу</span></div></div>'
+        +(favorite?'<div class="nft-feature public-favorite"><h3>Любимый NFT</h3>'+nftVisual(favorite)+'<b>'+nftEsc(favorite.name)+' #'+nftEsc(favorite.serial)+'</b>'+nftTraits(favorite)+'</div>':'<div class="tool-empty">Любимый NFT не выбран.</div>');
+    }catch(e){if(loadToolIsCurrent(epoch,'public'))b.textContent=e.message}
+}
+function renderGameSettings(){
+    const row=(label,desc,key)=>'<button class="setting-row" onclick="gameSetting(\''+key+'\')" role="switch" aria-checked="'+gamePrefs[key]+'"><span><b>'+label+'</b><small>'+desc+'</small></span><i class="game-toggle '+(gamePrefs[key]?'on':'')+'"></i></button>';
+    we('winter-body').innerHTML='<div class="settings-box">'+row('Звуки и музыка','Музыка событий и звук получения NFT','sound')+row('Анимации NFT','Прокрутка кейса, эффекты и переходы','motion')+'</div><div class="tool-intro">Настройки сохраняются на этом устройстве.</div>';
+}
+const operationNames={transfer_money:'Перевод игроку',bank_deposit:'Вклад в банк',bank_withdraw:'Снятие с банка',process_coin_exchange:'Обмен коинов',admin_balance_process:'Корректировка администратором','winter:sell':'Продажа NFT','winter:buy':'Сделка NFT','winter:claim':'Награда пасса','winter:daily':'Ежедневная награда','winter:album_claim':'Сбор коллекции',open_case:'Открытие кейса',sell_item:'Продажа предмета',sell_all:'Продажа предметов',activate_promo_code:'Промокод',admin_reset_user:'Сброс игрока',admin_reset_all_players:'Сброс прогресса',system:'Системная операция',calendar_settings:'Настройки календаря',enable_maintenance:'Технические работы включены',disable_maintenance:'Технические работы выключены',admin_ban_user:'Блокировка',admin_unban_user:'Разблокировка',admin_donate_pass_process:'Донат-пасс',admin_broadcast_process:'Рассылка',admin_give_creator:'Выдача креатора',admin_take_creator:'Снятие креатора',admin_keys:'Выдача ключей',keydrop:'Раздача ключей'};
+function opLabel(s){return operationNames[s]||(''+s).replaceAll('_',' ').replaceAll('/',' · ')}
+function timeLabel(at){return at?new Date(Number(at)*1000).toLocaleString('ru-RU'):''}
+function deltaLabel(n,unit){
+    try{const v=BigInt(n);return v===0n?'':'<b class="'+(v>0n?'delta-plus':'delta-minus')+'">'+(v>0n?'+':'')+adminNum(v)+' '+unit+'</b>'}catch(_){return ''}
+}
+function historyRows(rows){
+    return rows?.length?rows.map(r=>'<div class="ledger-row"><div><b>'+nftEsc(opLabel(r.source))+'</b><small>'+nftEsc(timeLabel(r.at))+'</small></div><div class="ledger-value">'+deltaLabel(r.balance_delta,'¢')+deltaLabel(r.coins_delta,'🪙')+'<small>Баланс: '+adminNum(r.balance_after)+' ¢ · '+adminNum(r.coins_after)+' 🪙</small></div></div>').join(''):'<div class="tool-empty">Операций пока нет.</div>';
+}
+async function renderWalletHistory(before=null){
+    const ep=++toolEpoch,b=we('winter-body');b.textContent='Загрузка истории…';
+    try{const j=await dashboardApi('/api/balance_history',before?{before}:{});if(!loadToolIsCurrent(ep,'history'))return;
+        historyCursor=j.next;b.innerHTML='<p class="tool-intro">Список изменений наличных и коинов с момента появления этой функции.</p><div class="ledger-list">'+historyRows(j.rows)+'</div><div class="tool-pager">'+(before?'<button onclick="renderWalletHistory()">↑ К новым</button>':'')+(j.next?'<button onclick="renderWalletHistory(historyCursor)">Более ранние →</button>':'')+'</div>';
+    }catch(e){if(loadToolIsCurrent(ep,'history'))b.textContent=e.message}
+}
+
+// The server supplies the actual item ID. The reveal never decides the reward.
+let revealItemId=0,revealAudio=null;
+function prepareRevealAudio(){
+    if(!gamePrefs.sound)return;
+    try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){revealAudio??=new AC();revealAudio.resume().catch(()=>{})}}catch(_){}
+}
+function playRevealSound(){
+    if(!gamePrefs.sound||!revealAudio)return;
+    try{const c=revealAudio,t=c.currentTime;[523.25,659.25,783.99].forEach((freq,i)=>{const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.001,t+i*.085);g.gain.exponentialRampToValueAtTime(.065,t+i*.085+.02);g.gain.exponentialRampToValueAtTime(.001,t+i*.085+.26);o.connect(g);g.connect(c.destination);o.start(t+i*.085);o.stop(t+i*.085+.28)})}catch(_){}
+}
+function showNftReveal(i){
+    if(!i)return;
+    revealItemId=i.id;const el=we('nft-reveal'),box=we('nft-reveal-card');el.hidden=false;
+    box.innerHTML='<div class="reveal-eyebrow">Новый NFT</div>'+nftRarity(i)+'<div class="reveal-art">'+nftVisual(i)+'</div><h2>'+nftEsc(i.name)+' <span>#'+nftEsc(i.serial)+'</span></h2><p>'+nftEsc(i.traits?.background||i.background)+' · '+nftEsc(i.traits?.effect||'')+'</p><strong>'+adminNum(i.price)+' ¢</strong><div class="reveal-actions"><button onclick="revealDetails()">Открыть NFT</button><button onclick="closeNftReveal()">Продолжить</button></div>';
+    playRevealSound();
+}
+function closeNftReveal(){we('nft-reveal').hidden=true}
+function revealDetails(){closeNftReveal();nftOpen('item',revealItemId)}
+winterOpen=async function(t){
+    if(winterBusy)return;winterBusy=true;prepareRevealAudio();
+    const previous=new Set((winterState?.items||[]).map(x=>x.id));let won=null;
+    try{
+        const j=await winterRequest({op:'open',tier:t});
+        if(j.winner){
+            won=j.state.items.find(x=>x.id===j.winner[2])||j.state.items.find(x=>!previous.has(x.id)&&x.name===j.winner[1]&&x.tier===t);
+            if(gamePrefs.motion&&!document.hidden){
+                const pool=j.state.catalog[t],win=pool.find(i=>i.name===j.winner[1]),tr=we('winter-track'),spin=we('winter-spin');
+                if(tr&&spin&&win){const arr=Array.from({length:20},()=>pool[Math.floor(Math.random()*pool.length)]);arr[17]=win;
+                    tr.style.transition='none';tr.style.transform='translateX(0)';tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('');
+                    await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),new Promise(r=>setTimeout(r,100))]);
+                    const target=tr.children[17];tr.style.transition='transform 1.9s cubic-bezier(.13,.72,.17,1)';tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-spin.clientWidth/2))+'px)';
+                    await new Promise(r=>setTimeout(r,2000));
+                }
+            }
+        }
+        syncCollectibleBalances(j.state);nftNotice(j.result);if(!won)appToast(j.result);
+    }catch(e){nftNotice(e.message,true);appToast(e.message,true)}
+    finally{winterBusy=false;winterCase(t);renderWinterMainCases();if(won)showNftReveal(won)}
+};
+
+// Admin panel. All admin queries and edits are also independently authorized on the server.
+const oldAdminStatsLoad=loadAdminStats;
+const oldAdminStatsOpen=openAdminStats;
+const oldAdminStatsClose=closeAdminStats;
+openAdminStats=function(){adminTab='overview';oldAdminStatsOpen()};
+closeAdminStats=function(){if(adminBusy)return;++adminPanelEpoch;++adminStatsEpoch;oldAdminStatsClose()};
+function adminSelect(tab){
+    if(adminBusy||!webIsAdmin||!['overview','players','rewards','flags','audit','charts'].includes(tab))return;
+    adminTab=tab;adminSelectedUid='';adminCursor=null;loadAdminStats();
+}
+function adminTabsMarkup(){
+    const names={overview:'Обзор',players:'Игроки',rewards:'Награды',flags:'Антиабуз',audit:'Журнал',charts:'Графики'};
+    return Object.entries(names).map(([k,v])=>'<button class="'+(k===adminTab?'selected':'')+'" onclick="adminSelect(\''+k+'\')">'+v+'</button>').join('');
+}
+loadAdminStats=async function(){
+    if(!webIsAdmin||adminBusy)return;
+    ++adminStatsEpoch;const ep=++adminPanelEpoch,b=we('admin-stats-body');
+    we('admin-tool-tabs').innerHTML=adminTabsMarkup();
+    if(adminTab==='overview')return oldAdminStatsLoad();
+    if(adminTab==='players'){
+        if(adminSelectedUid)return adminPlayerOpen(adminSelectedUid);
+        b.innerHTML='<form class="tool-search" onsubmit="adminFindPlayer();return false"><input id="admin-player-query" maxlength="64" placeholder="@ник или ID" autocomplete="off" required><button type="submit">Найти</button></form><div id="admin-search-results" class="player-list">Введите никнейм или ID.</div>';return;
+    }
+    b.textContent='Загрузка…';
+    try{
+        const mode=adminTab==='charts'?'chart':adminTab;
+        const j=await dashboardApi('/api/admin/dashboard',{mode});
+        if(ep!==adminPanelEpoch)return;
+        if(adminTab==='rewards')adminRewardForm(j.settings);
+        else if(adminTab==='charts')adminCharts(j.samples);
+        else adminListRows(j,adminTab);
+    }catch(e){if(ep===adminPanelEpoch)b.textContent=e.message}
+};
+async function adminFindPlayer(){
+    const q=we('admin-player-query').value.trim();if(!q)return;
+    const ep=++adminPanelEpoch,el=we('admin-search-results');el.textContent='Поиск…';
+    try{const j=await dashboardApi('/api/admin/dashboard',{mode:'search',q});if(ep===adminPanelEpoch)el.innerHTML=playerRows(j.players,'adminPlayerOpen')}
+    catch(e){if(ep===adminPanelEpoch)el.textContent=e.message}
+}
+async function adminPlayerOpen(uid,before=null){
+    if(!webIsAdmin)return;
+    adminSelectedUid=uid;adminTab='players';const ep=++adminPanelEpoch,b=we('admin-stats-body');b.textContent='Загрузка игрока…';
+    try{
+        const j=await dashboardApi('/api/admin/dashboard',{mode:'player',id:uid,...(before?{before}:{})});if(ep!==adminPanelEpoch)return;
+        const p=j.player,h=j.history;
+        adminCursor=h.next;
+        b.innerHTML='<button class="tool-back" onclick="adminSelect(\'players\')">← Поиск</button><div class="admin-player-card"><h3>'+nftEsc(p.name)+'</h3><p>ID: '+nftEsc(p.id)+(p.username?' · @'+nftEsc(p.username):'')+'</p><b>'+adminNum(p.balance)+' ¢ · '+adminNum(p.coins)+' 🪙</b><small>'+(p.banned?'🚫 Заблокирован':'🟢 Доступ разрешён')+'</small></div><h4>Изменения баланса</h4><div class="ledger-list">'+historyRows(h.rows)+'</div><div class="tool-pager">'+(before?'<button onclick="adminPlayerOpen(adminSelectedUid)">↑ Новые</button>':'')+(h.next?'<button onclick="adminPlayerOpen(adminSelectedUid,adminCursor)">Ранее →</button>':'')+'</div><h4>Предыдущий журнал действий</h4>'
+        +(j.legacy.length?j.legacy.map(r=>'<div class="legacy-log"><b>'+nftEsc(r.kind)+'</b><small>'+nftEsc(timeLabel(r.at))+'</small><p>'+nftEsc(r.detail)+'</p></div>').join(''):'<div class="tool-empty">Записей нет.</div>');
+    }catch(e){if(ep===adminPanelEpoch)b.textContent=e.message}
+}
+const flagLabels={large:'Крупный перевод',drain:'≥90% баланса',rapid:'5+ переводов за 10 мин',reverse:'Обратный перевод'};
+function adminListRows(j,mode,before=null){
+    const b=we('admin-stats-body');adminCursor=j.next;
+    b.innerHTML='<p class="tool-intro">'+(mode==='flags'?'Сигналы для ручной проверки, не доказательство нарушения. Крупные (от 1 млрд ¢), 5+ за 10 мин, обратные за 30 мин или ≥90% баланса (от 100 млн ¢).':'Журнал административных операций и запросов. С момента появления функции.')+'</p>'
+    +(j.rows.length?j.rows.map(r=>mode==='flags'?'<div class="admin-flag"><div class="flag-head"><b>'+adminNum(r.amount)+' ¢</b><small>'+nftEsc(timeLabel(r.at))+'</small></div><div class="flag-users"><button onclick="adminSelectPlayer(\''+nftEsc(r.sender)+'\')">'+nftEsc(r.sender)+'</button> → <button onclick="adminSelectPlayer(\''+nftEsc(r.recipient)+'\')">'+nftEsc(r.recipient)+'</button></div><div class="flag-pills">'+r.flags.map(f=>'<span>'+nftEsc(flagLabels[f]||f)+'</span>').join('')+'</div></div>':'<div class="legacy-log"><b>'+nftEsc(opLabel(r.action))+'</b><small>Админ '+nftEsc(r.actor)+' · '+nftEsc(timeLabel(r.at))+'</small><p>'+nftEsc(r.detail)+'</p></div>').join(''):'<div class="tool-empty">Записей пока нет.</div>')
+    +'<div class="tool-pager">'+(before?'<button onclick="loadAdminStats()">↑ К новым</button>':'')+(j.next?'<button onclick="adminListNext()">Ранее →</button>':'')+'</div>';
+}
+function adminSelectPlayer(uid){adminTab='players';we('admin-tool-tabs').innerHTML=adminTabsMarkup();adminPlayerOpen(uid)}
+async function adminListNext(){
+    if(!adminCursor)return;const mode=adminTab,ep=++adminPanelEpoch,b=we('admin-stats-body'),before=adminCursor;b.textContent='Загрузка…';
+    try{const j=await dashboardApi('/api/admin/dashboard',{mode,before});if(ep===adminPanelEpoch)adminListRows(j,mode,before)}
+    catch(e){if(ep===adminPanelEpoch)b.textContent=e.message}
+}
+function adminRewardForm(s){
+    const remaining=s.event_active?Math.max(1,Math.ceil((Number(s.event_until)-Date.now()/1000)/3600)):0;
+    const num=(id,label,val,max)=>'<label>'+label+'<input id="'+id+'" type="number" min="0" max="'+max+'" step="1" required value="'+nftEsc(val)+'"></label>';
+    we('admin-stats-body').innerHTML='<div class="admin-reward-panel"><h4>Ежедневный календарь</h4><p class="tool-intro">Изменения применяются только к следующим полученным наградам. Ключи и уже выданные награды не изменяются.</p><form id="reward-form" onsubmit="saveAdminRewards();return false">'+num('reward-daily','Обычный XP',s.daily_xp,1000)+num('reward-premium','Премиум XP',s.premium_xp,2000)+'<h4>Временное событие</h4><p class="tool-intro">'+(s.event_active?'Активно до '+nftEsc(timeLabel(s.event_until)):'Нет активного события')+'</p><label>Название<input id="reward-event-name" maxlength="60" value="'+nftEsc(s.event_name||'')+'" placeholder="Например, фестиваль коллекций"></label>'+num('reward-bonus','Дополнительный XP за день',s.event_bonus,1000)+num('reward-duration','Длительность с момента сохранения, ч (0 — выключить)',remaining,168)+'<button type="submit" class="admin-dashboard-btn" id="reward-save">Сохранить настройки</button><div id="reward-status" aria-live="polite"></div></form></div>';
+}
+async function saveAdminRewards(){
+    if(adminBusy||!webIsAdmin)return;
+    const d={daily_xp:Number(we('reward-daily').value),premium_xp:Number(we('reward-premium').value),event_name:we('reward-event-name').value.trim(),event_bonus:Number(we('reward-bonus').value),duration_hours:Number(we('reward-duration').value)};
+    if(!confirm('Применить новые награды для всех игроков?'))return;
+    adminBusy=true;const btn=we('reward-save');btn.disabled=true;we('reward-status').textContent='Сохранение…';
+    try{const j=await dashboardApi('/api/admin/dashboard',{mode:'rewards'},d);adminRewardForm(j.settings);we('reward-status').textContent='Настройки сохранены.';nftCache=null;appToast('Награды обновлены')}
+    catch(e){we('reward-status').textContent=e.message;appToast(e.message,true)}
+    finally{adminBusy=false;if(we('reward-save'))we('reward-save').disabled=false}
+}
+function chartBars(samples,key,label,unit,zero=true){
+    const vals=samples.map(s=>BigInt(s[key]||0)),min=zero?0n:vals.reduce((a,b)=>a<b?a:b),max=vals.reduce((a,b)=>a>b?a:b),range=max>min?max-min:1n;
+    const pct=v=>v>min?Math.max(2,Number((v-min)*10000n/range)/100):v===max&&max!==0n?50:1;
+    return '<section class="metric-chart"><div class="metric-title"><span>'+label+'</span><b>'+adminNum(vals.at(-1))+' '+unit+'</b></div><div class="metric-max">'+adminNum(max)+' '+unit+'</div><div class="metric-bars">'+samples.map((s,i)=>'<i title="'+nftEsc(timeLabel(s.at)+' · '+adminNum(vals[i])+' '+unit)+'" style="height:'+pct(vals[i])+'%"></i>').join('')+'</div><div class="metric-axis"><span>'+nftEsc(new Date(samples[0].at*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}))+'</span><span>'+adminNum(min)+' '+unit+'</span><span>'+nftEsc(new Date(samples.at(-1).at*1000).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}))+'</span></div></section>';
+}
+function adminCharts(samples){
+    we('admin-stats-body').innerHTML='<div class="tool-intro">Реальные снимки за 24 часа, каждые 15 минут. История начинает накапливаться после обновления.</div>'+(samples.length?chartBars(samples,'active','Уникальные активные · 5 мин','',true)+chartBars(samples,'bot','Telegram · 5 мин','',true)+chartBars(samples,'web','Web App · 5 мин','',true)+chartBars(samples,'economy','Объём игровой валюты','¢',false)+chartBars(samples,'coins','Общее количество коинов','🪙',false):'<div class="tool-empty">Первый снимок ещё не сохранён.</div>');
+}
+applyGamePrefs();
+if(new URLSearchParams(location.search).get('admin')==='1'){
+    let tries=0;const timer=setInterval(()=>{if(webIsAdmin){clearInterval(timer);openAdminModal();openAdminStats()}else if(++tries>20)clearInterval(timer)},500);
+}
+
 // Initialize once, after the collectible UI functions are installed.
 initCasesList=winterMainCases;
 winterMainCases();
@@ -3904,6 +4131,31 @@ document.addEventListener('visibilitychange',()=>{document.body.classList.toggle
 .global-snow span:nth-child(n+11){display:none}.app-paused .global-snow *,.app-paused .nft-visual:after{animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){#winter-panel:not([hidden]),.nft-feature>.nft-visual:after,#nft-toast{animation:none}}
 
+</style>
+<style>
+/* Mobile navigation and the community/operations panels. */
+.bottom-nav{height:calc(70px + env(safe-area-inset-bottom,0px));padding:5px 5px calc(5px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;box-shadow:0 -10px 30px #06121f70}
+.bottom-nav .nav-btn{width:100%;min-width:0;color:#9db9ce;gap:5px;border-radius:13px;font-size:10px;transition:background .15s,color .15s}.bottom-nav .nav-btn svg{stroke:currentColor;width:21px;height:21px}.bottom-nav .nav-btn.active{color:#b9f3ff;background:#28506f;box-shadow:inset 0 1px 0 #bdf4ff40}.bottom-nav .nav-btn.active svg{stroke:currentColor;transform:none}.bottom-nav .nav-btn[hidden]{display:none!important}.nav-icon{font-size:21px;line-height:22px}
+.overlay-nav .bottom-nav{z-index:10100}.game-nav-menu{position:fixed;bottom:calc(80px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:10200;width:min(92vw,400px);background:#17364e;border:1px solid #86c9eb66;box-shadow:0 14px 38px #0008;border-radius:20px;padding:12px;display:grid;gap:8px}.game-nav-menu[hidden]{display:none!important}.game-nav-menu button{display:flex;justify-content:space-between;align-items:center;background:#284d68;border:1px solid #9fd8f533;border-radius:12px;color:#ecf9ff;padding:14px;font-weight:700;font-size:14px}
+.nft-profile-actions.profile-tool-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tool-tabs,.admin-tool-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:13px}.admin-tool-tabs{grid-template-columns:repeat(3,minmax(0,1fr));position:sticky;top:0;background:#102a40;padding:8px 0;z-index:2}
+#winter-panel .tool-tabs button,.admin-tool-tabs button{font-size:12px;padding:11px 5px;background:#1b3b53;color:#b9d9e9;border:1px solid #71b2d34d;border-radius:11px;font-weight:800}
+#winter-panel .tool-tabs button.selected,.admin-tool-tabs button.selected{background:#a7e9fc;color:#12374c;border-color:#d1f5ff}
+.tool-search{display:flex;gap:8px;align-items:stretch;margin-bottom:13px}.tool-search input{min-width:0;flex:1;padding:12px;border-radius:12px;border:1px solid #76b6d25c;color:#e9f7ff;background:#0f2b42;font-size:14px}.tool-search button,.tool-pager button,.tool-back{padding:10px 14px;border:0;border-radius:11px;background:#9edcf2;color:#102e43;font-weight:750;cursor:pointer}
+.tool-intro{color:#a8c5d8;font-size:12px;line-height:1.5;margin:0 0 13px}.tool-empty{padding:21px 12px;text-align:center;color:#9fbaca;border:1px dashed #739bb147;border-radius:14px;font-size:13px}.player-list,.ledger-list{display:grid;gap:8px}
+#winter-panel .player-row,.player-row{width:100%;display:flex;align-items:center;gap:11px;text-align:left;color:#eff9ff;background:linear-gradient(145deg,#254b65,#173449);border:1px solid #91c7e53d;border-radius:14px;padding:12px;min-width:0;cursor:pointer}
+.player-rank{display:flex;align-items:center;justify-content:center;background:#103149;border:1px solid #b2e5ff33;color:#abe9ff;width:35px;height:35px;border-radius:11px;flex-shrink:0;font-weight:800}.player-row:nth-child(1) .player-rank{color:#ffdf91}.player-row:nth-child(2) .player-rank{color:#c5dcf0}.player-summary{min-width:0;flex:1}.player-summary b,.player-summary small,.rank-value b,.rank-value small{display:block;overflow-wrap:anywhere}.player-summary b{font-size:14px}.player-summary small,.rank-value small{font-size:10px;color:#9fbdd0;margin-top:4px}.rank-value{text-align:right;flex-shrink:0;color:#b9f3ff}
+.public-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.public-stats>div{background:#193b53;padding:13px;border-radius:14px;border:1px solid #85c2e438}.public-stats>div:last-child{grid-column:1/-1}.public-stats b,.public-stats span{display:block;overflow-wrap:anywhere}.public-stats b{color:#ccf5ff;font-size:18px}.public-stats span{color:#a9c4d6;font-size:11px;margin-top:6px}.public-favorite{text-align:center}.public-favorite h3{font-size:14px;margin:0 0 12px}.public-favorite b{display:block}
+.settings-box{display:grid;gap:8px;margin-bottom:12px}#winter-panel .setting-row{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:15px;background:#1c3d56;border:1px solid #80b7d54a;color:#e8f8ff;border-radius:15px;padding:16px;min-width:0}.setting-row b,.setting-row small{display:block}.setting-row b{font-size:14px}.setting-row small{font-size:11px;color:#a4c6da;line-height:1.4;margin-top:5px}.game-toggle{width:42px;height:24px;border-radius:20px;background:#577080;flex-shrink:0;position:relative;transition:background .18s}.game-toggle:before{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#d7e9f2;transition:transform .18s}.game-toggle.on{background:#69d7ba}.game-toggle.on:before{transform:translateX(18px);background:#f4fff9}
+.ledger-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;border-radius:12px;border:1px solid #84bdde33;background:#17354c;min-width:0}.ledger-row>div{min-width:0}.ledger-row b,.ledger-row small{display:block;font-size:12px;overflow-wrap:anywhere}.ledger-row small{font-size:10px;color:#9ab8ca;margin-top:4px}.ledger-value{text-align:right}.ledger-value b{font-size:14px}.delta-plus{color:#7de5b8}.delta-minus{color:#fca9ac}.tool-pager{display:flex;gap:7px;justify-content:flex-end;margin:12px 0}
+.admin-player-card{padding:15px 13px;border-radius:14px;background:#22465f;border:1px solid #8cc5e44d;margin:10px 0 14px}.admin-player-card p,.admin-player-card small{font-size:11px;color:#bad0df;display:block;margin:5px 0;overflow-wrap:anywhere}.admin-player-card b{font-size:16px;color:#c6f3ff;overflow-wrap:anywhere}.admin-stats-content h4{font-size:14px;margin:16px 0 9px}.legacy-log,.admin-flag{background:#15344a;border:1px solid #82bcda32;border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere;font-size:12px}.legacy-log b,.legacy-log small{display:block}.legacy-log small,.admin-flag small{font-size:10px;color:#a1bed1;margin:5px 0}.legacy-log p{color:#c3d9e6;line-height:1.4;margin-top:6px}.flag-head{display:flex;justify-content:space-between;align-items:center;gap:7px}.flag-head b{color:#ffdc98}.flag-users{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:9px;color:#9bb7cc}.flag-users button{background:#254c67;color:#c2f1ff;border:1px solid #78b8d933;border-radius:7px;padding:5px 7px;font-size:11px}.flag-pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:9px}.flag-pills span{background:#674b36;color:#ffe6bc;border-radius:7px;padding:5px;font-size:10px}.admin-reward-panel{color:#edf7ff}.admin-reward-panel label{display:block;color:#bbd3e3;font-size:12px;font-weight:650;margin:12px 0}.admin-reward-panel input{display:block;width:100%;margin-top:5px;background:#0d283d;border:1px solid #7cbbd963;border-radius:9px;padding:11px;color:#f2fbff;font-size:14px}.admin-reward-panel #reward-status{font-size:12px;color:#a6dfdc;line-height:1.4}
+.metric-chart{padding:13px;background:#15354c;border:1px solid #80b7d437;border-radius:14px;margin:10px 0}.metric-title{display:flex;justify-content:space-between;gap:7px;align-items:flex-start}.metric-title span{font-size:12px;color:#b4d0e0}.metric-title b{font-size:15px;color:#d0f7ff;text-align:right;overflow-wrap:anywhere}.metric-max,.metric-axis{font-size:10px;color:#a4bacb;margin:10px 0 4px}.metric-bars{display:flex;align-items:flex-end;gap:1px;height:100px;border-bottom:1px solid #88c7e570;background:repeating-linear-gradient(to top,transparent 0 24px,#87b6d11f 24px 25px)}.metric-bars i{flex:1;min-width:1px;border-radius:3px 3px 0 0;background:linear-gradient(#9cecff,#367ca9)}.metric-axis{display:flex;justify-content:space-between;gap:8px;overflow-wrap:anywhere}
+#nft-reveal{position:fixed;inset:0;background:#03101be8;z-index:12500;display:grid;place-items:center;padding:15px;overflow:auto;backdrop-filter:blur(12px)}#nft-reveal[hidden]{display:none!important}.nft-reveal-card{position:relative;width:min(100%,410px);margin:auto;text-align:center;border-radius:24px;padding:19px;background:radial-gradient(ellipse at 50% 30%,#315e86,#10283f 68%);border:1px solid #b5e9ff85;box-shadow:0 20px 90px #020c17ba;color:#eefaff;animation:reveal-card-in .45s cubic-bezier(.18,.82,.26,1.13)}.reveal-eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:1.4px;color:#bdefff;font-weight:800;margin:0 0 12px}.reveal-art{position:relative;width:min(75vw,230px);margin:13px auto 17px;animation:reveal-art-in .65s .08s both}.reveal-art .nft-visual{box-shadow:0 0 35px #9de3ff77,inset 0 0 0 1px #fff5}.nft-reveal-card h2{font-size:24px;line-height:1.2;margin:12px 0;overflow-wrap:anywhere}.nft-reveal-card h2 span{color:#a9cadd;font-size:17px}.nft-reveal-card p{font-size:12px;color:#acc8db;margin:8px 0}.nft-reveal-card strong{display:block;font-size:20px;color:#c2f7dc;margin:13px 0}.reveal-actions{display:grid;gap:8px;margin-top:14px}.reveal-actions button{background:#a9e8fb;color:#12364c;font-size:14px;font-weight:850;padding:13px;border:0;border-radius:12px}.reveal-actions button+button{background:#21445f;color:#dcf4ff;border:1px solid #a8d9ec44}@keyframes reveal-card-in{from{opacity:0;transform:translateY(24px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}@keyframes reveal-art-in{from{opacity:0;transform:scale(.65) rotate(-8deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+.no-game-motion .global-snow{display:none}.no-game-motion #winter-panel,.no-game-motion .nft-visual:after,.no-game-motion .calendar-day.available,.no-game-motion .nft-reveal-card,.no-game-motion .reveal-art,.no-game-motion #nft-toast{animation:none!important}.no-game-motion .game-toggle,.no-game-motion .game-toggle:before,.no-game-motion .nav-btn,.no-game-motion #winter-panel .nft-card{transition:none!important}
+@media(prefers-reduced-motion:reduce){.nft-reveal-card,.reveal-art{animation:none}.bottom-nav .nav-btn,.game-toggle,.game-toggle:before{transition:none}}
+@media(max-width:360px){.bottom-nav .nav-btn{font-size:9px}.player-row{padding:9px}.admin-tool-tabs button{font-size:10px}.ledger-row{padding:9px}.nft-reveal-card{padding:13px}}
+
+.calendar-event{display:block;color:#fce2a5;font-size:11px;margin-top:9px}
 </style>
 </body>
 </html>

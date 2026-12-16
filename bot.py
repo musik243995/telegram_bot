@@ -8,6 +8,7 @@ import asyncio
 import threading
 import logging
 from ops_monitor import OpsMonitor, ErrorMonitorHandler
+from game_dashboard import Dashboard, operation_context, USER_WRITE, record_transfer, MAX_UID
 
 ops_monitor=OpsMonitor()
 import psycopg2
@@ -135,9 +136,11 @@ def get_other_keyboard():
     ]
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
 
-def get_admin_keyboard():
+def get_admin_keyboard(private=False):
     return InlineKeyboardMarkup(
-        inline_keyboard=[
+        inline_keyboard=([[
+            InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url="https://telegram-bot-tg9i.onrender.com/?admin=1"))
+        ]] if private else [])+[
             [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
             [InlineKeyboardButton(text="📢 Сделать рассылку", callback_data="admin_broadcast")],
             [InlineKeyboardButton(text="💰 Изменить баланс", callback_data="admin_balance")],
@@ -172,6 +175,14 @@ def _init_pool():
                 )
     return _db_pool
 
+class OperationCursor(pg_ext.cursor):
+    """Attach trusted operation tags only to wallet-writing statements."""
+    def execute(self, query, vars=None):
+        op=operation_context.get()
+        if op and isinstance(query,str) and USER_WRITE.search(query):
+            super().execute("SELECT set_config('flippy.actor',%s,true),set_config('flippy.source',%s,true)",(str(op[0]),op[1][:100]))
+        return super().execute(query,vars)
+
 class PooledConnection:
     """Обёртка над соединением из пула.
     close() возвращает соединение в пул, а не закрывает его;
@@ -182,6 +193,10 @@ class PooledConnection:
 
     def __getattr__(self, name):
         return getattr(self._conn, name)
+
+    def cursor(self,*args,**kwargs):
+        if not args and "cursor_factory" not in kwargs:kwargs["cursor_factory"]=OperationCursor
+        return self._conn.cursor(*args,**kwargs)
 
     def __enter__(self):
         return self
@@ -231,6 +246,13 @@ def get_db():
             p.putconn(conn, close=True)
             conn = p.getconn()
     return PooledConnection(conn)
+
+dashboard=Dashboard(get_db)
+
+def admin_tx_audit(c,actor,action,detail):
+    if dashboard.ready and actor in ADMIN_IDS:
+        c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,%s,%s)",(actor,action,detail[:240]))
+
 
 def init_db():
     with get_db() as conn:
@@ -2035,7 +2057,8 @@ async def transfer_money(message: Message):
         sender_bal=balances.get(sender_id,0)
         amount=sender_bal if raw.lower() in ("вб","все","all") else parse_sum(raw)
         error=None
-        if target_id not in balances: error="❌ Игрок не найден."
+        if target_id==sender_id: error="❌ Нельзя перевести деньги себе."
+        elif target_id not in balances: error="❌ Игрок не найден."
         elif not amount or amount<=0 or sender_bal<amount: error="❌ Недостаточно средств."
         if not error:
             cursor.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s",(amount,sender_id))
@@ -2043,6 +2066,8 @@ async def transfer_money(message: Message):
             if target_id!=sender_id:
                 from flippy_chat import record_progress
                 record_progress(cursor,sender_id,"transfer",amount)
+                if dashboard.ready:
+                    record_transfer(cursor,sender_id,target_id,amount,sender_bal)
             conn.commit()
     if error:
         await message.answer(error)
@@ -2568,7 +2593,7 @@ async def create_promo_universal(message: Message):
 @router.message(F.text.casefold().in_(["админ", "/admin"]))
 async def cmd_admin_panel(message: Message):
     if message.from_user.id not in ADMIN_IDS: return
-    await message.answer("🛠 Панель администратора:", reply_markup=get_admin_keyboard())
+    await message.answer("🛠 Панель администратора:", reply_markup=get_admin_keyboard(message.chat.type=="private"))
 
 @router.callback_query(F.data == "admin_history_help")
 async def admin_history_help_callback(callback: CallbackQuery):
@@ -2669,7 +2694,7 @@ async def admin_stats_callback(callback:CallbackQuery):
 @router.callback_query(F.data == "admin_back")
 async def admin_back_callback(callback: CallbackQuery):
     if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.edit_text("🛠 Панель администратора:", reply_markup=get_admin_keyboard())
+    await callback.message.edit_text("🛠 Панель администратора:", reply_markup=get_admin_keyboard(callback.message.chat.type=="private"))
 
 @router.callback_query(F.data == "admin_broadcast")
 async def admin_broadcast_start(callback: CallbackQuery, state: FSMContext):
@@ -2730,6 +2755,7 @@ async def admin_balance_process(message: Message, state: FSMContext):
             await message.answer("❌ Игрок не найден.")
             return
         cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (amount, uid))
+        if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_balance_process",f"ID {uid}; изменение {amount} ¢")
         conn.commit()
         conn.close()
         await state.clear()
@@ -2766,6 +2792,7 @@ async def admin_donate_pass_process(message: Message, state: FSMContext):
             return
         cursor.execute("INSERT INTO battle_pass (user_id, donate_pass) VALUES (%s, 1) "
                        "ON CONFLICT (user_id) DO UPDATE SET donate_pass = 1", (uid,))
+        admin_tx_audit(cursor,message.from_user.id,"admin_donate_pass_process",f"ID {uid}; донат-пасс выдан")
         conn.commit()
         conn.close()
         await state.clear()
@@ -2787,6 +2814,7 @@ async def admin_ban_user(message: Message):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET banned = 1 WHERE username = %s", (uname,))
+    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_ban_user",f"@{uname}")
     conn.commit()
     conn.close()
     await message.answer(f"🚫 Игрок @{uname} забанен.")
@@ -2798,6 +2826,7 @@ async def admin_unban_user(message: Message):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET banned = 0 WHERE username = %s", (uname,))
+    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_unban_user",f"@{uname}")
     conn.commit()
     conn.close()
     await message.answer(f"✅ Игрок @{uname} разбанен.")
@@ -2809,6 +2838,7 @@ async def admin_give_creator(message: Message):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET is_creator = 1 WHERE username = %s", (uname,))
+    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_give_creator",f"@{uname}")
     conn.commit()
     conn.close()
     await message.answer(f"🎬 @{uname} назначен креатором.")
@@ -2820,6 +2850,7 @@ async def admin_take_creator(message: Message):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET is_creator = 0 WHERE username = %s", (uname,))
+    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_take_creator",f"@{uname}")
     conn.commit()
     conn.close()
     await message.answer(f"❌ У @{uname} забран креатор.")
@@ -2911,6 +2942,7 @@ async def admin_reset_all_players(message: Message):
     cursor = conn.cursor()
     try:
         users_count, cleared = reset_all_players_progress(cursor)
+        admin_tx_audit(cursor,message.from_user.id,"admin_reset_all_players",f"Сброшено аккаунтов: {users_count}")
         conn.commit()
     except Exception as e:
         conn.rollback()
@@ -2940,6 +2972,7 @@ async def admin_reset_user(message: Message):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET balance = 10000, bank_balance = 0, nyachka = 0, invested = 0, bottles = 0, metal = 0 WHERE username = %s", (uname,))
+    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_reset_user",f"@{uname}")
     conn.commit()
     conn.close()
     await message.answer(f"🔄 Игрок @{uname} обнулен.")
@@ -2987,7 +3020,15 @@ async def telegram_auth_middleware(request, handler):
     # Background music polling is not evidence that the player is active.
     if request.path not in ("/api/music_state","/api/battle/state") and not request.path.startswith("/api/admin"):
         ops_monitor.touch(uid,"web")
-    return await handler(request)
+    source=request.path.removeprefix("/api/")[:65]
+    token=operation_context.set((uid,source))
+    try:
+        response=await handler(request)
+        if uid in ADMIN_IDS and request.method=="POST" and request.path in ADMIN_AUDITED_WEB:
+            await safe_audit(uid,source,f"HTTP {response.status}")
+        return response
+    finally:
+        operation_context.reset(token)
 
 from flippy_chat import install as install_winter
 winter_router=install_winter(get_db,ADMIN_IDS,lambda u: not MAINTENANCE_MODE or u in ADMIN_IDS)
@@ -3067,7 +3108,9 @@ async def winter_api(request):
             elif op=="daily": a=["fp",op]
             elif op=="style": a=["fp",op,str(d["kind"]),str(d["value"])]
             else: return web.json_response({"error":"Неизвестная операция"},status=400)
-            result,_,winner,_=await winter_router.winter_run_db(winter_router.winter_mutate,u,a)
+            tag=operation_context.set((u,"winter:"+op))
+            try:result,_,winner,_=await winter_router.winter_run_db(winter_router.winter_mutate,u,a)
+            finally:operation_context.reset(tag)
         except (ValueError,KeyError,TypeError,OverflowError):
             return web.json_response({"error":"Некорректный запрос"},status=400)
     state=await winter_router.winter_run_db(winter_router.winter_state,u)
@@ -3083,6 +3126,77 @@ async def nft_market_api(request):
         return web.json_response({"error":"Некорректная страница"},status=400)
     data=await winter_router.winter_run_db(winter_router.winter_market,u,request.query.get("tier","all"),page)
     return web.json_response(data)
+
+ADMIN_AUDITED_WEB={"/api/admin_boost","/api/admin_boost_clear","/api/admin/broadcast","/api/admin/music_off"}
+ADMIN_AUDITED_BOT={
+    "enable_maintenance","disable_maintenance","admin_balance_process","admin_donate_pass_process",
+    "admin_broadcast_process","admin_ban_user","admin_unban_user","admin_give_creator","admin_take_creator",
+    "admin_reset_all_players","admin_reset_user","admin_creator_promo_process","create_creator_promo_admin_cmd",
+    "create_promo_universal","create_promo_message_cmd","admin_keys","keydrop",
+}
+
+async def safe_audit(uid,action,detail):
+    try:await winter_router.winter_run_db(dashboard.audit,uid,action,detail)
+    except Exception:logging.exception("Admin journal unavailable")
+
+def parse_uid(raw):
+    uid=int(raw)
+    if not 1<=uid<=MAX_UID:raise ValueError("Некорректный ID")
+    return uid
+
+async def api_community(request):
+    u=api_uid(request)
+    if not await winter_router.winter_run_db(winter_allowed,u):
+        return web.json_response({"error":"Откройте бота или проверьте доступ"},status=403)
+    mode=request.query.get("mode","rank")
+    try:
+        if mode=="search":
+            result=await winter_router.winter_run_db(dashboard.search,request.query.get("q",""),False)
+            return web.json_response({"players":result})
+        if mode=="rank":
+            await winter_router.winter_run_db(winter_router.winter_initialize)
+            return web.json_response({"players":await winter_router.winter_run_db(dashboard.ranking)})
+        if mode=="profile":
+            uid=parse_uid(request.query.get("id"))
+            public=await winter_router.winter_run_db(winter_router.winter_public_profile,uid)
+            if not public:return web.json_response({"error":"Игрок не найден"},status=404)
+            return web.json_response({"profile":public})
+    except (ValueError,TypeError):
+        return web.json_response({"error":"Некорректный запрос"},status=400)
+    return web.json_response({"error":"Неизвестная операция"},status=400)
+
+async def api_balance_history(request):
+    u=api_uid(request)
+    if not await winter_router.winter_run_db(winter_allowed,u):
+        return web.json_response({"error":"Откройте бота или проверьте доступ"},status=403)
+    try:
+        return web.json_response(await winter_router.winter_run_db(dashboard.history,u,request.query.get("before")))
+    except (ValueError,TypeError):
+        return web.json_response({"error":"Некорректная страница"},status=400)
+
+async def api_admin_dashboard(request):
+    u=api_uid(request)
+    if u not in ADMIN_IDS:return web.json_response({"error":"Только для админов"},status=403)
+    mode=request.query.get("mode","chart")
+    before=request.query.get("before")
+    try:
+        if request.method=="POST":
+            if mode!="rewards":return web.json_response({"error":"Неизвестная операция"},status=400)
+            d=await request.json()
+            return web.json_response({"settings":await winter_router.winter_run_db(dashboard.save_rewards,u,d)})
+        if mode=="search":
+            return web.json_response({"players":await winter_router.winter_run_db(dashboard.search,request.query.get("q",""),True)})
+        if mode=="player":
+            result=await winter_router.winter_run_db(dashboard.admin_player,parse_uid(request.query.get("id")),before)
+            if result is None:return web.json_response({"error":"Игрок не найден"},status=404)
+            return web.json_response(result)
+        if mode=="flags":return web.json_response(await winter_router.winter_run_db(dashboard.flags,before))
+        if mode=="audit":return web.json_response(await winter_router.winter_run_db(dashboard.audit_log,before))
+        if mode=="rewards":return web.json_response({"settings":await winter_router.winter_run_db(dashboard.rewards)})
+        if mode=="chart":return web.json_response({"samples":await winter_router.winter_run_db(dashboard.chart)})
+    except (ValueError,TypeError,OverflowError) as exc:
+        return web.json_response({"error":str(exc)[:120] or "Некорректный запрос"},status=400)
+    return web.json_response({"error":"Неизвестная операция"},status=400)
 
 async def api_admin_stats(request):
     if api_uid(request) not in ADMIN_IDS:
@@ -4809,6 +4923,10 @@ async def web_server():
     app.router.add_post("/api/winter", winter_api)
     app.router.add_get("/api/nft-market", nft_market_api)
     app.router.add_get("/api/get_data", api_get_data)
+    app.router.add_get("/api/community",api_community)
+    app.router.add_get("/api/balance_history",api_balance_history)
+    app.router.add_get("/api/admin/dashboard",api_admin_dashboard)
+    app.router.add_post("/api/admin/dashboard",api_admin_dashboard)
     app.router.add_get("/api/admin/stats",api_admin_stats)
     app.router.add_post("/api/activity",api_activity)
     app.router.add_get("/api/get_inventory", api_get_inventory)
@@ -4897,6 +5015,17 @@ async def company_accrual_loop():
             logging.exception("Company accrual failed")
         await asyncio.sleep(1)
 
+async def dashboard_sample_loop():
+    while True:
+        try:
+            await winter_router.winter_run_db(dashboard.initialize)
+            economy=await winter_router.winter_run_db(admin_economy)
+            await winter_router.winter_run_db(dashboard.sample,ops_monitor.snapshot(),economy)
+            await asyncio.sleep(900)
+        except Exception:
+            logging.exception("Dashboard snapshot unavailable; retrying")
+            await asyncio.sleep(60)
+
 async def main():
     logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
     try:
@@ -4907,6 +5036,10 @@ async def main():
         await asyncio.to_thread(winter_router.winter_initialize)
     except Exception:
         logging.exception("Collectible migration failed; retry on next collectible request")
+    try:
+        await asyncio.to_thread(dashboard.initialize)
+    except Exception:
+        logging.exception("Dashboard migration deferred; retrying in background")
     async def maintenance_guard(handler,event,data):
         u=getattr(event,"from_user",None)
         if MAINTENANCE_MODE and u and u.id not in ADMIN_IDS:
@@ -4919,8 +5052,27 @@ async def main():
 
     async def activity_guard(handler,event,data):
         u=getattr(event,"from_user",None)
-        if u and not u.is_bot:ops_monitor.touch(u.id,"bot")
-        return await handler(event,data)
+        if not u or u.is_bot:return await handler(event,data)
+        ops_monitor.touch(u.id,"bot")
+        name=getattr(getattr(data.get("handler"),"callback",None),"__name__","telegram")
+        tag=name
+        if name=="action" and isinstance(event,CallbackQuery):
+            parts=(event.data or "").split(":")
+            if len(parts)>1 and parts[1] in {"open","sell","buy","claim","daily","quest","album_claim","favorite","list","unlist","admin_keys"}:
+                tag="winter:"+parts[1]
+        token=operation_context.set((u.id,tag))
+        try:
+            res=await handler(event,data)
+            own_grant=name=="grant" and str(u.id)==os.getenv("FLIPPY_OWNER_ID","")
+            if (u.id in ADMIN_IDS and name in ADMIN_AUDITED_BOT) or own_grant:
+                detail="Команда обработана (см. операции для подтверждения)"
+                if name in {"admin_keys","keydrop","grant"}:
+                    # These commands contain only player ID/nickname, key type and count.
+                    raw=(getattr(event,"text","") or "").split()
+                    if 2<=len(raw)<=4 and all(len(x)<=70 for x in raw):detail+=" · "+" ".join(raw[1:])
+                await safe_audit(u.id,tag,detail)
+            return res
+        finally:operation_context.reset(token)
 
     dp.message.outer_middleware(maintenance_guard)
     dp.callback_query.outer_middleware(maintenance_guard)
@@ -4942,7 +5094,8 @@ async def main():
     await asyncio.gather(
         web_server(),
         dp.start_polling(bot),
-        company_accrual_loop()
+        company_accrual_loop(),
+        dashboard_sample_loop()
     )
 
 if __name__ == "__main__":
