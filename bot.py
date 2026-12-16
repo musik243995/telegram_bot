@@ -1899,35 +1899,38 @@ async def game_darts(message: Message):
 async def game_basketball(message: Message):
     if not await check_ban_and_register(message): return
     args = message.text.split()
-    if len(args) < 2:
-        await message.answer("❌ Строгий формат: баскет [ставка]")
+    amount = parse_sum(args[1]) if len(args)>1 else None
+    if not amount or amount <= 0:
+        await message.answer("❌ Формат: баскет [ставка]")
         return
-
-    amount = parse_sum(args[1])
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    bal = cursor.fetchone()[0]
-    if not amount or amount <= 0 or bal < amount:
-        await message.answer("❌ Неверная ставка.")
-        conn.close()
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s AND balance >= %s RETURNING balance", (amount,user_id,amount))
+        reserved = cursor.fetchone()
+        conn.commit()
+    if not reserved:
+        await message.answer("❌ Недостаточно средств.")
         return
-
-    msg_dice = await message.answer_dice(emoji="🏀")
+    try:
+        msg_dice = await message.answer_dice(emoji="🏀")
+    except Exception:
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(amount,user_id))
+            conn.commit()
+        raise
+    won = msg_dice.dice.value in [4,5]
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s RETURNING balance",(2*amount if won else 0,user_id))
+        new_bal=cursor.fetchone()[0]
+        conn.commit()
     await asyncio.sleep(3)
-    won = msg_dice.dice.value in [4, 5]
-    net = amount if won else -amount
+    update_quest_progress(user_id,2,amount if get_current_quest_day()==1 else 0)
+    result = "🏀 Гол! +" if won else "🏀 Мимо! -"
+    await message.answer(f"{result}{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
 
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net, user_id))
-    conn.commit()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-    new_bal = cursor.fetchone()[0]
-    conn.close()
-
-    update_quest_progress(user_id, 2, amount if get_current_quest_day() == 1 else 0)
-    if won: await message.answer(f"🏀 Гол! +{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
-    else: await message.answer(f"🏀 Мимо! -{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
 
 @router.message(F.text.casefold().in_(["🏦 банк", "баланс"]))
 async def text_bank(message: Message):
