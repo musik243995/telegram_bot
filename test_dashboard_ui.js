@@ -11,6 +11,10 @@ let subscriptions={news:false,digest:false};
 let poll={id:'9',question:'Что добавить?',options:[{label:'Коллекции',votes:2,percent:100},{label:'Питомцы',votes:0,percent:0}],total:2,closed:false,at:1760000000,own:null};
 base.traits.rarity={score:82,total:100,at:1760000000,components:{background:{percent:5},effect:{percent:10},pattern:{percent:19}},serial_points:100};
 
+let opsState={maintenance:false,features:{cases:true,market:true},alerts:false};
+let home=['pass','cases','calendar','market','collections','search','history','records'];
+let jobs=[],seen=[];
+const feeds=[{id:'transfer:44',kind:'transfer',title:'Получен перевод',body:'1000 ¢',at:1760000000},{id:'news:2',kind:'news',title:'Новости',body:'<Обновление>',at:1760000001}];
 const hist={rows:[{id:'1',source:'transfer_money',balance_delta:'9223372036854775807',coins_delta:'-1',balance_after:'9223372036854775807',coins_after:'2',at:1760000000}],next:null};
 const c=vm.createContext({console,URLSearchParams,location:{search:''},document:docs,window:{Telegram:{WebApp:{initData:'mock',initDataUnsafe:{user:{id:7}}}},matchMedia:()=>({matches:false})},localStorage:{getItem:k=>prefs[k],setItem:(k,v)=>prefs[k]=v},we,wm:x=>x+' ¢',wi:x=>x.name,winterState:state,winterView:'cases',winterBusy:false,winterRender(){},winterCase(){},winterShow(){},winterRequest(){},winterProfile(){},winterMainCases(){},switchNavTab(){},openAdminModal(){},closeAdminModal(){},userMedals:'',userBalance:0,userCoins:0,webIsAdmin:true,boostMusicOn:false,boostMusicSet(){},setTimeout:()=>1,clearTimeout:()=>{},confirm:()=>true,
 fetch:async(url,opts)=>{
@@ -27,6 +31,22 @@ fetch:async(url,opts)=>{
    if(mode==='records')data={records:{cases:30,opened:15,nft:10,unique:8,best_nft:'1000000',sold:3,best_sale:'20000000',peak:'8000000000',largest_transfer:'1200000'}};
  }
 
+ if(path==='/api/player-tools'){
+  const mode=params.get('mode'),body=opts?.body?JSON.parse(opts.body):null;
+  if(mode==='home'){if(body)home=body.layout;data={layout:home,features:opsState.features}}
+  if(mode==='search')data={players:[{id:'123',name:'<Игрок>',username:'player'}],nfts:[{id:'9',slug:'star',name:'<Звезда>',serial:'12',tier:'common',price:'9223372036854775807',mine:false}],catalog:[]};
+  if(mode==='chart')data={points:[{day:'2026-12-15',balance:'1000'},{day:'2026-12-16',balance:'9223372036854775807'}],current:'9223372036854775807'};
+  if(mode==='notifications')data={notifications:feeds,read:seen};
+  if(mode==='read'){seen=[...new Set([...seen,...body.ids])];data={read:seen}}
+ }
+ if(path==='/api/admin/operations'){
+  const mode=params.get('mode'),body=opts?.body?JSON.parse(opts.body):null;
+  const features={cases:'Кейсы',market:'NFT-маркет'};
+  if(mode==='settings'){if(body){if(body.kind==='feature')opsState.features[body.payload.key]=body.payload.enabled;else opsState[body.kind]=body.payload.enabled}data={settings:opsState,features}}
+  if(mode==='schedule'){if(body)jobs.push({id:'1',kind:body.kind,payload:body.payload,status:'pending',at:body.at,actor:'7'});data={jobs,features}}
+  if(mode==='cancel'){jobs[0].status='cancelled';data={jobs}}
+  if(mode==='duplicates')data={duplicates:[{slug:'<star>',serial:'12',ids:['1','2'],count:2}],counters:[]};
+ }
  if(path==='/api/admin/dashboard'){
   const mode=params.get('mode');
   if(mode==='search')data={players:[{id:'123',name:'Тест',banned:true}]};
@@ -68,6 +88,16 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  await run("nftOpen('records')");assert.match(we('winter-body').innerHTML,/8.000.000.000/);
  run("nftSelectedId=1;winterView='item';nftItemRender()");assert.match(we('winter-body').innerHTML,/Индекс редкости/);assert.match(we('winter-body').innerHTML,/5%/);
  run("showNftReveal(winterState.items.find(x=>x.id===1))");assert.equal(we('nft-reveal-card').attrs['data-reveal-effect'],'halo');assert.match(we('nft-reveal-card').innerHTML,/Индекс 82\/100/);
+ await run("nftOpen('search')");we('global-query').value='star';await run('globalSearch()');assert.match(we('global-results').innerHTML,/&lt;Звезда&gt;/);assert.match(we('global-results').innerHTML,/9223372036854775807/);
+ await run("nftOpen('balance')");assert.match(we('winter-body').innerHTML,/polyline/);assert.match(we('winter-body').innerHTML,/9.223.372.036.854.775.807/);
+ await run("refreshHome()");run("nftOpen('home');homeToggle('market');homeMove('calendar',-1)");await run("saveHomeLayout()");assert.equal(home.includes('market'),false);assert.equal(we('home-market').hidden,true);assert.ok(home.indexOf('calendar')<home.indexOf('cases'));
+ run("winterView='notifications';we('winter-panel').hidden=false");await run('activityTick()');assert.match(we('winter-body').innerHTML,/Получен перевод/);assert.match(we('winter-body').innerHTML,/2 непрочитанных/);await run('markAllNotices()');assert.equal(seen.length,2);assert.match(we('winter-body').innerHTML,/0 непрочитанных/);run("setNoticeFilter('unread')");assert.match(we('winter-body').innerHTML,/Нет уведомлений/);
+ run("adminTab='controls'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/Режим технических работ/);await run("opsToggle('maintenance',null,true)");assert.equal(opsState.maintenance,true);
+ await run("opsToggle('feature','market',false)");assert.equal(opsState.features.market,false);
+ run("adminTab='schedule'");await run('loadAdminStats()');we('ops-kind').value='news';run('scheduleFields()');we('ops-title').value='Праздник';we('ops-text').value='Тест';we('ops-at').value=new Date(Date.now()+120000-60000*new Date().getTimezoneOffset()).toISOString().slice(0,16);await run('saveOpsSchedule()');assert.equal(jobs.length,1);assert.equal(jobs[0].status,'pending');await run("cancelOpsSchedule('1')");assert.equal(jobs[0].status,'cancelled');
+ run("adminTab='duplicates'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/&lt;star&gt;/);
+ run("adminTab='backup'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/Создать и скачать/);
+ console.log('New operations UI workflows passed.');
  console.log('Previous dashboard flows + settings/theme persistence, news, voting, subscriptions, daily summary, records, rarity and unique reveal passed.');
 
 })().catch(e=>{console.error(e);process.exitCode=1});

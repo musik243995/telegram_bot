@@ -8,6 +8,7 @@ import asyncio
 import threading
 import logging
 from ops_monitor import OpsMonitor, ErrorMonitorHandler
+from admin_operations import Operations, FEATURES, WEB_FEATURES, FP_FEATURES, bot_feature
 from game_dashboard import Dashboard, operation_context, USER_WRITE, record_transfer, MAX_UID
 from community_hub import CommunityHub, valid_id
 from hub_telegram import install_hub, summary_text
@@ -86,20 +87,21 @@ ADMIN_IDS = [1222239198, 8390540110, 8565202662, 7145763697]
 RED_NUMBERS = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
 
 # --- РЕЖИМ ТЕХНИЧЕСКИХ РАБОТ ---
-MAINTENANCE_MODE = False
+def maintenance_active():
+    return operations.cached["maintenance"]
 
 @router.message(Command("tech_on"))
 async def enable_maintenance(message: Message):
-    global MAINTENANCE_MODE
     if message.from_user.id not in ADMIN_IDS: return
-    MAINTENANCE_MODE = True
+    await asyncio.to_thread(dashboard.initialize)
+    await asyncio.to_thread(operations.set,message.from_user.id,"maintenance",{"enabled":True})
     await message.answer("🚨 **Режим тех. работ ВКЛЮЧЕН.** Теперь бот отвечает только администраторам.", parse_mode="MARKDOWN")
 
 @router.message(Command("tech_off"))
 async def disable_maintenance(message: Message):
-    global MAINTENANCE_MODE
     if message.from_user.id not in ADMIN_IDS: return
-    MAINTENANCE_MODE = False
+    await asyncio.to_thread(dashboard.initialize)
+    await asyncio.to_thread(operations.set,message.from_user.id,"maintenance",{"enabled":False})
     await message.answer("✅ **Режим тех. работ ВЫКЛЮЧЕН.** Бот доступен всем.", parse_mode="MARKDOWN")
 
 APARTMENT_NAMES = [
@@ -256,6 +258,7 @@ def get_db():
 
 dashboard=Dashboard(get_db)
 hub=CommunityHub(get_db)
+operations=Operations(get_db)
 
 def admin_tx_audit(c,actor,action,detail):
     if dashboard.ready and actor in ADMIN_IDS:
@@ -587,7 +590,7 @@ async def check_ban_and_register(message: Message, command: CommandObject = None
     user = message.from_user
     user_id, username = user.id, user.username or user.first_name
     
-    if MAINTENANCE_MODE and user_id not in ADMIN_IDS:
+    if maintenance_active() and user_id not in ADMIN_IDS:
         await message.answer("🛠 **В боте ведутся технические работы!**\nПопробуйте зайти позже.", parse_mode="MARKDOWN")
         return False
 
@@ -2038,6 +2041,9 @@ async def bank_withdraw(message: Message):
 
 @router.message(F.text.regexp(r"(?i)^пер\s+.+"))
 async def transfer_money(message: Message):
+    if message.from_user.id not in ADMIN_IDS and not operations.allowed("transfers"):
+        await message.answer("Переводы временно отключены администратором.")
+        return
     if not await check_ban_and_register(message): return
     args = message.text.split()
     sender_id = message.from_user.id
@@ -2659,7 +2665,7 @@ def admin_economy():
 
 async def admin_overview():
     e=await winter_router.winter_run_db(admin_economy)
-    return dict(economy=e,activity=ops_monitor.snapshot(),maintenance=MAINTENANCE_MODE)
+    return dict(economy=e,activity=ops_monitor.snapshot(),maintenance=maintenance_active())
 
 def admin_stats_text(s):
     from datetime import timezone
@@ -3023,8 +3029,11 @@ async def telegram_auth_middleware(request, handler):
     uid=verify_init_data(request.headers.get("X-Init-Data", ""))
     if uid is None:
         return web.json_response({"error": "Не авторизовано"}, status=401)
-    if MAINTENANCE_MODE and uid not in ADMIN_IDS:
-        return web.json_response({"error": "Ведутся технические работы"},status=503)
+    if maintenance_active() and uid not in ADMIN_IDS:
+        return web.json_response({"error": "Ведутся технические работы"},status=503,headers={"X-Game-Paused":"1"})
+    feature=WEB_FEATURES.get(request.path)
+    if feature and uid not in ADMIN_IDS and not operations.allowed(feature):
+        return web.json_response({"error": FEATURES[feature]+" временно отключены"},status=503,headers={"X-Game-Paused":"1"})
     # Background music polling is not evidence that the player is active.
     if request.path not in ("/api/music_state","/api/battle/state") and not request.path.startswith("/api/admin"):
         ops_monitor.touch(uid,"web")
@@ -3039,7 +3048,7 @@ async def telegram_auth_middleware(request, handler):
         operation_context.reset(token)
 
 from flippy_chat import install as install_winter
-winter_router=install_winter(get_db,ADMIN_IDS,lambda u: not MAINTENANCE_MODE or u in ADMIN_IDS)
+winter_router=install_winter(get_db,ADMIN_IDS,lambda u: not maintenance_active() or u in ADMIN_IDS)
 
 _winter_images={}
 _winter_image_locks={}
@@ -3104,6 +3113,9 @@ async def winter_api(request):
             d=await request.json()
             if not isinstance(d,dict): raise ValueError()
             op=d.get("op")
+            feature=FP_FEATURES.get(op) if isinstance(op,str) else None
+            if feature and u not in ADMIN_IDS and not operations.allowed(feature):
+                return web.json_response({"error":FEATURES[feature]+" временно отключены"},status=503,headers={"X-Game-Paused":"1"})
             if op=="open": a=["fp",op,str(d["tier"])]
             elif op in ("sell","unlist","favorite","list","buy"):
                 i=int(d["id"])
@@ -3239,6 +3251,114 @@ async def api_admin_dashboard(request):
         return web.json_response({"error":str(exc)[:120] or "Некорректный запрос"},status=400)
     return web.json_response({"error":"Неизвестная операция"},status=400)
 
+async def api_admin_operations(request):
+    uid=api_uid(request)
+    if uid not in ADMIN_IDS:return web.json_response({"error":"Только для админов"},status=403)
+    mode=request.query.get("mode","settings")
+    run=winter_router.winter_run_db
+    try:
+        await run(dashboard.initialize)
+        await run(hub.initialize)
+        if request.method=="POST":
+            d=await request.json()
+            if not isinstance(d,dict):raise ValueError("Некорректный запрос")
+            if mode=="settings":
+                return web.json_response({"settings":await run(operations.set,uid,d.get("kind"),d.get("payload")),"features":FEATURES})
+            if mode=="schedule":
+                key=await run(operations.schedule,uid,d.get("kind"),d.get("payload"),d.get("at"))
+                return web.json_response({"id":key,"jobs":await run(operations.jobs)})
+            if mode=="cancel":
+                await run(operations.cancel,uid,d.get("id"))
+                return web.json_response({"jobs":await run(operations.jobs)})
+        elif mode=="settings":
+            return web.json_response({"settings":await run(operations.refresh),"features":FEATURES})
+        elif mode=="schedule":
+            return web.json_response({"jobs":await run(operations.jobs),"features":FEATURES})
+        elif mode=="duplicates":
+            return web.json_response(await run(operations.duplicates))
+    except (ValueError,TypeError,OverflowError) as exc:
+        return web.json_response({"error":str(exc)[:160] or "Некорректный запрос"},status=400)
+    return web.json_response({"error":"Неизвестная операция"},status=400)
+
+
+async def api_admin_backup(request):
+    import shutil
+    uid=api_uid(request)
+    if uid not in ADMIN_IDS:return web.json_response({"error":"Только для админов"},status=403)
+    try:
+        data=await request.json()
+        if not isinstance(data,dict) or data.get("confirmed") is not True: raise ValueError("Подтвердите скачивание приватной копии")
+        task=asyncio.create_task(asyncio.to_thread(operations.backup,DATABASE_URL))
+        try:
+            path,fmt=await asyncio.shield(task)
+        except asyncio.CancelledError:
+            def cleanup(t):
+                if not t.cancelled() and t.exception() is None:
+                    shutil.rmtree(os.path.dirname(t.result()[0]),ignore_errors=True)
+            task.add_done_callback(cleanup)
+            raise
+    except ValueError as exc:
+        return web.json_response({"error":str(exc)[:160]},status=409)
+    except Exception:
+        logging.exception("Database backup failed")
+        return web.json_response({"error":"Не удалось создать копию базы"},status=500)
+    # Do not persist the archive, expose it at a public URL or send it to other accounts.
+    try:
+        from pathlib import Path
+        await safe_audit(uid,"ops:backup",fmt)
+        name=Path(path).name
+        response=web.StreamResponse(headers={"Content-Type":"application/octet-stream","Content-Disposition":f'attachment; filename="{name}"',"Cache-Control":"no-store","X-Backup-Format":fmt,"Content-Length":str(os.path.getsize(path))})
+        await response.prepare(request)
+        with open(path,"rb") as f:
+            while True:
+                chunk=await asyncio.to_thread(f.read,256*1024)
+                if not chunk:break
+                await response.write(chunk)
+        await response.write_eof()
+        return response
+    finally:shutil.rmtree(os.path.dirname(path),ignore_errors=True)
+
+
+async def api_player_tools(request):
+    u=api_uid(request)
+    run=winter_router.winter_run_db
+    if not await run(winter_allowed,u):return web.json_response({"error":"Откройте бота или проверьте доступ"},status=403)
+    mode=request.query.get("mode","home")
+    try:
+        if request.method=="POST":
+            d=await request.json()
+            if not isinstance(d,dict):raise ValueError("Некорректный запрос")
+            if mode=="home":
+                if not isinstance(d.get("layout"),list):raise ValueError("Нужен список разделов")
+                return web.json_response({"layout":await run(operations.home,u,d["layout"])})
+            if mode=="read":
+                if not isinstance(d.get("ids"),list):raise ValueError("Нужен список уведомлений")
+                return web.json_response({"read":await run(operations.read_notices,u,d["ids"])})
+        elif mode=="home":
+            return web.json_response({"layout":await run(operations.home,u),"features":operations.cached["features"]})
+        elif mode=="search":
+            q=request.query.get("q","").strip()
+            if not 1<=len(q)<=64:raise ValueError("Введите 1–64 символа")
+            from flippy_chat import CAT
+            name=q.split("#",1)[0].strip().casefold()
+            catalog=[dict(slug=i["slug"],name=i["name"],tier=t) for t,items in CAT.items() for i in items
+                     if name and (name in i["name"].casefold() or name in i["slug"].casefold())][:12]
+            players,nfts=await asyncio.gather(run(dashboard.search,q,False),run(operations.search_nfts,u,q))
+            return web.json_response({"players":players,"nfts":nfts,"catalog":catalog})
+        elif mode=="chart":
+            await run(dashboard.initialize)
+            return web.json_response(await run(operations.balance_chart,u,int(request.query.get("days","30"))))
+        elif mode=="notifications":
+            await run(dashboard.initialize)
+            await run(hub.initialize)
+            main,extra,read=await asyncio.gather(run(winter_router.winter_notifications,u),run(operations.extra_notices,u),run(operations.read_notices,u))
+            feed=sorted(main+extra,key=lambda i:(i["at"] is None,i["at"] or 0),reverse=True)[:60]
+            return web.json_response({"notifications":feed,"read":read})
+    except (ValueError,TypeError,OverflowError) as exc:
+        return web.json_response({"error":str(exc)[:160] or "Некорректный запрос"},status=400)
+    return web.json_response({"error":"Неизвестная операция"},status=400)
+
+
 async def api_admin_stats(request):
     if api_uid(request) not in ADMIN_IDS:
         return web.json_response({"error":"Только для админов"},status=403)
@@ -3260,7 +3380,7 @@ async def monitor_web_errors(request,handler):
     except Exception:
         # aiohttp logs unhandled errors; the logging handler captures their type.
         raise
-    if response.status>=500 and not (MAINTENANCE_MODE and response.status==503):
+    if response.status>=500 and response.headers.get("X-Game-Paused")!="1":
         ops_monitor.error("web",f"HTTP {response.status}")
     return response
 
@@ -4425,6 +4545,8 @@ async def api_crash_bet(request):
     except (TypeError, ValueError):
         return web.json_response({"error": "Некорректные данные"}, status=400)
 
+    if action=="start" and user_id not in ADMIN_IDS and not operations.allowed("casino"):
+        return web.json_response({"error":"Казино временно отключено"},status=503,headers={"X-Game-Paused":"1"})
     conn = get_db()
     cursor = conn.cursor()
 
@@ -4916,6 +5038,11 @@ async def web_server():
     app.router.add_get("/api/admin/dashboard",api_admin_dashboard)
     app.router.add_post("/api/admin/dashboard",api_admin_dashboard)
     app.router.add_get("/api/admin/stats",api_admin_stats)
+    app.router.add_get("/api/admin/operations",api_admin_operations)
+    app.router.add_post("/api/admin/operations",api_admin_operations)
+    app.router.add_post("/api/admin/backup",api_admin_backup)
+    app.router.add_get("/api/player-tools",api_player_tools)
+    app.router.add_post("/api/player-tools",api_player_tools)
     app.router.add_post("/api/activity",api_activity)
     app.router.add_get("/api/get_inventory", api_get_inventory)
     app.router.add_post("/api/open_case", api_open_case)
@@ -5046,6 +5173,38 @@ async def rarity_snapshot_loop():
             logging.exception("NFT rarity snapshot unavailable; retrying")
             await asyncio.sleep(60)
 
+async def operations_loop():
+    while True:
+        try:
+            await winter_router.winter_run_db(dashboard.initialize)
+            await winter_router.winter_run_db(hub.initialize)
+            await winter_router.winter_run_db(operations.run_due)
+        except Exception:
+            logging.exception("Operations scheduler unavailable")
+        await asyncio.sleep(10)
+
+
+async def operational_alert_loop():
+    # Aggregate only error types and counts, never exception bodies or private data.
+    last=0
+    while True:
+        await asyncio.sleep(60)
+        snapshot=ops_monitor.snapshot()
+        if not operations.cached["alerts"]:
+            last=snapshot["errors"]
+            continue
+        count=snapshot["errors"]-last
+        if count<=0:continue
+        last=snapshot["errors"]
+        kinds=", ".join(dict.fromkeys(e["kind"] for e in snapshot["recent_errors"]))[:250]
+        for uid in ADMIN_IDS:
+            try:
+                await asyncio.wait_for(original_send_message(uid,f"⚠️ Ошибки бота: {count} новых. Всего после запуска: {last}.\nТипы: {kinds}\nПодробнее: /admin → расширенная панель."),timeout=10)
+            except Exception:pass
+        # Max one digest per five minutes; failed alert delivery is not a new alert.
+        await asyncio.sleep(240)
+
+
 async def main():
     logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
     try:
@@ -5064,9 +5223,13 @@ async def main():
         await asyncio.to_thread(hub.initialize)
     except Exception:
         logging.exception("Community migration deferred; retrying in background")
+    try:
+        await asyncio.to_thread(operations.refresh)
+    except Exception:
+        logging.exception("Operations settings migration deferred; retrying")
     async def maintenance_guard(handler,event,data):
         u=getattr(event,"from_user",None)
-        if MAINTENANCE_MODE and u and u.id not in ADMIN_IDS:
+        if maintenance_active() and u and u.id not in ADMIN_IDS:
             if isinstance(event,CallbackQuery):
                 await event.answer("Ведутся технические работы.",show_alert=True)
             else:
@@ -5079,6 +5242,14 @@ async def main():
         if not u or u.is_bot:return await handler(event,data)
         ops_monitor.touch(u.id,"bot")
         name=getattr(getattr(data.get("handler"),"callback",None),"__name__","telegram")
+        feature=bot_feature(name,event.data if isinstance(event,CallbackQuery) else None)
+        # Permit existing flow cancellation and market unlisting during feature pauses.
+        cancelling=(isinstance(event,CallbackQuery) and (event.data or "").startswith(("gift:no:","fp:unlist:"))) or (isinstance(event,Message) and (event.text or "").strip().casefold() in ("отмена","/cancel","/start","я","профиль"))
+        if feature and u.id not in ADMIN_IDS and not operations.allowed(feature) and not cancelling:
+            notice=FEATURES[feature]+" временно отключены администратором."
+            if isinstance(event,CallbackQuery):await event.answer(notice,show_alert=True)
+            else:await event.answer(notice)
+            return
         tag=name
         if name=="action" and isinstance(event,CallbackQuery):
             parts=(event.data or "").split(":")
@@ -5122,7 +5293,9 @@ async def main():
         company_accrual_loop(),
         dashboard_sample_loop(),
         community_delivery_loop(),
-        rarity_snapshot_loop()
+        rarity_snapshot_loop(),
+        operations_loop(),
+        operational_alert_loop()
     )
 
 if __name__ == "__main__":

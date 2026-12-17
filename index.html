@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Игровой Центр 🎃 v1792778300</title>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -505,7 +505,7 @@
     <div class="global-snow" aria-hidden="true"><span style="left:0%;animation-duration:9s;animation-delay:-0s">❄</span><span style="left:37%;animation-duration:10s;animation-delay:-1s">❄</span><span style="left:74%;animation-duration:11s;animation-delay:-2s">❄</span><span style="left:11%;animation-duration:12s;animation-delay:-3s">❄</span><span style="left:48%;animation-duration:13s;animation-delay:-4s">❄</span><span style="left:85%;animation-duration:14s;animation-delay:-5s">❄</span><span style="left:22%;animation-duration:15s;animation-delay:-6s">❄</span><span style="left:59%;animation-duration:16s;animation-delay:-7s">❄</span><span style="left:96%;animation-duration:9s;animation-delay:-8s">❄</span><span style="left:33%;animation-duration:10s;animation-delay:-9s">❄</span><span style="left:70%;animation-duration:11s;animation-delay:-10s">❄</span><span style="left:7%;animation-duration:12s;animation-delay:-11s">❄</span><span style="left:44%;animation-duration:13s;animation-delay:-0s">❄</span><span style="left:81%;animation-duration:14s;animation-delay:-1s">❄</span><span style="left:18%;animation-duration:15s;animation-delay:-2s">❄</span><span style="left:55%;animation-duration:16s;animation-delay:-3s">❄</span><span style="left:92%;animation-duration:9s;animation-delay:-4s">❄</span><span style="left:29%;animation-duration:10s;animation-delay:-5s">❄</span><span style="left:66%;animation-duration:11s;animation-delay:-6s">❄</span><span style="left:3%;animation-duration:12s;animation-delay:-7s">❄</span><span style="left:40%;animation-duration:13s;animation-delay:-8s">❄</span><span style="left:77%;animation-duration:14s;animation-delay:-9s">❄</span><span style="left:14%;animation-duration:15s;animation-delay:-10s">❄</span><span style="left:51%;animation-duration:16s;animation-delay:-11s">❄</span></div>
 
     <header>
-        <div class="app-header-title">❄️ Игровой Центр <button id="nft-bell" class="nft-bell" aria-label="Уведомления" onclick="nftOpen('notifications')">🔔<span id="nft-bell-count" hidden></span></button></div>
+        <div class="app-header-title">❄️ Игровой Центр <button class="nft-bell" aria-label="Глобальный поиск" onclick="nftOpen('search')">🔎</button> <button id="nft-bell" class="nft-bell" aria-label="Уведомления" onclick="nftOpen('notifications')">🔔<span id="nft-bell-count" hidden></span></button></div>
         <div class="balance-box">
             <div class="balance" id="user-balance">0 ¢</div>
             <div class="coins-display" id="user-coins">🪙 0 коинов</div>
@@ -515,8 +515,18 @@
 
     <div id="section-cases" class="view-section active">
         <div id="view-cases-list" class="view-section active">
-            <button class="bp-entry-btn" id="bp-entry-btn" style="display:none">Флипи-пасс</button><button class="winter-main-pass" onclick="winterView='pass';winterShow()">❄️ ФЛИПИ-ПАСС <small>50 уровней · ключи · награды</small></button>
-            <div class="cases-grid" id="cases-grid"></div>
+            <button class="bp-entry-btn" id="bp-entry-btn" style="display:none">Флипи-пасс</button>
+            <div class="home-heading"><strong>Главная</strong><button onclick="nftOpen('home')" aria-label="Настроить главную">⚙️ Настроить</button></div>
+            <div id="home-blocks" class="home-blocks">
+                <button id="home-pass" class="winter-main-pass home-full" onclick="nftOpen('pass')">❄️ ФЛИПИ-ПАСС <small>50 уровней · ключи · награды</small></button>
+                <section id="home-cases" class="home-full"><h3>Кейсы</h3><div class="cases-grid" id="cases-grid"></div></section>
+                <button id="home-calendar" class="home-shortcut" onclick="nftOpen('daily')">📅 Календарь</button>
+                <button id="home-market" class="home-shortcut" onclick="nftOpen('market')">💎 NFT-маркет</button>
+                <button id="home-collections" class="home-shortcut" onclick="nftOpen('album')">📚 Коллекции</button>
+                <button id="home-search" class="home-shortcut" onclick="nftOpen('search')">🔎 Поиск</button>
+                <button id="home-history" class="home-shortcut" onclick="nftOpen('balance')">📈 Баланс</button>
+                <button id="home-records" class="home-shortcut" onclick="nftOpen('records')">🏅 Рекорды</button>
+            </div>
             <button style="display:none" class="battle-entry-btn" onclick="openBattlesMenu()">⚔️ Битва кейсов</button>
         </div>
         <div id="view-case-room" class="view-section">
@@ -3338,7 +3348,7 @@ function nftProfileRender(){
        +'<div class="nft-profile-stats"><div><span>Стоимость NFT по каталогу</span><b>'+wm(p.nft_value)+'</b></div><div><span>Уникальные NFT</span><b>'+p.unique_count+'/'+p.catalog_count+'</b></div><div class="profile-friends"><span>Приглашено друзей</span><b>'+p.referrals+'</b></div></div>'
        +'<section class="nft-profile-favorite">'+(p.favorite?nftVisual(p.favorite,true)+'<div><span class="nft-muted">ЛЮБИМЫЙ NFT</span><b>'+nftEsc(p.favorite.name)+' #'+p.favorite.serial+'</b><small>'+nftEsc(s.labels[p.favorite.tier])+'</small></div><button onclick="nftOpen(\'item\','+p.favorite.id+')">Открыть</button>':'<div><b>Любимый NFT</b><small>Выберите предмет для профиля</small></div><button onclick="nftOpen(\'items\')">Выбрать</button>')+'</section>'
        +'<div class="nft-profile-actions"><button onclick="nftOpen(\'album\')">📚 Коллекции</button><button onclick="nftOpen(\'market\')">🛒 NFT-маркет</button></div>'
-       +'<div class="nft-profile-actions profile-tool-actions"><button onclick="nftOpen(\'history\')">📋 История баланса</button><button onclick="nftOpen(\'settings\')">⚙️ Настройки</button><button onclick="nftOpen(\'records\')">🏅 Рекорды</button><button onclick="nftOpen(\'summary\')">📅 Сводка</button></div>';
+       +'<div class="nft-profile-actions profile-tool-actions"><button onclick="nftOpen(\'history\')">📋 История баланса</button><button onclick="nftOpen(\'balance\')">📈 График баланса</button><button onclick="nftOpen(\'search\')">🔎 Поиск</button><button onclick="nftOpen(\'settings\')">⚙️ Настройки</button><button onclick="nftOpen(\'records\')">🏅 Рекорды</button><button onclick="nftOpen(\'summary\')">📅 Сводка</button></div>';
     we('winter-profile-grid').innerHTML=s.items.length?s.items.slice(0,6).map(i=>'<button class="nft-card nft-tappable" onclick="nftOpen(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+rarityBadge(i)+'<span class="nft-name">'+nftEsc(i.name)+' #'+i.serial+'</span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+(i.market_price?'На рынке':'Управлять')+'</small></button>').join(''):'<div class="nft-empty nft-span">Коллекция NFT пока пуста.</div>';
     we('nft-count').textContent=p.nft_count;
 }
@@ -3370,12 +3380,6 @@ function nftUpdateNotifications(feed){
     }
     nftFeed=feed;nftFeedHydrated=true;nftBadge();
     if(winterView==='notifications'&&!we('winter-panel').hidden&&!winterBusy)nftNotificationsRender();
-}
-function nftNotificationsRender(){
-    nftFeed.forEach(i=>nftReadIds.add(i.id));
-    try{localStorage.setItem(nftReadKey,JSON.stringify([...nftReadIds].slice(-100)))}catch(_){}
-    nftBadge();
-    we('winter-body').innerHTML=nftFeed.length?'<div class="nft-inbox">'+nftFeed.map(i=>'<article class="nft-inbox-card"><div class="nft-inbox-icon">'+(i.kind==='news'?'📰':i.kind==='daily'?'🔑':i.kind==='sale'?'💸':'💎')+'</div><div><b>'+nftEsc(i.title)+'</b><p>'+nftEsc(i.body)+'</p>'+(i.at?'<small>'+nftEsc(new Date(i.at*1000).toLocaleString('ru-RU'))+'</small>':'')+(i.kind==='daily'?'<button onclick="nftOpen(\'daily\')">К календарю →</button>':i.kind==='news'?'<button onclick="openCommunityNews()">Все новости →</button>':'')+'</div></article>').join('')+'</div>':'<div class="nft-empty">Новых уведомлений пока нет.</div>';
 }
 async function activityTick(){
     if(document.hidden||activityBusy||!window.Telegram.WebApp.initData)return;
@@ -3465,7 +3469,7 @@ function syncOverlayNav(){
     const panel=we('winter-panel'),open=!panel.hidden;
     document.body.classList.toggle('overlay-nav',open);
     if(open){
-        selectNav(winterView==='market'?'nft':winterView==='daily'?'crash':['community','public'].includes(winterView)?'community':['items','item','style','history','settings','album','summary','records'].includes(winterView)?'profile':'cases');
+        selectNav(winterView==='market'?'nft':winterView==='daily'?'crash':['community','public','search'].includes(winterView)?'community':['items','item','style','history','settings','album','summary','records','balance'].includes(winterView)?'profile':'cases');
     }else{
         const current=document.querySelector('.view-section.active')?.id?.replace('section-','');
         selectNav(['phone','market'].includes(current)?'games':current||'cases');
@@ -3782,7 +3786,208 @@ if(new URLSearchParams(location.search).get('admin')==='1'){
     let tries=0;const timer=setInterval(()=>{if(webIsAdmin){clearInterval(timer);openAdminModal();openAdminStats()}else if(++tries>20)clearInterval(timer)},500);
 }
 
+// Operations and personalized home. Administrative actions are authorized server-side.
+const opsTabs={controls:'Управление',schedule:'Планировщик',duplicates:'Дубликаты NFT',backup:'Резервная копия'};
+const opsKinds={maintenance:'Техработы',feature:'Функция',news:'Публикация новости',event:'Бонусное событие'};
+let opsSettings=null,opsFeatures={},opsJobs=[],homeLayout=['pass','cases','calendar','market','collections','search','history','records'];
+const homeNames={pass:'❄️ Флипи-пасс',cases:'🎁 Кейсы',calendar:'📅 Календарь',market:'💎 NFT-маркет',collections:'📚 Коллекции',search:'🔎 Поиск',history:'📈 Баланс',records:'🏅 Рекорды'};
+const homeFeature={pass:'pass',cases:'cases',calendar:'calendar',market:'market'};
+let homeFlags={},homeSaving=false,noticeFilter='all',noticeSaving=false,noticeExtra=[],balanceRange=30;
+function opsApi(mode,body){return dashboardApi('/api/admin/operations',{mode},body)}
+function playerTools(mode,params={},body){return dashboardApi('/api/player-tools',{mode,...params},body)}
+function opsButton(kind,key,on){
+    const k=key?"'"+key+"'":"null";
+    return '<button class="ops-switch '+(on?'on':'')+'" role="switch" aria-checked="'+on+'" onclick="opsToggle(\''+kind+'\','+k+','+(!on)+')">'+(on?'Включено':'Выключено')+'</button>';
+}
+function renderOpsControls(j){
+    opsSettings=j.settings;opsFeatures=j.features;
+    const s=opsSettings,b=we('admin-stats-body');
+    b.innerHTML='<div class="ops-card"><h3>Режим технических работ</h3><p class="tool-intro">Обычные игроки не смогут играть в Telegram и Web App. Администраторы сохраняют доступ.</p><div class="ops-line"><b>Техработы</b>'+opsButton('maintenance',null,s.maintenance)+'</div></div>'
+        +'<div class="ops-card"><h3>Возможности игры</h3><p class="tool-intro">Настройки применяются без перезапуска. Уже начатые операции и отмена сделок по возможности остаются доступны.</p>'
+        +Object.entries(opsFeatures).map(([k,v])=>'<div class="ops-line"><b>'+nftEsc(v)+'</b>'+opsButton('feature',k,s.features[k])+'</div>').join('')+'</div>'
+        +'<div class="ops-card"><h3>Уведомления об ошибках</h3><p class="tool-intro">Админы получают сводку новых ошибок в Telegram не чаще раза в 5 минут. Без токенов, пользовательских данных и текстов исключений.</p><div class="ops-line"><b>Автоматические сводки</b>'+opsButton('alerts',null,s.alerts)+'</div></div><p id="ops-status" role="status"></p>';
+}
+async function opsToggle(kind,key,enabled){
+    if(adminBusy||!webIsAdmin)return;
+    if(!confirm((enabled?'Включить':'Выключить')+' '+(key?opsFeatures[key]:kind==='maintenance'?'техработы':'уведомления')+'?'))return;
+    adminBusy=true;
+    try{renderOpsControls(await opsApi('settings',{kind,payload:{key,enabled}}));appToast('Настройки сохранены');refreshHome()}
+    catch(e){appToast(e.message,true)}finally{adminBusy=false}
+}
+function renderOpsSchedule(j){
+    opsJobs=j.jobs||[];opsFeatures=j.features||opsFeatures;
+    const localMin=new Date(Date.now()+60000-60000*new Date().getTimezoneOffset()).toISOString().slice(0,16);
+    we('admin-stats-body').innerHTML='<form class="ops-card ops-form" onsubmit="saveOpsSchedule();return false"><h3>Запланировать действие</h3><p class="tool-intro">Дата и время указываются в часовом поясе устройства. После перезапуска задачи сохраняются; просроченные выполняются после запуска.</p><label>Действие<select id="ops-kind" onchange="scheduleFields()">'+Object.entries(opsKinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>Дата и время<input required id="ops-at" type="datetime-local" value="'+localMin+'" min="'+localMin+'"></label><div id="ops-fields"></div><button class="ops-primary" type="submit">Запланировать</button></form>'
+    +'<div class="ops-card"><h3>Задачи</h3>'+(!opsJobs.length?'<p class="tool-intro">Пока нет задач.</p>':opsJobs.map(j=>'<div class="ops-job"><div><b>'+nftEsc(opsKinds[j.kind]||j.kind)+'</b><small>'+nftEsc(timeLabel(j.at))+' · '+nftEsc({pending:'Ожидает',done:'Выполнена',cancelled:'Отменена',failed:'Ошибка'}[j.status]||j.status)+'</small><p>'+nftEsc(j.payload.title||((j.payload.key?opsFeatures[j.payload.key]+' · ':'')+(j.payload.enabled===true?'Включить':j.payload.enabled===false?'Выключить':'')))+'</p></div>'+(j.status==='pending'&&/^\d+$/.test(j.id)?'<button onclick="cancelOpsSchedule(\''+j.id+'\')">Отмена</button>':'')+'</div>').join(''))+'</div>';
+    we('ops-kind').value='maintenance';scheduleFields();
+}
+function scheduleFields(){
+    const k=we('ops-kind').value,b=we('ops-fields');
+    const state='<label>Действие<select id="ops-enabled"><option value="true">Включить</option><option value="false">Выключить</option></select></label>';
+    if(k==='maintenance')b.innerHTML=state;
+    else if(k==='feature')b.innerHTML='<label>Функция<select id="ops-feature">'+Object.entries(opsFeatures).map(([k,v])=>'<option value="'+k+'">'+nftEsc(v)+'</option>').join('')+'</select></label>'+state;
+    else if(k==='news')b.innerHTML='<label>Заголовок<input id="ops-title" required maxlength="100"></label><label>Текст новости<textarea id="ops-text" required maxlength="1200" rows="4"></textarea></label>';
+    else b.innerHTML='<label>Название события<input id="ops-title" required maxlength="60"></label><label>Бонус ежедневного календаря (XP)<input id="ops-bonus" required type="number" min="1" max="1000" value="100"></label><label>Длительность (часы)<input id="ops-hours" required type="number" min="1" max="168" value="24"></label>';
+}
+async function saveOpsSchedule(){
+    if(adminBusy||!webIsAdmin)return;
+    const kind=we('ops-kind').value,at=Math.floor(new Date(we('ops-at').value).getTime()/1000);
+    const payload=kind==='maintenance'?{enabled:we('ops-enabled').value==='true'}:kind==='feature'?{key:we('ops-feature').value,enabled:we('ops-enabled').value==='true'}:kind==='news'?{title:we('ops-title').value,body:we('ops-text').value}:{title:we('ops-title').value,bonus:Number(we('ops-bonus').value),hours:Number(we('ops-hours').value)};
+    if(!Number.isFinite(at)||at<Date.now()/1000+10){appToast('Выберите будущее время',true);return}
+    if(!confirm('Запланировать действие на '+timeLabel(at)+'?'))return;
+    adminBusy=true;
+    try{const j=await opsApi('schedule',{kind,at,payload});renderOpsSchedule(j);appToast('Задача создана')}
+    catch(e){appToast(e.message,true)}finally{adminBusy=false}
+}
+async function cancelOpsSchedule(id){
+    if(adminBusy||!webIsAdmin||!confirm('Отменить запланированное действие?'))return;
+    adminBusy=true;
+    try{renderOpsSchedule(await opsApi('cancel',{id}));appToast('Задача отменена')}
+    catch(e){appToast(e.message,true)}finally{adminBusy=false}
+}
+function renderOpsDuplicates(j){
+    we('admin-stats-body').innerHTML='<div class="ops-card"><h3>Проверка уникальности NFT</h3><p class="tool-intro">Проверяются серийные номера одного вида NFT и отставание счётчиков выпусков. Предметы не удаляются и не изменяются.</p><div class="ops-metrics"><div><strong>'+j.duplicates.length+'</strong><small>Нарушения серий</small></div><div><strong>'+j.counters.length+'</strong><small>Счётчики</small></div></div><button class="ops-primary" onclick="loadAdminStats()">Повторить проверку</button></div>'
+      +(j.duplicates.length?'<div class="ops-card"><h3>Проблемные номера</h3>'+j.duplicates.map(d=>'<div class="ops-job"><div><b>'+nftEsc(d.slug)+' #'+nftEsc(d.serial??'нет')+'</b><small>Записей: '+d.count+' · ID '+nftEsc(d.ids.join(', '))+'</small></div></div>').join('')+'</div>':'')
+      +(j.counters.length?'<div class="ops-card"><h3>Счётчики выпусков</h3>'+j.counters.map(d=>'<div class="ops-job"><div><b>'+nftEsc(d.slug)+'</b><small>Максимум #'+nftEsc(d.max_serial)+' · счётчик '+nftEsc(d.counter)+'</small></div></div>').join('')+'</div>':'')
+      +(!j.duplicates.length&&!j.counters.length?'<div class="tool-empty">✓ Нарушений не найдено.</div>':'');
+}
+function renderOpsBackup(){
+    we('admin-stats-body').innerHTML='<div class="ops-card"><h3>Резервная копия PostgreSQL</h3><p class="tool-intro">Скачивание приватной копии текущей схемы public. Если сервер поддерживает pg_dump, будет создан архив PostgreSQL. Иначе — ZIP с согласованным снимком таблиц, колонок и последовательностей (для восстановления в совместимой схеме).</p><p class="tool-intro">Файл содержит данные игроков. Храните его приватно. Публичные ссылки не создаются, серверная временная копия удаляется после загрузки. В Telegram WebView скачивание может зависеть от версии приложения.</p><button class="ops-primary" onclick="downloadOpsBackup()">Создать и скачать</button><p id="ops-backup-status" role="status"></p></div>';
+}
+async function downloadOpsBackup(){
+    if(adminBusy||!webIsAdmin||!confirm('Создать и скачать приватную копию базы данных на это устройство?'))return;
+    adminBusy=true;we('ops-backup-status').textContent='Создание резервной копии…';
+    try{
+        const r=await fetch('/api/admin/backup',{method:'POST',headers:nftHeader(),body:JSON.stringify({confirmed:true})});
+        if(!r.ok){const d=await r.json();throw Error(d.error||'Ошибка копии')}
+        const fmt=r.headers.get('X-Backup-Format'),url=URL.createObjectURL(await r.blob()),a=document.createElement('a');
+        a.href=url;a.download='flippy-'+new Date().toISOString().slice(0,10)+(fmt==='pg_dump'?'.dump':'-data.zip');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        we('ops-backup-status').textContent='Копия создана. Проверьте загрузки устройства.';
+    }catch(e){we('ops-backup-status').textContent=e.message}finally{adminBusy=false}
+}
+const previousAdminTabMarkup=adminTabsMarkup;
+adminTabsMarkup=function(){return previousAdminTabMarkup()+Object.entries(opsTabs).map(([k,v])=>'<button class="'+(k===adminTab?'selected':'')+'" onclick="adminSelect(\''+k+'\')">'+v+'</button>').join('')};
+const previousAdminSelect=adminSelect;
+adminSelect=function(tab){if(!Object.prototype.hasOwnProperty.call(opsTabs,tab))return previousAdminSelect(tab);if(adminBusy||!webIsAdmin)return;adminTab=tab;loadAdminStats()};
+const previousAdminLoad=loadAdminStats;
+loadAdminStats=async function(){
+    if(!Object.prototype.hasOwnProperty.call(opsTabs,adminTab))return previousAdminLoad();
+    if(!webIsAdmin||adminBusy)return;
+    ++adminStatsEpoch;const ep=++adminPanelEpoch,tab=adminTab,b=we('admin-stats-body');
+    we('admin-tool-tabs').innerHTML=adminTabsMarkup();b.textContent='Загрузка…';
+    if(tab==='backup')return renderOpsBackup();
+    try{const j=await opsApi(tab==='controls'?'settings':tab);if(ep!==adminPanelEpoch)return;
+        if(tab==='controls')renderOpsControls(j);else if(tab==='schedule')renderOpsSchedule(j);else renderOpsDuplicates(j)
+    }catch(e){if(ep===adminPanelEpoch)b.textContent=e.message}
+};
+
+toolTitles.search='Глобальный поиск';toolTitles.balance='График баланса';toolTitles.home='Настройка главной';
+const previousOpenTools=openToolsPanel;
+openToolsPanel=function(view,id){
+    if(!['search','balance','home'].includes(view))return previousOpenTools(view,id);
+    if(winterBusy)return;
+    hideGameMenu();++nftShowEpoch;++nftMarketEpoch;++toolEpoch;
+    winterView=view;const panel=we('winter-panel');panel.hidden=false;panel.scrollTop=0;winterBackState();
+    we('winter-title').textContent=toolTitles[view];we('winter-status').hidden=true;nftNotice('');
+    if(view==='search')return renderGlobalSearch();
+    if(view==='balance')return renderBalanceGraph();
+    return renderHomeEditor();
+};
+function renderGlobalSearch(){
+    we('winter-body').innerHTML='<form class="tool-search" onsubmit="globalSearch();return false"><input id="global-query" maxlength="64" placeholder="Имя, @ник, ID или NFT #номер" required autocomplete="off"><button type="submit">Найти</button></form><p class="tool-intro">Поиск игроков, каталога NFT, ваших предметов и активных лотов. Чужие приватные инвентари не показываются.</p><div id="global-results" aria-live="polite"></div>';
+}
+async function globalSearch(){
+    const query=we('global-query').value.trim();if(!query)return;
+    const ep=++toolEpoch,b=we('global-results');b.textContent='Поиск…';
+    try{
+        const j=await playerTools('search',{q:query});if(!loadToolIsCurrent(ep,'search'))return;
+        const cards=(items,kind)=>items.length?items.map(i=>{
+            const id=String(i.id||''),price=String(i.price||''),safe=/^\d+$/.test(id),isLot=safe&&!i.mine&&/^\d+$/.test(price);
+            return '<div class="global-nft"><img loading="lazy" src="/winter-image/'+encodeURIComponent(i.slug)+'" alt=""><div><b>'+nftEsc(i.name)+(i.serial?' #'+nftEsc(i.serial):'')+'</b><small>'+nftEsc(winterState?.labels?.[i.tier]||i.tier)+(i.mine?' · Ваш NFT':isLot?' · '+adminNum(price)+' ¢':'')+'</small></div>'+(i.mine&&safe?'<button onclick="nftOpen(\'item\',\''+id+'\')">Открыть</button>':isLot?'<button onclick="buySearchNft(\''+id+'\',\''+price+'\')">Купить</button>':'')+'</div>';
+        }).join(''):'<div class="tool-empty">Нет результатов.</div>';
+        b.innerHTML='<h3>Игроки</h3>'+playerRows(j.players,'openPublicPlayer')+'<h3>Предметы и лоты</h3>'+cards(j.nfts,'nft')+'<h3>Каталог NFT</h3>'+cards(j.catalog,'catalog');
+    }catch(e){if(loadToolIsCurrent(ep,'search'))b.textContent=e.message}
+}
+async function buySearchNft(id,price){
+    if(winterBusy||!confirm('Купить NFT за '+adminNum(price)+' ¢?'))return;
+    winterBusy=true;
+    try{const j=await winterRequest({op:'buy',id,price});syncCollectibleBalances(j.state);appToast(j.result)}
+    catch(e){appToast(e.message,true)}finally{winterBusy=false;if(winterView==='search')globalSearch()}
+}
+function balanceGraphMarkup(j){
+    const points=j.points||[],current=BigInt(j.current||'0');
+    if(!points.length)return '<div class="tool-empty">История пока не накопилась. Текущий баланс: '+adminNum(current)+' ¢</div>';
+    const v=points.map(p=>BigInt(p.balance)),min=v.reduce((a,b)=>a<b?a:b),max=v.reduce((a,b)=>a>b?a:b),range=max-min||1n;
+    const dates=points.map(p=>Date.parse(p.day+'T00:00:00Z')),span=dates.at(-1)-dates[0]||1,xy=v.map((n,i)=>[16+(dates[i]-dates[0])*288/span,155-Number((n-min)*13000n/range)/100]);
+    const line=xy.map(p=>p.join(',')).join(' '),delta=current-v[0];
+    return '<div class="ops-card balance-card"><small>Текущий баланс</small><strong>'+adminNum(current)+' ¢</strong><p class="tool-intro">Изменение с первой точки: '+deltaLabel(delta,'¢')+'</p><div class="balance-axis"><span>'+adminNum(max)+' ¢</span><span>'+adminNum(min)+' ¢</span></div><svg viewBox="0 0 320 180" role="img" aria-label="График баланса"><path d="M16 25H304 M16 90H304 M16 155H304" stroke="#91cbe640" stroke-dasharray="4 5"/><polyline points="'+line+'" fill="none" stroke="#8ce8ee" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'+xy.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="3.4" fill="#c3faff"><title>'+nftEsc(points[i].day+' · '+adminNum(v[i])+' ¢')+'</title></circle>').join('')+'</svg><div class="balance-dates"><span>'+nftEsc(points[0].day)+'</span><span>'+nftEsc(points.at(-1).day)+'</span></div><p class="tool-intro">Последний записанный баланс за каждый день с операциями. Неизвестные дни не заполняются искусственными данными.</p></div>';
+}
+async function renderBalanceGraph(days=balanceRange){
+    balanceRange=days;const ep=++toolEpoch,b=we('winter-body');b.textContent='Загрузка графика…';
+    try{const j=await playerTools('chart',{days});if(!loadToolIsCurrent(ep,'balance'))return;
+        b.innerHTML='<div class="tool-tabs balance-tabs">'+[7,30,90].map(n=>'<button class="'+(n===days?'selected':'')+'" onclick="renderBalanceGraph('+n+')">'+n+' дней</button>').join('')+'</div>'+balanceGraphMarkup(j)+'<button class="nft-secondary" onclick="nftOpen(\'history\')">История операций</button>';
+    }catch(e){if(loadToolIsCurrent(ep,'balance'))b.textContent=e.message}
+}
+function drawHomeLayout(){
+    Object.keys(homeNames).forEach(k=>{const el=we('home-'+k);if(!el)return;const i=homeLayout.indexOf(k);el.hidden=i<0||(!webIsAdmin&&homeFeature[k]&&homeFlags[homeFeature[k]]===false);el.style.order=String(i)});
+}
+async function refreshHome(){
+    try{const j=await playerTools('home');if(Array.isArray(j.layout))homeLayout=j.layout;homeFlags=j.features||{};drawHomeLayout()}catch(_){}
+}
+let homeDraft=null;
+function renderHomeEditor(){
+    homeDraft=[...homeLayout];drawHomeEditor();
+}
+function drawHomeEditor(){
+    const all=[...homeDraft,...Object.keys(homeNames).filter(k=>!homeDraft.includes(k))];
+    we('winter-body').innerHTML='<p class="tool-intro">Выберите разделы и порядок на главной. Настройки сохраняются в аккаунте; нижнее меню остаётся доступным.</p><div class="ops-card">'+all.map(k=>{
+        const i=homeDraft.indexOf(k),active=i>=0;
+        return '<div class="home-setting"><button class="home-check" aria-pressed="'+active+'" onclick="homeToggle(\''+k+'\')">'+(active?'✓':'＋')+'</button><b>'+homeNames[k]+'</b><button aria-label="Выше" '+(i<=0?'disabled':'')+' onclick="homeMove(\''+k+'\',-1)">↑</button><button aria-label="Ниже" '+(!active||i===homeDraft.length-1?'disabled':'')+' onclick="homeMove(\''+k+'\',1)">↓</button></div>';
+    }).join('')+'</div><div class="home-edit-actions"><button onclick="saveHomeLayout()">Сохранить</button><button class="nft-secondary" onclick="resetHomeLayout()">По умолчанию</button></div>';
+}
+function homeToggle(k){if(homeSaving||!Object.prototype.hasOwnProperty.call(homeNames,k))return;homeDraft=homeDraft.includes(k)?homeDraft.filter(x=>x!==k):[...homeDraft,k];drawHomeEditor()}
+function homeMove(k,dir){if(homeSaving)return;const i=homeDraft.indexOf(k),j=i+dir;if(i<0||j<0||j>=homeDraft.length)return;[homeDraft[i],homeDraft[j]]=[homeDraft[j],homeDraft[i]];drawHomeEditor()}
+function resetHomeLayout(){if(!homeSaving){homeDraft=Object.keys(homeNames);drawHomeEditor()}}
+async function saveHomeLayout(){
+    if(homeSaving)return;homeSaving=true;
+    try{const j=await playerTools('home',{}, {layout:homeDraft});homeLayout=j.layout;drawHomeLayout();appToast('Главная обновлена')}
+    catch(e){appToast(e.message,true)}finally{homeSaving=false}
+}
+const previousGameSettingsRender=renderGameSettings;
+renderGameSettings=function(){previousGameSettingsRender();we('winter-body').innerHTML+='<div class="ops-card"><h3>Главная страница</h3><p class="tool-intro">Выберите быстрые действия и порядок разделов.</p><button class="nft-secondary" onclick="nftOpen(\'home\')">Настроить главную</button></div>'};
+const previousHistoryRender=renderWalletHistory;
+renderWalletHistory=async function(before=null){await previousHistoryRender(before);if(winterView==='history'&&!we('winter-panel').hidden)we('winter-body').innerHTML='<button class="ops-wide nft-secondary" onclick="nftOpen(\'balance\')">📈 График баланса</button>'+we('winter-body').innerHTML};
+
+function nftNotificationsRender(){
+    const unread=nftFeed.filter(i=>!nftReadIds.has(i.id)),items=noticeFilter==='unread'?unread:nftFeed;
+    const icons={news:'📰',daily:'🔑',sale:'💸',purchase:'💎',transfer:'💰',support:'🛟'};
+    we('winter-body').innerHTML='<div class="notice-top"><strong>'+unread.length+' непрочитанных</strong><button class="nft-secondary" onclick="markAllNotices()">Прочитать все</button></div><div class="tool-tabs"><button class="'+(noticeFilter==='all'?'selected':'')+'" onclick="setNoticeFilter(\'all\')">Все</button><button class="'+(noticeFilter==='unread'?'selected':'')+'" onclick="setNoticeFilter(\'unread\')">Новые</button></div>'
+      +(items.length?'<div class="nft-inbox">'+items.map(i=>'<article class="nft-inbox-card '+(!nftReadIds.has(i.id)?'notice-unread':'')+'"><div class="nft-inbox-icon">'+(icons[i.kind]||'🔔')+'</div><div><b>'+nftEsc(i.title)+'</b><p>'+nftEsc(i.body)+'</p>'+(i.at?'<small>'+nftEsc(timeLabel(i.at))+'</small>':'')+'<div class="notice-actions">'+(i.kind==='daily'?'<button onclick="nftOpen(\'daily\')">Календарь</button>':i.kind==='news'?'<button onclick="openCommunityNews()">Новости</button>':i.kind==='transfer'?'<button onclick="nftOpen(\'history\')">История</button>':'')+(!nftReadIds.has(i.id)&&/^[a-z]+:[0-9-]+$/.test(i.id)?'<button onclick="markNotices([\''+i.id+'\'])">Прочитано</button>':'')+'</div></div></article>').join('')+'</div>':'<div class="tool-empty">Нет уведомлений.</div>');
+}
+function setNoticeFilter(k){noticeFilter=k;nftNotificationsRender()}
+async function markNotices(ids){
+    if(noticeSaving||!ids.length)return;noticeSaving=true;
+    try{const j=await playerTools('read',{}, {ids});nftReadIds=new Set(j.read);nftBadge();if(winterView==='notifications')nftNotificationsRender()}
+    catch(e){appToast(e.message,true)}finally{noticeSaving=false}
+}
+function markAllNotices(){return markNotices(nftFeed.map(i=>i.id))}
+const previousNftUpdate=nftUpdateNotifications;
+nftUpdateNotifications=function(feed){
+    const full=new Map([...noticeExtra,...feed].map(i=>[i.id,i]));
+    previousNftUpdate([...full.values()].sort((a,b)=>(b.at==null?Infinity:b.at)-(a.at==null?Infinity:a.at)));
+};
+activityTick=async function(){
+    if(document.hidden||activityBusy||!window.Telegram.WebApp.initData)return;
+    activityBusy=true;
+    try{const j=await playerTools('notifications');noticeExtra=j.notifications.filter(i=>['transfer','support'].includes(i.kind));nftReadIds=new Set(j.read);nftUpdateNotifications(j.notifications)}
+    catch(_){}finally{activityBusy=false}
+};
+const previousNftOpenOps=nftOpen;
+nftOpen=function(view,id){const ret=previousNftOpenOps(view,id);if(view==='notifications')activityTick();return ret};
+
 // Initialize once, after the collectible UI functions are installed.
+refreshHome();
+activityTick();
 initCasesList=winterMainCases;
 winterMainCases();
 setInterval(activityTick,60000);
@@ -3918,6 +4123,29 @@ body[data-app-theme]:not([data-app-theme="ice"]) .nft-bell{background:var(--app-
 .no-game-motion .reveal-vfx,.no-game-motion .reveal-vfx *, .no-game-motion .reveal-vfx:before,.no-game-motion .reveal-vfx:after{animation:none!important}.no-game-motion .reveal-vfx i{display:none!important}.no-game-motion .hub-poll-choice i{transition:none}
 @media(prefers-reduced-motion:reduce){.reveal-vfx,.reveal-vfx *,.reveal-vfx:before,.reveal-vfx:after{animation:none!important}.reveal-vfx i{display:none!important}.hub-poll-choice i{transition:none}}
 @media(max-width:370px){#winter-panel .hub-tabs button{font-size:10px;padding:10px 3px}.hub-stat b{font-size:14px}}
+
+</style>
+<style>
+/* Operational tools: mobile-first, safe-area-aware surfaces. */
+.home-heading{display:flex;justify-content:space-between;align-items:center;margin:10px 0 12px;gap:8px}
+.home-heading strong{font-size:20px}.home-heading button,.home-shortcut{background:var(--app-card-a,#1e425e);border:1px solid var(--app-line,#8ed9f24d);color:#eefaff;border-radius:13px;font-weight:750;padding:12px;min-height:44px;font-size:13px;overflow-wrap:anywhere}
+.home-heading button{padding:8px 12px}.home-blocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.home-blocks .home-full{grid-column:1/-1;min-width:0}.home-blocks h3{font-size:17px;margin:8px 0 10px}.home-blocks [hidden]{display:none!important}
+.ops-card{padding:15px;margin:0 0 13px;border:1px solid var(--app-line,#8bd5f34d);border-radius:16px;background:var(--app-card-a,#17364e);min-width:0;text-align:left;color:#effaff}
+.ops-card h3{font-size:16px;margin:0 0 12px}.ops-card .tool-intro{margin:6px 0 14px;color:#bcd7e5;line-height:1.5}
+.ops-line,.ops-job,.home-setting{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #90d5ea26;min-width:0}
+.ops-line b,.ops-job b,.home-setting b{font-size:14px;overflow-wrap:anywhere;min-width:0}.ops-line button,.ops-job button,.ops-primary,.ops-card select,.ops-card input,.ops-card textarea{border:1px solid #8bd5f34d;border-radius:11px;color:#eafaff;background:#0f2b40;font-size:14px;padding:11px;font-family:inherit;min-height:44px}
+.ops-switch{flex:none;font-weight:700}.ops-switch.on{background:#236c61;border-color:#83f3c6;color:#eafff5}.ops-primary{width:100%;background:#a0e1f8;color:#0d354b;font-weight:800}.ops-card label{display:block;margin:10px 0;font-size:13px;font-weight:600;color:#cde5f5}.ops-card label input,.ops-card label select,.ops-card label textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;min-width:0}
+.ops-job>div{min-width:0}.ops-job small,.ops-job p{display:block;color:#bcd7e5;font-size:12px;overflow-wrap:anywhere;margin:5px 0}.ops-job button{flex:none}.ops-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.ops-metrics>div{background:#0e2b40;padding:13px;border-radius:12px}.ops-metrics strong,.ops-metrics small{display:block}.ops-metrics strong{font-size:24px}.ops-metrics small{font-size:12px;color:#bcd7e5}
+.global-nft{display:flex;align-items:center;gap:10px;padding:10px;background:#1a3851;border:1px solid #92daff36;border-radius:13px;margin:8px 0;min-width:0}.global-nft img{width:48px;height:48px;object-fit:contain;flex:none}.global-nft>div{flex:1;min-width:0}.global-nft b,.global-nft small{display:block;overflow-wrap:anywhere}.global-nft small{color:#bad5e8;margin-top:4px}.global-nft button{flex:none;font-size:12px;padding:9px!important;min-height:44px}
+.balance-card>strong{display:block;font-size:clamp(20px,6vw,34px);overflow-wrap:anywhere;margin:8px 0}.balance-axis,.balance-dates{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#b4d4e5;overflow-wrap:anywhere}.balance-card svg{width:100%;height:auto;display:block}.balance-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.ops-wide{width:100%;margin-bottom:12px}
+.home-setting b{flex:1}.home-setting button{min-width:40px;min-height:44px;padding:7px!important}.home-setting button:not(.home-check){background:#254a65!important;color:#dff5ff!important}.home-edit-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.notice-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 14px}.notice-top strong{font-size:14px}.notice-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.notice-unread{border-color:#9ceeff!important}.notice-unread b:before{content:"● ";color:#82e8c4}
+.app-header-title{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.nft-bell{min-width:36px;min-height:40px}
+#admin-stats-modal .admin-stats-content{width:min(95vw,550px);max-height:calc(100dvh - 30px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
+#admin-tool-tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;position:relative}.bottom-nav{padding-bottom:env(safe-area-inset-bottom,0px);height:calc(65px + env(safe-area-inset-bottom,0px))}.bottom-nav .nav-btn{min-width:0;overflow:hidden;white-space:nowrap}.bottom-nav .nav-btn[hidden]{display:none!important}
+#winter-panel{padding-bottom:calc(95px + env(safe-area-inset-bottom,0px));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+@media(max-width:390px){.home-heading strong{font-size:18px}.home-shortcut{padding:10px 6px;font-size:12px}.ops-card{padding:12px}.ops-line{gap:7px}.ops-switch{padding:10px 8px!important;font-size:12px!important}.ops-line b{font-size:12px}.admin-tool-tabs button{font-size:10px!important;padding:9px 3px!important}.global-nft{gap:7px}.global-nft img{width:40px;height:40px}.global-nft b{font-size:13px}.global-nft button{font-size:11px}.notice-top button{font-size:12px}}
+@media(min-width:700px){.home-blocks{grid-template-columns:repeat(3,minmax(0,1fr))}.home-heading,.home-blocks{max-width:760px;margin-left:auto;margin-right:auto}}
 
 </style>
 </body>
