@@ -120,6 +120,98 @@ async def monitor_command(message: Message):
     lines.extend(["","Замер обработки событий, включая анимации. База проверяется каждые 30 секунд."])
     await message.answer("\n".join(lines))
 
+def admin_help_text(is_owner=False):
+    """A read-only guide to real admin commands; no access changes or DB queries."""
+    sections=[
+        ("🛠 <b>Управление и мониторинг</b>", [
+            ("/admin", "открыть панель администратора (или админ)"),
+            ("/tech_on", "включить техработы — играть смогут только админы"),
+            ("/tech_off", "выключить техработы"),
+            ("/monitor", "скорость Telegram и Web App, ошибки, состояние БД"),
+            ("/daily_admin", "общая суточная сводка игры"),
+        ]),
+        ("🔑 <b>NFT, ключи и пасс</b>", [
+            ("/fpkeys @username common 5", "выдать 5 обычных ключей (можно указать ID)"),
+            ("/keydrop legendary 100", "раздать 100 легендарных ключей, по одному на игрока"),
+        ]),
+        ("👥 <b>Управление игроками</b>", [
+            ("история @username", "история действий игрока (или действия @username)"),
+            ("бан @username", "заблокировать игрока"),
+            ("разбан @username", "снять блокировку"),
+            ("выдавать креатора @username", "назначить креатором"),
+            ("забрать креатора @username", "снять статус креатора"),
+        ]),
+        ("🎟 <b>Промокоды</b>", [
+            ("промокод BONUS 1ккк 100", "промокод на 1 млрд, 100 активаций"),
+            ("промо BONUS 1ккк 100", "альтернативная команда создания промокода"),
+            ("промокод для кр BONUS 1ккк 10", "10 активаций для креаторов"),
+        ]),
+        ("📣 <b>Поддержка, новости и голосования</b>", [
+            ("/support_admin", "список обращений в поддержку"),
+            ("/support_reply 123 Текст ответа", "ответ на обращение №123"),
+            ("/publish_news Заголовок | Текст", "опубликовать новость"),
+            ("/poll Новый кейс? | Да | Нет", "создать голосование (2–6 вариантов)"),
+            ("/poll_close 123", "закрыть голосование №123"),
+        ]),
+        ("⚠️ <b>Сброс прогресса</b>", [
+            ("обнулить @username", "без подтверждения сбросить основные денежные ресурсы игрока"),
+            ("обнулить всех", "запросить подтверждение сброса всех игроков. Опасное действие!"),
+        ]),
+        ("🧭 <b>Дополнительно</b>", [
+            ("/myid", "узнать свой Telegram ID"),
+            ("/cancel", "отменить ввод в поддерживаемых административных диалогах"),
+            ("/admin_help", "открыть этот справочник"),
+        ]),
+    ]
+    if is_owner:
+        sections[1][1].append(("/flippypass_grant 123456789","выдать премиум Флипи-пасса по ID (только владелец)"))
+    text=["🛡 <b>ПОМОЩЬ АДМИНИСТРАТОРУ</b>","Команды ниже доступны в соответствии с твоими правами. Примеры заменяй на нужного игрока и количество."]
+    for title,commands in sections:
+        text.append("\n"+title)
+        text.extend(f"• <code>{cmd}</code> — {desc}" for cmd,desc in commands)
+        if title.startswith("🔑"):
+            text.append("Типы ключей: <code>common</code>, <code>rare</code>, <code>epic</code>, <code>legendary</code>, <code>secret</code>, <code>winter</code> или код временной коллекции из Web App.")
+    text.extend(["\n📲 <b>Кнопки панели «админ»</b>",
+        "Статистика, рассылка, изменение баланса, выдача донат-пасса старого батл-пасса, ключи, баны и креаторы, промокоды, история игрока, поддержка, новости и опросы.",
+        "В расширенной панели Web App: поиск игроков, экономика, журнал, антиабуз, редактор кейсов, временные коллекции, мониторинг, планировщик, резервные копии и настройки функций.",
+        "\n💡 Управляй ботом в личном чате. Команды поддержки, новостей, ключей и мониторинга требуют личного чата (раздачу /keydrop можно запускать и в группе)."])
+    return "\n".join(text)
+
+
+def admin_help_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="🛠 Админ-панель",callback_data="admin_back")
+    ],[
+        InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url="https://telegram-bot-tg9i.onrender.com/?admin=1"))
+    ]])
+
+
+# Register at dispatcher level so an active support/gift/admin input state cannot
+# accidentally consume the help phrase as a ticket reply or payment-related input.
+@dp.message(F.from_user.id.in_(ADMIN_IDS), F.text.regexp(r"(?i)^\s*(?:помочь\s+админу|помощь\s+админу)\s*$"))
+@dp.message(F.from_user.id.in_(ADMIN_IDS), Command("admin_help","adminhelp"))
+async def admin_help_command(message: Message):
+    if not message.from_user or message.from_user.id not in ADMIN_IDS:return
+    if message.chat.type!="private":
+        await message.answer("🛡 Открой личный чат с ботом и напиши «помочь админу».")
+        return
+    owner=str(message.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")
+    await message.answer(admin_help_text(owner),parse_mode="HTML",reply_markup=admin_help_keyboard())
+
+
+@dp.callback_query(F.data=="admin_help")
+async def admin_help_callback(callback: CallbackQuery):
+    if not callback.from_user or callback.from_user.id not in ADMIN_IDS:
+        await callback.answer("Только для админов",show_alert=True)
+        return
+    if not callback.message or callback.message.chat.type!="private":
+        await callback.answer("Открой личный чат с ботом",show_alert=True)
+        return
+    await callback.answer()
+    owner=str(callback.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")
+    await callback.message.answer(admin_help_text(owner),parse_mode="HTML",reply_markup=admin_help_keyboard())
+
+
 APARTMENT_NAMES = [
     "Убитая хрущевка на окраине", "Сталинка в центре под ремонт", 
     "Студия в новостройке с черновой отделкой", "Элитный пентхаус с видом на парк", 
@@ -164,7 +256,8 @@ def get_admin_keyboard(private=False):
     return InlineKeyboardMarkup(
         inline_keyboard=([[
             InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url="https://telegram-bot-tg9i.onrender.com/?admin=1"))
-        ],[InlineKeyboardButton(text="🛟 Поддержка",callback_data="hub:admin"),
+        ],[InlineKeyboardButton(text="📖 Помощь админу",callback_data="admin_help")],
+        [InlineKeyboardButton(text="🛟 Поддержка",callback_data="hub:admin"),
             InlineKeyboardButton(text="📰 Новости и опросы",callback_data="hub:manage")]] if private else [])+[
             [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
             [InlineKeyboardButton(text="📢 Сделать рассылку", callback_data="admin_broadcast")],
