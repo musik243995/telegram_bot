@@ -143,8 +143,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     art_cache={}
     art_locks={}
     async def gift_card(m,slug,caption,markup,traits=None):
-        import aiohttp
-        import re
+        from nft_art import preview_for
         from aiogram.types import BufferedInputFile
         label=caption+(("\n"+trait_text(traits)) if traits else "")+"\n🖼 Игровой коллекционный предмет"
         cache_key=(slug,traits["code"] if traits else None)
@@ -153,45 +152,15 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                 return await m.answer_photo(photo_cache[cache_key],caption=label,reply_markup=markup)
             except TelegramAPIError:
                 photo_cache.pop(cache_key,None)
-        # One network load per model; simultaneous cards share downsampled art.
+        # Use the same offline artwork as the Web App, including legacy NFTs.
         async with art_locks.setdefault(slug,asyncio.Lock()):
-            cached=art_cache.get(slug)
-            if cached:
-                art=cached
-            else:
-                names={i["slug"]:i["name"] for group in CAT.values() for i in group}
-                short=re.sub(r"[^a-z_]","",names.get(slug,slug).lower().replace(" ","_"))
-                urls=[f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",
-                      f"https://nft.fragment.com/gift/{slug}-1.large.jpg",
-                      f"https://fragment.com/file/gifts/{slug}/thumb.webp",
-                      f"https://cdn.jsdelivr.net/gh/ssamy2/TG_Photos@main/webp/by_name/{short}.webp"]
-                async def fetch_one(session,url):
-                    try:
-                        async with session.get(url) as response:
-                            if response.status!=200 or not response.content_type.startswith("image/"):
-                                return None
-                            data=bytearray()
-                            async for chunk in response.content.iter_chunked(65536):
-                                data.extend(chunk)
-                                if len(data)>5_000_000:return None
-                        if not data:return None
-                        return await asyncio.to_thread(normalize_art,bytes(data))
-                    except (aiohttp.ClientError,asyncio.TimeoutError,OSError,ValueError):
-                        return None
-                art=None
+            art=art_cache.get(slug)
+            if not art:
                 try:
-                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
-                        tasks=[asyncio.create_task(fetch_one(session,url)) for url in urls]
-                        try:
-                            for future in asyncio.as_completed(tasks):
-                                art=await future
-                                if art:break
-                        finally:
-                            for task in tasks:
-                                if not task.done():task.cancel()
-                            await asyncio.gather(*tasks,return_exceptions=True)
-                except (aiohttp.ClientError,asyncio.TimeoutError):
-                    pass
+                    data=await asyncio.to_thread(preview_for,slug)
+                    art=await asyncio.to_thread(normalize_art,data) if data else None
+                except (OSError,ValueError):
+                    art=None
                 if art:art_cache[slug]=art
         if art:
             try:
@@ -587,7 +556,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         if tier in CAT:
             a=next(a for a in album if a["tier"]==tier)
             filled=10*a["owned"]//max(1,a["total"])
-            text=f"📚 {LABELS[tier]}\nСобрано {a['owned']}/{a['total']}\n"+"▰"*filled+"▱"*(10-filled)+"\n\n"+"\n".join(("✅ " if i["owned"] else "◻️ ")+i["name"] for i in a["items"])
+            text=f"📚 {LABELS[tier]}\nСобрано {a['owned']}/{a['total']}\n"+"▰"*filled+"▱"*(10-filled)+"\n\n"+"\n".join(("✅ " if i["owned"] else "◻️ ")+i["name"]+(" (зачтён старый NFT)" if i["legacy_credit"] else "") for i in a["items"])
             text+=f"\n\nНаграда: +{a['xp']} XP"+(" • получена" if a["claimed"] else "")
             rows=[]
             if a["owned"]==a["total"] and not a["claimed"]: rows.append([("🎁 Забрать XP",f"fp:album_claim:{tier}")])

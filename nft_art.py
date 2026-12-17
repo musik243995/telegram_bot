@@ -1,0 +1,39 @@
+"""Offline Web App previews. Images are packaged with the application, not fetched on demand."""
+from functools import lru_cache
+from pathlib import Path
+from zipfile import ZipFile
+import json
+
+ART_VERSION = "20261217b"
+ROOT = Path(__file__).resolve().parent
+PACK_DIR = ROOT / "nft_previews"
+CATALOG = json.loads((ROOT / "flippy_catalog.json").read_text(encoding="utf-8"))
+CATALOG_SLUGS = frozenset(item["slug"] for items in CATALOG.values() for item in items)
+LEGACY_SLUGS = frozenset({"diamondcrown"})
+VALID_SLUGS = CATALOG_SLUGS | LEGACY_SLUGS
+
+
+@lru_cache(maxsize=1)
+def load_previews():
+    """Read the small immutable image packs once per process."""
+    previews = {}
+    groups = {tier: {item["slug"] for item in items} for tier, items in CATALOG.items()}
+    groups["legacy"] = LEGACY_SLUGS
+    for tier, slugs in groups.items():
+        with ZipFile(PACK_DIR / f"{tier}.zip") as pack:
+            for slug in slugs:
+                if slug in previews:
+                    raise ValueError(f"Duplicate NFT preview: {slug}")
+                data = pack.read(slug + ".webp")
+                if len(data) < 16 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+                    raise ValueError(f"Invalid NFT preview: {slug}")
+                previews[slug] = data
+    if frozenset(previews) != VALID_SLUGS:
+        raise ValueError("Incomplete NFT preview archives")
+    return previews
+
+
+def preview_for(slug):
+    if slug not in VALID_SLUGS:
+        return None
+    return load_previews()[slug]

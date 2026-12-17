@@ -29,15 +29,33 @@ def seller_proceeds(price):
     return price - price * FEE_PERCENT // 100
 
 
+# The old items remain collectible and count toward their original album slots.
+LEGACY_ALBUM_CREDITS = {
+    ("secret", "diamondcrown"): "durovsglasses",
+    ("winter", "plushpepe"): "hangingstar",
+}
+
+
+def album_owned_slugs(tier, slugs):
+    slugs = set(slugs)
+    return slugs | {new for (t, old), new in LEGACY_ALBUM_CREDITS.items()
+                    if t == tier and old in slugs}
+
+
 def album_state(catalog, items, claimed):
     owned = {(i["tier"], i["slug"]) for i in items}
-    return [
-        {"tier": t, "owned": sum((t, i["slug"]) in owned for i in group),
-         "total": len(group), "claimed": t in claimed, "xp": ALBUM_XP[t],
-         "items": [{"slug": i["slug"], "name": i["name"],
-                    "owned": (t, i["slug"]) in owned} for i in group]}
-        for t, group in catalog.items()
-    ]
+    result = []
+    for tier, group in catalog.items():
+        actual = {slug for t, slug in owned if t == tier}
+        credited = album_owned_slugs(tier, actual)
+        stamps = [{"slug": i["slug"], "name": i["name"],
+                   "owned": i["slug"] in credited,
+                   "legacy_credit": i["slug"] in credited and i["slug"] not in actual}
+                  for i in group]
+        result.append({"tier": tier, "owned": sum(i["owned"] for i in stamps),
+                       "total": len(group), "claimed": tier in claimed, "xp": ALBUM_XP[tier],
+                       "items": stamps})
+    return result
 
 
 def profile_title(album):
@@ -58,7 +76,7 @@ def collectible_mutate(c,u,op,a,catalog):
         c.execute("SELECT 1 FROM fp_album_claims WHERE uid=%s AND tier=%s",(u,t))
         if c.fetchone(): return "Награда уже получена."
         c.execute("SELECT slug FROM fp_chat_items WHERE uid=%s AND tier=%s AND NOT sold ORDER BY id FOR UPDATE",(u,t))
-        owned={row[0] for row in c.fetchall()}
+        owned=album_owned_slugs(t,{row[0] for row in c.fetchall()})
         if not {i["slug"] for i in catalog[t]}.issubset(owned):
             return "Соберите все уникальные NFT этой коллекции."
         c.execute("INSERT INTO fp_album_claims(uid,tier) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING uid",(u,t))

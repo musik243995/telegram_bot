@@ -86,6 +86,14 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  await run("openDailySummary('yesterday')");assert.match(we('winter-body').innerHTML,/2026-12-15/);
  await run("hubSubscription('digest',true)");assert.equal(subscriptions.digest,true);
  await run("nftOpen('records')");assert.match(we('winter-body').innerHTML,/8.000.000.000/);
+ // All catalog previews remain visible in the album, even for unowned collectibles.
+ run("winterState.album=[{tier:'common',owned:1,total:2,claimed:false,xp:300,items:[{slug:'star',name:'Звезда',owned:true},{slug:'moon',name:'Луна',owned:false}]}];nftAlbumRender()");
+ const albumMarkup=we('winter-body').innerHTML;
+ assert.match(albumMarkup,/nft-stamp owned/);
+ assert.match(albumMarkup,/nft-stamp missing/);
+ assert.match(albumMarkup,/winter-image\/moon\?v=20261217b/);
+ assert.match(albumMarkup,/Не собран/);
+ assert.match(html,/\.nft-stamp\.missing img\{opacity:1;/);
  run("nftSelectedId=1;winterView='item';nftItemRender()");assert.match(we('winter-body').innerHTML,/Индекс редкости/);assert.match(we('winter-body').innerHTML,/5%/);
  run("showNftReveal(winterState.items.find(x=>x.id===1))");assert.equal(we('nft-reveal-card').attrs['data-reveal-effect'],'halo');assert.match(we('nft-reveal-card').innerHTML,/Индекс 82\/100/);
  await run("nftOpen('search')");we('global-query').value='star';await run('globalSearch()');assert.match(we('global-results').innerHTML,/&lt;Звезда&gt;/);assert.match(we('global-results').innerHTML,/9223372036854775807/);

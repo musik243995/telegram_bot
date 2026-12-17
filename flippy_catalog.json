@@ -369,11 +369,11 @@
       "status": "requires_asset_validation"
     },
     {
-      "name": "Diamond Crown",
+      "name": "Durov's Glasses",
       "price": 65000000000,
-      "slug": "diamondcrown",
-      "image_source": "https://nft.fragment.com/gift/",
-      "status": "requires_asset_validation",
+      "slug": "durovsglasses",
+      "image_source": "https://github.com/ssamy2/TelegramGiftsAssests/blob/main/webp/by_name/durovs_glasses.webp",
+      "status": "verified_local_preview",
       "weight": 4.5
     },
     {
@@ -483,12 +483,12 @@
       "weight": 2.5
     },
     {
-      "name": "Plush Pepe",
+      "name": "Hanging Star",
       "price": 20000000000,
       "weight": 1,
-      "slug": "plushpepe",
-      "image_source": "https://nft.fragment.com/gift/",
-      "status": "requires_asset_validation"
+      "slug": "hangingstar",
+      "image_source": "https://github.com/ssamy2/TelegramGiftsAssests/blob/main/webp/by_name/hanging_star.webp",
+      "status": "verified_local_preview"
     }
   ]
 }

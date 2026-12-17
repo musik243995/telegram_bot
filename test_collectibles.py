@@ -86,6 +86,23 @@ class CollectiblesTest(unittest.TestCase):
         self.assertIn("уже продан",self.action(2,"buy",11,1000))
         self.assertEqual(self.read("SELECT uid,market_price FROM fp_chat_items"),[(1,None)])
 
+    def test_retired_items_keep_album_credit_without_renaming(self):
+        for tier, old, replacement in [("secret","diamondcrown","durovsglasses"),
+                                       ("winter","plushpepe","hangingstar")]:
+            for item in CAT[tier]:
+                slug = old if item["slug"] == replacement else item["slug"]
+                self.db.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,tier) VALUES(1,?,?,1,?)",(slug,slug,tier))
+            items=[{"tier":t,"slug":s} for t,s in self.read("SELECT tier,slug FROM fp_chat_items")]
+            album=next(a for a in album_state(CAT,items,set()) if a["tier"]==tier)
+            stamp=next(i for i in album["items"] if i["slug"]==replacement)
+            self.assertTrue(stamp["owned"])
+            self.assertTrue(stamp["legacy_credit"])
+            self.assertEqual(album["owned"],10)
+            self.assertIn("собрана",self.action(1,"album_claim",tier))
+            self.assertIn((old,),self.read("SELECT slug FROM fp_chat_items"))
+        album=album_state(CAT,[{"tier":"secret","slug":"plushpepe"}],set())
+        self.assertEqual(next(a for a in album if a["tier"]=="winter")["owned"],0)
+
     def test_album_reward_once_and_duplicates(self):
         self.assertIn("Соберите",self.action(1,"album_claim","common"))
         for i,item in enumerate(CAT["common"][1:],100):

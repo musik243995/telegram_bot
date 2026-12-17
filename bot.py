@@ -3050,50 +3050,22 @@ async def telegram_auth_middleware(request, handler):
 from flippy_chat import install as install_winter
 winter_router=install_winter(get_db,ADMIN_IDS,lambda u: not maintenance_active() or u in ADMIN_IDS)
 
-_winter_images={}
-_winter_image_locks={}
+from nft_art import ART_VERSION, preview_for
+
 async def winter_image(request):
-    import aiohttp
-    from flippy_chat import CAT
-    from PIL import Image
-    from io import BytesIO
     slug=request.match_info["slug"]
-    if slug not in {i["slug"] for group in CAT.values() for i in group}:
+    # Local, verified previews for every collectible. No external HTTP requests.
+    try:
+        data=preview_for(slug)
+    except (OSError, KeyError, ValueError) as exc:
+        logging.error("NFT preview pack unavailable (%s)",type(exc).__name__)
+        raise web.HTTPServiceUnavailable()
+    if data is None:
         raise web.HTTPNotFound()
-    lock=_winter_image_locks.setdefault(slug,asyncio.Lock())
-    async with lock:
-        cached=_winter_images.get(slug)
-        if cached and cached[0]>time.monotonic():
-            return web.Response(body=cached[1],content_type=cached[2],headers={"Cache-Control":"public, max-age=86400" if cached[2]=="image/webp" else "public, max-age=60"})
-        async def fetch_image(session,url):
-            try:
-                async with session.get(url) as resp:
-                    if resp.status!=200 or not resp.content_type.startswith("image/"): return None
-                    data=bytearray()
-                    async for chunk in resp.content.iter_chunked(65536):
-                        data.extend(chunk)
-                        if len(data)>5000000: return None
-                    with Image.open(BytesIO(data)) as im:
-                        im.load()
-                        im.thumbnail((320,320))
-                        out=BytesIO()
-                        im.convert("RGBA").save(out,"WEBP",quality=85)
-                        return out.getvalue()
-            except Exception:
-                return None
-        import re
-        name=next(i["name"] for group in CAT.values() for i in group if i["slug"]==slug)
-        short=re.sub(r"[^a-z_]", "", name.lower().replace(" ","_"))
-        urls=[f"https://cdn.jsdelivr.net/gh/ssamy2/TG_Photos@main/webp/by_name/{short}.webp",f"https://raw.githubusercontent.com/ssamy2/TG_Photos/main/webp/by_name/{short}.webp",f"https://fragment.com/file/gifts/{slug}/thumb.webp",f"https://nft.fragment.com/gift/{slug}-1.webp",f"https://nft.fragment.com/gift/{slug}-1.medium.jpg",f"https://nft.fragment.com/gift/{slug}-2.medium.jpg",f"https://nft.fragment.com/gift/{slug}-10.medium.jpg"]
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=5)) as session:
-            results=await asyncio.gather(*(fetch_image(session,url) for url in urls))
-        data=next((x for x in results if x),None)
-        if data:
-            _winter_images[slug]=(time.monotonic()+86400,data,"image/webp")
-            return web.Response(body=data,content_type="image/webp",headers={"Cache-Control":"public, max-age=86400"})
-        data=b'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><rect x="35" y="65" width="90" height="65" rx="8" fill="#6299bd"/><path d="M80 65V130M35 85H125" stroke="#d5f4ff" stroke-width="9"/><text x="80" y="150" text-anchor="middle" font-size="10" fill="#b3cce2">No preview</text></svg>'
-        _winter_images[slug]=(time.monotonic()+60,data,"image/svg+xml")
-        return web.Response(body=data,content_type="image/svg+xml",headers={"Cache-Control":"public, max-age=60"})
+    return web.Response(body=data,content_type="image/webp",headers={
+        "Cache-Control":"public, max-age=31536000, immutable" if request.query.get("v")==ART_VERSION else "public, max-age=86400",
+        "X-Content-Type-Options":"nosniff"
+    })
 
 def winter_allowed(u):
     with get_db() as db:

@@ -114,27 +114,15 @@
         #luck-clover { position: fixed; left: 10px; bottom: 80px; display: none; align-items: center; gap: 6px; background: rgba(18,12,36,.92); border: 1px solid #2ecc71; border-radius: 20px; padding: 6px 12px; z-index: 500; font-size: .82rem; font-weight: 700; color: #fff; }
         #luck-clover .mult { color: #2ecc71; }
         #luck-clover .timer { color: #fbbf24; font-variant-numeric: tabular-nums; }
-        .admin-boost-btn { display: block; width: 100%; margin-bottom: 8px; padding: 12px; border: none; border-radius: 10px; color: #fff; font-weight: 700; cursor: pointer; font-size: .9rem; }
-        .admin-boost-btn.b2 { background: #22c55e; }
-        .admin-boost-btn.b4 { background: #f59e0b; }
-        .admin-boost-btn.b6 { background: #8b5cf6; }
-        .admin-boost-btn.b10 { background: #ef4444; }
-        .admin-clear-btn { display: block; width: 100%; margin-top: 6px; padding: 12px; border: none; border-radius: 10px; background: #334155; color: #fff; font-weight: 700; cursor: pointer; }
-        .admin-close-btn { display: block; width: 100%; margin-top: 8px; padding: 10px; border: none; border-radius: 10px; background: #1f0e03; color: #b8a0c8; cursor: pointer; }
         #admin-music-off-btn { position: fixed; left: 50%; transform: translateX(-50%); bottom: 78px; padding: 12px 18px; border: none; border-radius: 24px; background: #ef4444; color: #fff; font-weight: 700; font-size: .9rem; z-index: 600; cursor: pointer; box-shadow: 0 4px 14px rgba(239,68,68,.4); display: none; }
 
         /* --- ОБЪЯВЛЕНИЕ АДМИНА --- */
-        .admin-msg-btn { display: block; width: 100%; margin-top: 8px; padding: 10px; border: none; border-radius: 10px; background: #3b2b66; color: #dcd0ff; font-weight: 600; cursor: pointer; }
-        #admin-msg-form input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #4c3a7a; background: #120e24; color: #fff; margin-bottom: 8px; box-sizing: border-box; }
-        #admin-msg-form button { width: 100%; padding: 10px; border: none; border-radius: 8px; background: #6d5bd0; color: #fff; font-weight: 700; cursor: pointer; }
         #admin-banner { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); max-width: 92%; box-sizing: border-box; padding: 10px 16px; border-radius: 14px; background: linear-gradient(135deg, #6d5bd0, #9b6dd6); color: #fff; font-weight: 700; font-size: .95rem; text-align: center; z-index: 700; box-shadow: 0 6px 20px rgba(109,91,208,.5); display: none; word-break: break-word; }
 
         /* --- РАДУЖНЫЙ ФОН ПРИ ВЕЗЕНИИ --- */
         #rainbow-bg { position: fixed; inset: 0; z-index: 380; pointer-events: none; opacity: 0; transition: opacity .8s ease; background: linear-gradient(120deg, #ff2d2d, #ff9e2d, #ffe22d, #4dff4d, #2dcaff, #6a4dff, #e14dff, #ff2d2d); background-size: 100% 100%; }
         #rainbow-bg.on { opacity: .24; animation: rainbow-hue 3.5s linear infinite; }
         @keyframes rainbow-hue { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
-        #admin-boost-form input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #4c3a7a; background: #120e24; color: #fff; margin-bottom: 8px; box-sizing: border-box; }
-        #admin-boost-form button { width: 100%; padding: 10px; border: none; border-radius: 8px; background: #22c55e; color: #fff; font-weight: 700; cursor: pointer; }
 
 
         .cases-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
@@ -792,39 +780,16 @@
     <button id="admin-music-off-btn" style="display:none" onclick="adminMusicOff()">🔇 Выключить музыку и фон</button>
 
     <!-- Админ-кружочек (только у админов) -->
-    <div id="admin-orb">А</div>
+    <button type="button" id="admin-orb" aria-label="Открыть админ-панель">А</button>
 
     <!-- Клевер везения (слева снизу) -->
     <div id="luck-clover">🍀 <span class="mult" id="luck-clover-mult">x2</span> <span class="timer" id="luck-clover-timer">0:00</span></div>
 
-    <!-- Админ-панель везения -->
-    <div class="modal" id="admin-modal">
-        <div class="modal-content">
-            <h3 style="margin-bottom: 12px;">👑 Админ-панель</h3>
-            <button class="admin-dashboard-btn" onclick="openAdminStats()">📊 Статистика бота</button>
-            <button class="admin-boost-btn b2" onclick="adminBoostPrompt(2)">🍀 Сделать х2 всем игрокам</button>
-            <button class="admin-boost-btn b4" onclick="adminBoostPrompt(4)">🍀 Сделать х4 всем игрокам</button>
-            <button class="admin-boost-btn b6" onclick="adminBoostPrompt(6)">🍀 Сделать х6 всем игрокам</button>
-            <button class="admin-boost-btn b10" onclick="adminBoostPrompt(10)">🍀 Сделать х10 всем игрокам</button>
-            <div id="admin-boost-form" style="display:none; margin-bottom: 10px;">
-                <input id="admin-boost-seconds" type="number" min="1" max="86400" placeholder="На сколько секунд?">
-                <button onclick="adminBoostApply()">✅ Применить</button>
-            </div>
-            <button class="admin-clear-btn" onclick="adminClearBoosts()">🧹 Убрать все везения</button>
-            <button class="admin-msg-btn" onclick="adminMsgPrompt()">📣 Отправить сообщение всем</button>
-            <div id="admin-msg-form" style="display:none; margin-bottom: 10px;">
-                <input id="admin-msg-text" type="text" maxlength="200" placeholder="Текст для всех игроков...">
-                <button onclick="adminBroadcastSend()">📣 Отправить</button>
-            </div>
-            <button class="admin-close-btn" onclick="closeAdminModal()">Закрыть</button>
-        </div>
-    </div>
-
     <div class="modal" id="admin-stats-modal">
         <div class="modal-content admin-stats-content">
-            <div class="admin-stats-header"><h3>Статистика бота</h3><button onclick="loadAdminStats()" aria-label="Обновить">↻</button></div>
+            <div class="admin-stats-header"><h3>Админ-панель</h3><button onclick="loadAdminStats()" aria-label="Обновить">↻</button></div>
             <div id="admin-tool-tabs" class="admin-tool-tabs"></div><div id="admin-stats-body" aria-live="polite"></div>
-            <button class="admin-dashboard-btn" onclick="closeAdminStats()">← К админ-панели</button>
+            <button class="admin-dashboard-btn" onclick="closeAdminStats()">Закрыть</button>
         </div>
     </div>
     <div id="nft-toast" role="status" aria-live="polite" hidden></div>
@@ -2570,34 +2535,6 @@
             adminBannerTimer = setTimeout(() => { b.style.display = 'none'; adminBannerTimer = null; }, 10000);
         }
 
-        function adminMsgPrompt() {
-            const form = document.getElementById('admin-msg-form');
-            if (!form) return;
-            const show = form.style.display === 'none';
-            form.style.display = show ? 'block' : 'none';
-            if (show) document.getElementById('admin-msg-text').focus();
-        }
-
-        async function adminBroadcastSend() {
-            const inp = document.getElementById('admin-msg-text');
-            const text = (inp.value || '').trim();
-            if (!text) { alertBattle('❌ Введи текст сообщения'); return; }
-            try {
-                const res = await fetch('/api/admin/broadcast', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text })
-                });
-                const data = await res.json();
-                if (data.success) {
-                    inp.value = '';
-                    document.getElementById('admin-msg-form').style.display = 'none';
-                    showAdminBanner(text); // админ видит баннер сразу, не ждёт опроса
-                    alertBattle('✅ Сообщение отправлено всем на 10 секунд');
-                } else alertBattle(data.error || '❌ Ошибка');
-            } catch (e) { alertBattle('❌ Ошибка сети'); }
-        }
-
         // ================= АДМИН-КРУЖОЧЕК И КЛЕВЕР =================
         function updateLuckClover() {
             const el = document.getElementById('luck-clover');
@@ -2649,62 +2586,15 @@
                 }
             });
             orb.addEventListener('pointerup', () => {
-                if (down && !dragged) openAdminModal();
+                if (down && !dragged) openAdminStats();
                 down = null;
             });
             orb.addEventListener('pointercancel', () => { down = null; });
+            // Keyboard/assistive technology activation generates a click with detail 0.
+            orb.addEventListener('click', e => { if (e.detail === 0 && !dragged) openAdminStats(); });
         })();
 
-        function openAdminModal() {
-            document.getElementById('admin-modal').style.display = 'flex';
-        }
-        function closeAdminModal() {
-            document.getElementById('admin-modal').style.display = 'none';
-            document.getElementById('admin-boost-form').style.display = 'none';
-            const mf = document.getElementById('admin-msg-form');
-            if (mf) mf.style.display = 'none';
-        }
 
-        let adminBoostSel = null;
-        function adminBoostPrompt(mult) {
-            adminBoostSel = mult;
-            // Музыка и радуга стартуют только ПОСЛЕ активации везения (кнопка «Применить»)
-            document.getElementById('admin-boost-form').style.display = 'block';
-            const inp = document.getElementById('admin-boost-seconds');
-            inp.value = '';
-            inp.focus();
-        }
-
-        async function adminBoostApply() {
-            if (!adminBoostSel) return;
-            const sec = parseInt(document.getElementById('admin-boost-seconds').value, 10);
-            if (!sec || sec <= 0) { alertBattle('❌ Введи количество секунд'); return; }
-            try {
-                const res = await fetch('/api/admin_boost', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ boost: adminBoostSel, seconds: sec })
-                });
-                const data = await res.json();
-                if (data.success) {
-                    alertBattle(`✅ Везение х${adminBoostSel} выдано всем на ${sec} сек.!`);
-                    boostMusicSet(true); // 🎵🌈 музыка и радуга у всех сразу
-                    document.getElementById('admin-boost-form').style.display = 'none';
-                    await fetchData();
-                } else alertBattle(data.error || '❌ Ошибка');
-            } catch (e) { alertBattle('❌ Ошибка сети'); }
-        }
-
-        async function adminClearBoosts() {
-            try {
-                const res = await fetch('/api/admin_boost_clear', { method: 'POST' });
-                const data = await res.json();
-                if (data.success) {
-                    alertBattle('🧹 Все везения убраны у всех игроков');
-                    await fetchData();
-                } else alertBattle(data.error || '❌ Ошибка');
-            } catch (e) { alertBattle('❌ Ошибка сети'); }
-        }
 
         async function openBattlePass() {
             document.getElementById('view-cases-list').classList.remove('active');
@@ -2939,7 +2829,7 @@
 <script>
 let winterState,winterView='cases',winterBusy=false;
 const we=id=>document.getElementById(id), wm=n=>Number(n).toLocaleString('ru-RU')+' ¢';
-function wi(i){return '<img class="winter-cutout" loading="lazy" decoding="async" alt="'+i.name+'" src="/winter-image/'+encodeURIComponent(i.slug)+'">'}
+function wi(i){return '<img class="winter-cutout" loading="lazy" decoding="async" alt="'+i.name+'" src="/winter-image/'+encodeURIComponent(i.slug)+'?v=20261217b">'}
 async function winterRequest(d){let r=await fetch('/api/winter',{method:d?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':window.Telegram.WebApp.initData},...(d?{body:JSON.stringify(d)}:{})});let j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка сервера');winterState=j.state;return j}
 async function winterShow(tier=null){if(winterBusy)return;we('winter-panel').hidden=false;we('winter-panel').scrollTop=0;we('winter-title').textContent=tier?'❄️ Коллекционный кейс':winterView==='pass'?'❄️ Флипи-пасс':winterView==='daily'?'📅 Зимний календарь':'🎒 Инвентарь';we('winter-status').hidden=winterView!=='pass';we('winter-body').textContent='Загрузка…';try{await winterRequest();if(tier){we('winter-title').textContent='❄️ '+winterState.labels[tier];winterCase(tier)}else winterRender()}catch(e){we('winter-body').textContent=e.message}}
 function winterTab(t){if(winterBusy)return;winterView=t;winterRender()}
@@ -2982,7 +2872,7 @@ initCasesList=winterMainCases;
 #winter-panel .nft-filters button{flex:none;font-size:12px;padding:9px 12px;background:#203b53;color:#cde5f5;border:1px solid #8dc5e740;white-space:nowrap}#winter-panel .nft-filters button.selected{background:#b9eaff;color:#122e45}
 .nft-feature strong{font-weight:900;font-size:24px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.nft-feature strong small{font-size:16px;color:#accbe2}
 .nft-progress{height:8px;margin:12px 0;background:#0d2339;border-radius:99px;overflow:hidden}.nft-progress span{height:100%;display:block;background:linear-gradient(90deg,#6fb9f1,#a1f5d5);border-radius:99px}
-.nft-album-card{margin:12px 0}.nft-album-card h3{margin:6px 0 12px}.nft-album-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}.nft-stamp{background:#10273d;border:1px solid #b0d8f32a;border-radius:12px;padding:7px 3px;text-align:center;min-width:0}.nft-stamp img,#winter-panel .nft-stamp img{height:62px;object-fit:contain}.nft-stamp span,.nft-stamp small{display:block;overflow-wrap:anywhere;font-size:10px;margin-top:4px}.nft-stamp small{color:#a8c9df}.nft-stamp.owned{border-color:#82e4b277}.nft-stamp.owned small{color:#a0ffd0}.nft-stamp.missing img{opacity:.27;filter:grayscale(1)}.nft-reward{font-weight:800;color:#a4f6d2}.nft-pager{margin:16px 0;justify-content:center}.nft-pager span{font-weight:700;color:#d4e6f4}.nft-empty{text-align:center;padding:24px 12px;border:1px dashed #82c1e955;border-radius:16px;color:#c6dfef}.nft-empty p{font-size:13px;color:#a6c0d5}.nft-span{grid-column:1/-1}
+.nft-album-card{margin:12px 0}.nft-album-card h3{margin:6px 0 12px}.nft-album-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}.nft-stamp{background:#10273d;border:1px solid #b0d8f32a;border-radius:12px;padding:7px 3px;text-align:center;min-width:0}.nft-stamp img,#winter-panel .nft-stamp img{width:100%;height:76px;object-fit:contain;display:block;opacity:1;filter:drop-shadow(0 3px 6px #0005)}.nft-stamp span,.nft-stamp small{display:block;overflow-wrap:anywhere;font-size:10px;margin-top:4px}.nft-stamp small{color:#a8c9df}.nft-stamp.owned{border-color:#82e4b277}.nft-stamp.owned small{color:#a0ffd0}.nft-stamp.missing{border-color:#b0d8f344}.nft-stamp.missing img{opacity:1;filter:drop-shadow(0 3px 6px #0005)}.nft-stamp.missing small{color:#a8c9df}.nft-reward{font-weight:800;color:#a4f6d2}.nft-pager{margin:16px 0;justify-content:center}.nft-pager span{font-weight:700;color:#d4e6f4}.nft-empty{text-align:center;padding:24px 12px;border:1px dashed #82c1e955;border-radius:16px;color:#c6dfef}.nft-empty p{font-size:13px;color:#a6c0d5}.nft-span{grid-column:1/-1}
 .nft-detail{text-align:center;margin:12px 0}#winter-panel .nft-detail .nft-art{width:100%;height:180px}.nft-detail h2{margin:6px 0!important}.nft-detail p{color:#a7c4da;margin:8px 0 14px}
 #nft-price-input{width:100%;box-sizing:border-box;border:1px solid #84ccef55;background:#10283e;border-radius:12px;color:#fff;font-size:16px;padding:13px;margin:8px 0 2px;outline:none}#nft-price-input:focus{border-color:#abdfff}
 #winter-panel .nft-album-card>button,#winter-panel .nft-favorite{display:block;width:100%;margin-top:8px}#winter-panel .nft-secondary{background:#244965;color:#ddf4ff;border:1px solid #80c2e64d}.nft-loading{color:#b6d3e9;text-align:center;padding:24px}.nft-market-entry{width:100%;margin:0 0 12px;background:linear-gradient(110deg,#2b608a,#15435d);font-size:16px;padding:15px;text-align:left}.nft-market-entry small{display:block;font-size:12px;color:#b4d9ef;margin-top:4px;font-weight:normal}
@@ -3064,7 +2954,7 @@ let nftRead=null, nftRevision=0, nftCache=null, nftStyleMode="theme";
 const nftEsc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nftNumber=value=>Number(value||0).toLocaleString('ru-RU');
 const nftHeader=()=>({'Content-Type':'application/json','X-Init-Data':window.Telegram.WebApp.initData});
-const nftArtwork=i=>'<img class="winter-cutout nft-art" loading="lazy" decoding="async" alt="'+nftEsc(i.name)+'" src="/winter-image/'+encodeURIComponent(i.slug)+'">';
+const nftArtwork=i=>'<img class="winter-cutout nft-art" loading="lazy" decoding="async" alt="'+nftEsc(i.name)+'" src="/winter-image/'+encodeURIComponent(i.slug)+'?v=20261217b">';
 const nftHex=(x,fallback)=>/^#[0-9a-f]{6}$/i.test(String(x))?x:fallback;
 function nftVisual(i,compact=false){
     const t=i.traits;if(!t)return nftArtwork(i);
@@ -3296,7 +3186,7 @@ function nftAlbumRender(){
     const s=winterState,p=s.profile;
     we('winter-body').innerHTML='<div class="nft-feature"><div class="nft-muted">УНИКАЛЬНЫЕ ПРЕДМЕТЫ</div><strong>'+p.unique_count+' <small>/ '+p.catalog_count+'</small></strong>'+nftProgress(p.unique_count,p.catalog_count)+'<p>'+p.collections_claimed+' из '+p.collections_total+' наград получено</p></div><p class="nft-help">Соберите по одному NFT каждого вида в коллекции. XP можно получить один раз; предметы останутся у вас.</p>'
       +s.album.map(a=>'<section class="nft-album-card"><div class="nft-row"><b>'+nftEsc(s.labels[a.tier])+'</b><span>'+a.owned+'/'+a.total+'</span></div>'+nftProgress(a.owned,a.total)
-          +'<div class="nft-album-grid">'+a.items.map(i=>'<div class="nft-stamp '+(i.owned?'owned':'missing')+'">'+nftArtwork(i)+'<span>'+nftEsc(i.name)+'</span><small>'+(i.owned?'✓':'Не собран')+'</small></div>').join('')+'</div><div class="nft-row"><span class="nft-reward">+'+a.xp+' XP</span><button '+(a.claimed||a.owned!==a.total?'disabled':'')+' onclick="nftAction({op:\'album_claim\',tier:\''+a.tier+'\'})">'+(a.claimed?'✓ Получено':a.owned===a.total?'Забрать XP':'Не собрана')+'</button></div></section>').join('');
+          +'<div class="nft-album-grid">'+a.items.map(i=>'<div class="nft-stamp '+(i.owned?'owned':'missing')+'">'+nftArtwork(i)+'<span>'+nftEsc(i.name)+'</span><small>'+(i.legacy_credit?'✓ Старый NFT':i.owned?'✓':'Не собран')+'</small></div>').join('')+'</div><div class="nft-row"><span class="nft-reward">+'+a.xp+' XP</span><button '+(a.claimed||a.owned!==a.total?'disabled':'')+' onclick="nftAction({op:\'album_claim\',tier:\''+a.tier+'\'})">'+(a.claimed?'✓ Получено':a.owned===a.total?'Забрать XP':'Не собрана')+'</button></div></section>').join('');
 }
 function nftInventoryCard(i){
     return '<button class="nft-card nft-tappable" onclick="nftGo(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+rarityBadge(i)+'<span class="nft-name">'+nftEsc(i.name)+' <small>#'+i.serial+'</small></span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+ (i.market_price?'На рынке':(winterState.profile.favorite?.id===i.id?'⭐ Любимый NFT':'Управлять')) +'</small></button>';
@@ -3417,8 +3307,8 @@ function nftStyleRender(){
     }).join('')+'</div>';
 }
 const adminNum=x=>{try{return BigInt(x??0).toLocaleString('ru-RU')}catch(_){return'—'}};
-function openAdminStats(){if(!webIsAdmin)return;closeAdminModal();we('admin-stats-modal').style.display='flex';loadAdminStats()}
-function closeAdminStats(){we('admin-stats-modal').style.display='none';openAdminModal()}
+function openAdminStats(){if(!webIsAdmin)return;we('admin-stats-modal').style.display='flex';return loadAdminStats()}
+function closeAdminStats(){we('admin-stats-modal').style.display='none'}
 function adminStatsMarkup(s){
     const e=s.economy,a=s.activity;
     const tile=(label,val)=>'<div class="admin-stat-tile"><span>'+label+'</span><b>'+adminNum(val)+'</b></div>';
@@ -3614,7 +3504,7 @@ winterOpen=async function(t){
 const oldAdminStatsLoad=loadAdminStats;
 const oldAdminStatsOpen=openAdminStats;
 const oldAdminStatsClose=closeAdminStats;
-openAdminStats=function(){adminTab='overview';oldAdminStatsOpen()};
+openAdminStats=function(){if(!webIsAdmin||adminBusy)return;adminTab='overview';return oldAdminStatsOpen()};
 closeAdminStats=function(){if(adminBusy)return;++adminPanelEpoch;++adminStatsEpoch;oldAdminStatsClose()};
 function adminSelect(tab){
     if(adminBusy||!webIsAdmin||!['overview','players','rewards','flags','audit','charts'].includes(tab))return;
@@ -3783,7 +3673,7 @@ function appThemesMarkup(){
 
 applyGamePrefs();
 if(new URLSearchParams(location.search).get('admin')==='1'){
-    let tries=0;const timer=setInterval(()=>{if(webIsAdmin){clearInterval(timer);openAdminModal();openAdminStats()}else if(++tries>20)clearInterval(timer)},500);
+    let tries=0;const timer=setInterval(()=>{if(webIsAdmin){clearInterval(timer);openAdminStats()}else if(++tries>20)clearInterval(timer)},500);
 }
 
 // Operations and personalized home. Administrative actions are authorized server-side.
@@ -3903,7 +3793,7 @@ async function globalSearch(){
         const j=await playerTools('search',{q:query});if(!loadToolIsCurrent(ep,'search'))return;
         const cards=(items,kind)=>items.length?items.map(i=>{
             const id=String(i.id||''),price=String(i.price||''),safe=/^\d+$/.test(id),isLot=safe&&!i.mine&&/^\d+$/.test(price);
-            return '<div class="global-nft"><img loading="lazy" src="/winter-image/'+encodeURIComponent(i.slug)+'" alt=""><div><b>'+nftEsc(i.name)+(i.serial?' #'+nftEsc(i.serial):'')+'</b><small>'+nftEsc(winterState?.labels?.[i.tier]||i.tier)+(i.mine?' · Ваш NFT':isLot?' · '+adminNum(price)+' ¢':'')+'</small></div>'+(i.mine&&safe?'<button onclick="nftOpen(\'item\',\''+id+'\')">Открыть</button>':isLot?'<button onclick="buySearchNft(\''+id+'\',\''+price+'\')">Купить</button>':'')+'</div>';
+            return '<div class="global-nft"><img loading="lazy" src="/winter-image/'+encodeURIComponent(i.slug)+'?v=20261217b" alt=""><div><b>'+nftEsc(i.name)+(i.serial?' #'+nftEsc(i.serial):'')+'</b><small>'+nftEsc(winterState?.labels?.[i.tier]||i.tier)+(i.mine?' · Ваш NFT':isLot?' · '+adminNum(price)+' ¢':'')+'</small></div>'+(i.mine&&safe?'<button onclick="nftOpen(\'item\',\''+id+'\')">Открыть</button>':isLot?'<button onclick="buySearchNft(\''+id+'\',\''+price+'\')">Купить</button>':'')+'</div>';
         }).join(''):'<div class="tool-empty">Нет результатов.</div>';
         b.innerHTML='<h3>Игроки</h3>'+playerRows(j.players,'openPublicPlayer')+'<h3>Предметы и лоты</h3>'+cards(j.nfts,'nft')+'<h3>Каталог NFT</h3>'+cards(j.catalog,'catalog');
     }catch(e){if(loadToolIsCurrent(ep,'search'))b.textContent=e.message}
