@@ -1,4 +1,5 @@
 import random
+import re
 import time
 import os
 import hmac
@@ -103,6 +104,21 @@ async def disable_maintenance(message: Message):
     await asyncio.to_thread(dashboard.initialize)
     await asyncio.to_thread(operations.set,message.from_user.id,"maintenance",{"enabled":False})
     await message.answer("✅ **Режим тех. работ ВЫКЛЮЧЕН.** Бот доступен всем.", parse_mode="MARKDOWN")
+
+@router.message(Command("monitor"),F.chat.type=="private")
+async def monitor_command(message: Message):
+    if not message.from_user or message.from_user.id not in ADMIN_IDS:return
+    s=ops_monitor.performance()
+    db=s["database"]
+    status={"ok":"🟢 Работает","unavailable":"🔴 Недоступна","pending":"⚪ Ожидается проверка"}.get(db["status"],"—")
+    if db["at"] and time.time()-db["at"]>90:status="🟠 Данные устарели"
+    fmt=lambda v:"—" if v is None else f"{v:g} мс"
+    lines=["📊 МОНИТОРИНГ","",f"PostgreSQL: {status}",f"Задержка проверки: {fmt(db['ms'])}"]
+    for key,label in (("bot","Telegram"),("web","Web App")):
+        m=s["latency"][key]
+        lines.extend(["",label+" · последние 5 минут",f"Запросов: {m['count']} · ошибок: {m['errors']}",f"Среднее: {fmt(m['avg'])}",f"P95: {fmt(m['p95'])}"])
+    lines.extend(["","Замер обработки событий, включая анимации. База проверяется каждые 30 секунд."])
+    await message.answer("\n".join(lines))
 
 APARTMENT_NAMES = [
     "Убитая хрущевка на окраине", "Сталинка в центре под ремонт", 
@@ -3057,6 +3073,8 @@ async def winter_image(request):
     # Local, verified previews for every collectible. No external HTTP requests.
     try:
         data=preview_for(slug)
+        if data is None and re.fullmatch(r"n[0-9a-f]{20}",slug):
+            data=await winter_router.winter_run_db(winter_router.case_art,slug)
     except (OSError, KeyError, ValueError) as exc:
         logging.error("NFT preview pack unavailable (%s)",type(exc).__name__)
         raise web.HTTPServiceUnavailable()
@@ -3229,7 +3247,14 @@ async def api_admin_operations(request):
     mode=request.query.get("mode","settings")
     run=winter_router.winter_run_db
     try:
+        if mode=="performance" and request.method=="GET":
+            return web.json_response(ops_monitor.performance())
         await run(dashboard.initialize)
+        if mode=="cases":
+            if request.method=="GET":return web.json_response(await run(winter_router.case_admin_read))
+            # Only this authenticated administrator endpoint accepts compressed artwork uploads.
+            data=await request.clone(client_max_size=10*1024*1024).json()
+            return web.json_response(await run(winter_router.case_admin_save,uid,data))
         await run(hub.initialize)
         if request.method=="POST":
             d=await request.json()
@@ -3311,9 +3336,10 @@ async def api_player_tools(request):
         elif mode=="search":
             q=request.query.get("q","").strip()
             if not 1<=len(q)<=64:raise ValueError("Введите 1–64 символа")
-            from flippy_chat import CAT
+            from case_catalog import active_catalog
+            definitions=await run(winter_router.case_definitions)
             name=q.split("#",1)[0].strip().casefold()
-            catalog=[dict(slug=i["slug"],name=i["name"],tier=t) for t,items in CAT.items() for i in items
+            catalog=[dict(slug=i["slug"],name=i["name"],tier=t) for t,items in active_catalog(definitions).items() for i in items
                      if name and (name in i["name"].casefold() or name in i["slug"].casefold())][:12]
             players,nfts=await asyncio.gather(run(dashboard.search,q,False),run(operations.search_nfts,u,q))
             return web.json_response({"players":players,"nfts":nfts,"catalog":catalog})
@@ -3344,17 +3370,20 @@ async def api_activity(request):
 
 @web.middleware
 async def monitor_web_errors(request,handler):
+    started=time.monotonic()
+    ok=False
     try:
         response=await handler(request)
+        ok=response.status<500 or response.headers.get("X-Game-Paused")=="1"
+        if not ok:ops_monitor.error("web",f"HTTP {response.status}")
+        return response
     except web.HTTPException as exc:
-        if exc.status>=500:ops_monitor.error("web",f"HTTP {exc.status}")
+        ok=exc.status<500
+        if not ok:ops_monitor.error("web",f"HTTP {exc.status}")
         raise
-    except Exception:
-        # aiohttp logs unhandled errors; the logging handler captures their type.
-        raise
-    if response.status>=500 and response.headers.get("X-Game-Paused")!="1":
-        ops_monitor.error("web",f"HTTP {response.status}")
-    return response
+    finally:
+        if request.path.startswith("/api/") and request.path!="/api/admin/operations":
+            ops_monitor.duration("web",time.monotonic()-started,ok)
 
 async def index_handler(request):
     resp = web.FileResponse("index.html")
@@ -5177,6 +5206,11 @@ async def operational_alert_loop():
         await asyncio.sleep(240)
 
 
+async def database_health_loop():
+    while True:
+        await asyncio.to_thread(ops_monitor.probe_database,get_db)
+        await asyncio.sleep(30)
+
 async def main():
     logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
     try:
@@ -5241,6 +5275,17 @@ async def main():
             return res
         finally:operation_context.reset(token)
 
+    async def performance_guard(handler,event,data):
+        started=time.monotonic();ok=False
+        try:
+            result=await handler(event,data)
+            ok=True
+            return result
+        finally:
+            ops_monitor.duration("bot",time.monotonic()-started,ok)
+
+    dp.message.outer_middleware(performance_guard)
+    dp.callback_query.outer_middleware(performance_guard)
     dp.message.outer_middleware(maintenance_guard)
     dp.callback_query.outer_middleware(maintenance_guard)
     dp.message.middleware(activity_guard)
@@ -5267,7 +5312,8 @@ async def main():
         community_delivery_loop(),
         rarity_snapshot_loop(),
         operations_loop(),
-        operational_alert_loop()
+        operational_alert_loop(),
+        database_health_loop()
     )
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@ import ast
 import asyncio
 import io
 import logging
+import re
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from zipfile import ZipFile
@@ -49,7 +51,10 @@ class PreviewTest(unittest.TestCase):
         # Compile exactly the actual handler without importing/starting the Telegram bot.
         tree=ast.parse(Path("bot.py").read_text())
         node=next(n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name=="winter_image")
-        env={"web":web,"preview_for":preview_for,"ART_VERSION":ART_VERSION,"logging":logging}
+        test_slug="n"+"a"*20
+        async def run(call,*args):return call(*args)
+        router=SimpleNamespace(winter_run_db=run,case_art=lambda slug:preview_for("instantramen") if slug==test_slug else None)
+        env={"web":web,"preview_for":preview_for,"ART_VERSION":ART_VERSION,"logging":logging,"re":re,"winter_router":router}
         exec(compile(ast.Module(body=[node],type_ignores=[]),"bot.py","exec"),env)
         class Request:
             query={"v":ART_VERSION}
@@ -62,8 +67,11 @@ class PreviewTest(unittest.TestCase):
                 self.assertEqual(response.content_type,"image/webp")
                 self.assertIn("immutable",response.headers["Cache-Control"])
                 self.assertEqual(response.body,preview_for(slug))
-            with self.assertRaises(web.HTTPNotFound):
-                await route(Request("unknown"))
+            response=await route(Request(test_slug))
+            self.assertEqual(response.body,preview_for("instantramen"))
+            self.assertEqual(response.content_type,"image/webp")
+            for slug in ("unknown","n"+"b"*20):
+                with self.assertRaises(web.HTTPNotFound):await route(Request(slug))
         asyncio.run(check())
 
 if __name__=="__main__":

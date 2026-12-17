@@ -4,8 +4,10 @@ import json
 import random
 import asyncio
 import threading
+import time
 from html import escape as html_escape
 from game_dashboard import reward_settings, daily_xp
+import case_catalog as cc
 from community_hub import news_notifications
 from cosmetic_style import (BACKGROUNDS, collectible_traits, decorate, trait_text, style_state, change_style, normalize_art, render_card)
 from collectibles import (MAX_PRICE, FEE_PERCENT, PAGE_SIZE, ALBUM_XP,
@@ -84,6 +86,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                 CREATE INDEX IF NOT EXISTS fp_items_market_tier ON fp_chat_items(tier,listed_at DESC,id DESC) WHERE NOT sold AND market_price IS NOT NULL;
                 CREATE INDEX IF NOT EXISTS fp_market_sales_seller ON fp_market_sales(seller_id);
                 CREATE INDEX IF NOT EXISTS fp_market_sales_buyer ON fp_market_sales(buyer_id);""")
+                c.execute(cc.SCHEMA)
                 db.commit()
                 schema_ready = True
             except Exception:
@@ -105,6 +108,26 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             raise
         finally:
             db.close()
+    def case_definitions():
+        with tx() as c:return cc.snapshot(c)[1]
+
+    def case_labels():
+        return cc.labels(case_definitions())
+
+    def case_art(slug):
+        from nft_art import preview_for
+        image=preview_for(slug)
+        if image is not None:return image
+        with tx() as c:return cc.custom_preview(c,slug)
+
+    def case_admin_read():
+        with tx() as c:return cc.admin_view(c)
+
+    def case_admin_save(actor,payload):
+        with tx() as c:
+            cc.admin_save(c,actor,payload)
+            return cc.admin_view(c)
+
     def kb(rows):
         return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=t,callback_data=d) for t,d in row] for row in rows])
     def player(c,u,lock=True):
@@ -143,7 +166,6 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     art_cache={}
     art_locks={}
     async def gift_card(m,slug,caption,markup,traits=None):
-        from nft_art import preview_for
         from aiogram.types import BufferedInputFile
         label=caption+(("\n"+trait_text(traits)) if traits else "")+"\n🖼 Игровой коллекционный предмет"
         cache_key=(slug,traits["code"] if traits else None)
@@ -157,7 +179,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             art=art_cache.get(slug)
             if not art:
                 try:
-                    data=await asyncio.to_thread(preview_for,slug)
+                    data=await run_db(case_art,slug)
                     art=await asyncio.to_thread(normalize_art,data) if data else None
                 except (OSError,ValueError):
                     art=None
@@ -249,11 +271,17 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     @r.message(F.text=="🔑 Кейсы",F.chat.type=="private")
     async def cases(m):
         await case_menu(m,m.from_user.id)
-    async def case_menu(m,u):
+    def case_menu_data(u):
         with tx() as c:
+            cases=cc.snapshot(c)[1]
             c.execute("SELECT tier,n FROM fp_chat_keys WHERE uid=%s",(u,))
-            counts=dict(c.fetchall())
-        await m.answer("🔑 Коллекционные кейсы",reply_markup=kb([[(f"{LABELS[t]} • {counts.get(t,0)}",f"fp:open:{t}")] for t in TIERS]))
+            return cases,dict(c.fetchall())
+
+    async def case_menu(m,u):
+        definitions,counts=await run_db(case_menu_data,u)
+        active=cc.active_catalog(definitions)
+        rows=[[(f"{definitions[t]['label']} • {counts.get(t,0)}",f"fp:open:{t}")] for t in active]
+        await m.answer("🔑 Коллекционные кейсы",reply_markup=kb(rows))
     def inventory_page(u,page):
         with tx() as c:
             c.execute("SELECT COUNT(*) FROM fp_chat_items WHERE uid=%s AND NOT sold",(u,))
@@ -270,19 +298,22 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         await m.answer(f"🎒 ИНВЕНТАРЬ • {total} NFT\n"+("Выберите предмет, чтобы управлять им." if items else "У вас пока нет коллекционных предметов."),reply_markup=kb(rows))
     @r.message(F.text=="🎒 Инвентарь",F.chat.type=="private")
     async def inv(m): await inventory(m,m.from_user.id)
-    def drop_text(t,total,left):
-        return f"🎁 РАЗДАЧА КЛЮЧЕЙ!\n🔑 Тип: {LABELS[t]}\n📦 Осталось: {left} из {total}\n👤 Один ключ на игрока." + ("\n✅ Раздача завершена." if not left else "")
+    def drop_text(label,total,left):
+        return f"🎁 РАЗДАЧА КЛЮЧЕЙ!\n🔑 Тип: {label}\n📦 Осталось: {left} из {total}\n👤 Один ключ на игрока." + ("\n✅ Раздача завершена." if not left else "")
     @r.message(Command("keydrop"))
     async def keydrop(m):
         if not m.from_user or m.from_user.id not in admin_ids: return
         p=m.text.split()
-        if len(p)!=3 or p[1].lower() not in CAT or not p[2].isascii() or not p[2].isdigit() or len(p[2])>5 or not 1<=int(p[2])<=10000:
-            await m.answer("Формат: /keydrop legendary 100\nТипы: "+", ".join(TIERS)); return
+        definitions=await run_db(case_definitions)
+        if len(p)!=3 or p[1].lower() not in definitions or not p[2].isascii() or not p[2].isdigit() or len(p[2])>5 or not 1<=int(p[2])<=10000:
+            await m.answer("Формат: /keydrop legendary 100\nТипы: "+", ".join(definitions)); return
         t,total=p[1].lower(),int(p[2])
+        if definitions[t]["end"] is not None and definitions[t]["end"]<=time.time():
+            await m.answer("Коллекция завершена.");return
         with tx() as c:
             c.execute("INSERT INTO fp_keydrops(tier,total,remaining,chat_id) VALUES(%s,%s,%s,%s) RETURNING id",(t,total,total,m.chat.id))
             d=c.fetchone()[0]
-        await m.answer(drop_text(t,total,total),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]))
+        await m.answer(drop_text(definitions[t]["label"],total,total),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]))
     @r.callback_query(F.data.regexp(r"^keydrop:[0-9]{1,18}$"))
     async def keydrop_claim(q):
         if not q.message: return
@@ -294,9 +325,12 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             status="Раздача не найдена."
             if row:
                 t,total,left=row
+                definition=cc.snapshot(c)[1].get(t)
+                label=definition["label"] if definition else t
                 c.execute("SELECT 1 FROM fp_keydrop_claims WHERE drop_id=%s AND uid=%s",(d,u))
                 if c.fetchone(): status="Вы уже получили ключ."
                 elif not left: status="Все ключи разобраны."
+                elif not definition or (definition["end"] is not None and definition["end"]<=time.time()): status="Коллекция завершена."
                 else:
                     c.execute("SELECT 1 FROM users WHERE user_id=%s",(u,))
                     if not c.fetchone(): status="Сначала зарегистрируйтесь через /start в личке бота."
@@ -305,26 +339,29 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                         key(c,u,t)
                         c.execute("UPDATE fp_keydrops SET remaining=remaining-1 WHERE id=%s",(d,))
                         left-=1
-                        status="✅ Получен ключ: "+LABELS[t]
+                        status="✅ Получен ключ: "+label
         await q.answer(status,show_alert=True)
         if row:
             try:
-                await q.message.edit_text(drop_text(t,total,left),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]) if left else None)
+                await q.message.edit_text(drop_text(label,total,left),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]) if left else None)
             except TelegramAPIError:
                 pass
     @r.message(Command("fpkeys"),F.chat.type=="private")
     async def admin_keys(m):
         if m.from_user.id not in admin_ids: return
         parts=m.text.split()
-        if len(parts)!=4 or parts[2] not in CAT or not parts[3].isdigit() or not 1<=int(parts[3])<=10000:
-            await m.answer("Формат: /fpkeys @username common 5\nТипы: "+", ".join(TIERS)); return
+        definitions=await run_db(case_definitions)
+        if len(parts)!=4 or parts[2] not in definitions or not parts[3].isdigit() or not 1<=int(parts[3])<=10000:
+            await m.answer("Формат: /fpkeys @username common 5\nТипы: "+", ".join(definitions)); return
+        if definitions[parts[2]]["end"] is not None and definitions[parts[2]]["end"]<=time.time():
+            await m.answer("Коллекция завершена.");return
         target=parts[1].lstrip("@")
         with tx() as c:
             if target.isdigit(): c.execute("SELECT user_id FROM users WHERE user_id=%s",(int(target),))
             else: c.execute("SELECT user_id FROM users WHERE LOWER(username)=LOWER(%s)",(target,))
             row=c.fetchone()
             if row: key(c,row[0],parts[2],int(parts[3]))
-        await m.answer("✅ Ключи выданы: "+LABELS[parts[2]]+" ×"+parts[3] if row else "Игрок не найден")
+        await m.answer("✅ Ключи выданы: "+definitions[parts[2]]["label"]+" ×"+parts[3] if row else "Игрок не найден")
     @r.message(Command("flippypass_grant"),F.chat.type=="private")
     async def grant(m):
         owner=os.getenv("FLIPPY_OWNER_ID","")
@@ -409,13 +446,19 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             async def answer_photo(self,*args,**kwargs): return await q.bot.send_photo(d["target"],*args,**kwargs)
             async def answer(self,*args,**kwargs): return await q.bot.send_message(d["target"],*args,**kwargs)
         try:
-            await gift_card(Recipient(),row[5],f"🎁 Вам подарили NFT!\nОт: {q.from_user.full_name}\n{row[0]} #{row[1]}\n{LABELS[row[3]]}\nФон: {row[4]}\nЦена: {money(row[2])} ¢\nЭтот NFT добавлен в ваш инвентарь.",None,collectible_traits(row[5],row[1],row[4]))
+            labels=await run_db(case_labels)
+            await gift_card(Recipient(),row[5],f"🎁 Вам подарили NFT!\nОт: {q.from_user.full_name}\n{row[0]} #{row[1]}\n{labels.get(row[3],row[3])}\nФон: {row[4]}\nЦена: {money(row[2])} ¢\nЭтот NFT добавлен в ваш инвентарь.",None,collectible_traits(row[5],row[1],row[4]))
         except TelegramAPIError:
             await q.message.answer("NFT передан, но уведомление получателю не доставлено.")
-    def profile_data(c,u,items,xp):
+    def profile_data(c,u,items,xp,definitions=None):
+        definitions=cc.snapshot(c)[1] if definitions is None else definitions
         for item in items:decorate(item)
         c.execute("SELECT tier FROM fp_album_claims WHERE uid=%s",(u,))
-        album=album_state(CAT,items,{row[0] for row in c.fetchall()})
+        claimed={row[0] for row in c.fetchall()}
+        album=album_state(cc.album_catalog(definitions,(i["tier"] for i in items),claimed),items,claimed,cc.xp_for(definitions))
+        for a in album:
+            d=definitions[a["tier"]]
+            a.update(label=d["label"],end=d["end"],active=cc.is_open(d))
         c.execute("SELECT p.favorite_id,s.theme,s.frame,s.title FROM (SELECT %s::bigint AS uid) u LEFT JOIN fp_profiles p ON p.uid=u.uid LEFT JOIN fp_profile_style s ON s.uid=u.uid",(u,))
         row=c.fetchone()
         favorite=next((i for i in items if row and i["id"]==row[0]),None)
@@ -449,7 +492,10 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             c.execute("SELECT COUNT(*),COUNT(DISTINCT slug),COALESCE(SUM(price),0) FROM fp_chat_items WHERE uid=%s AND NOT sold",(u,))
             count,unique,value=c.fetchone()
             c.execute("SELECT tier FROM fp_album_claims WHERE uid=%s",(u,))
-            claimed=[x[0] for x in c.fetchall() if x[0] in CAT]
+            claimed=[x[0] for x in c.fetchall()]
+            definitions=cc.snapshot(c)[1]
+            c.execute("SELECT DISTINCT tier FROM fp_chat_items WHERE uid=%s AND NOT sold",(u,))
+            collection_catalog=cc.album_catalog(definitions,(x[0] for x in c.fetchall()),claimed)
             st=style_state(row[2:] if row[2] else None,len(claimed),profile_title([{"claimed":True} for _ in claimed]))
             c.execute("""SELECT i.slug,i.name,i.serial,i.tier,i.background FROM fp_profiles p
                 JOIN fp_chat_items i ON i.id=p.favorite_id AND i.uid=p.uid
@@ -458,7 +504,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             favorite=decorate(dict(zip(("slug","name","serial","tier","background"),favorite))) if favorite else None
             return dict(id=str(u),display_name=row[0] or row[1] or "Игрок",
                 title=st["display_title"],style={k:st[k] for k in ("theme","frame","theme_icon","display_title")},
-                nft_count=count,unique_count=unique,catalog_count=sum(len(group) for group in CAT.values()),nft_value=str(value),favorite=favorite)
+                nft_count=count,unique_count=unique,catalog_count=sum(len(group) for group in collection_catalog.values()),nft_value=str(value),favorite=favorite)
 
     def market_page(u,tier="all",page=0):
         if tier=="categories":
@@ -470,14 +516,14 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                 records=c.fetchall()
             return dict(tier="categories",counts={t:n for t,n,_ in records},
                         mine=sum(n for _,_,n in records),total=sum(n for _,n,_ in records),fee=FEE_PERCENT)
-        if tier not in ("all","mine",*TIERS):
-            tier="all"
         with tx() as c:
+            definitions=cc.snapshot(c)[1]
+            if tier not in ("all","mine",*definitions):tier="all"
             where="NOT i.sold AND i.market_price IS NOT NULL AND COALESCE(s.banned,0)=0"
             params=[]
             if tier=="mine":
                 where+=" AND i.uid=%s"; params.append(u)
-            elif tier in TIERS:
+            elif tier in definitions:
                 where+=" AND i.tier=%s"; params.append(tier)
             join=" FROM fp_chat_items i JOIN users s ON s.user_id=i.uid WHERE "+where
             c.execute("SELECT COUNT(*)"+join,params)
@@ -523,18 +569,20 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             await remove_market_message(m)
 
     async def market_view(m,u,tier="all",page=0,edit=False,notice=None):
-        if tier not in ("mine",*TIERS):
+        labels=await run_db(case_labels)
+        tiers=list(labels)
+        if tier not in ("mine",*tiers):
             data=await run_db(market_page,u,"categories",0)
             counts=data["counts"]
             rows=[]
-            for j in range(0,len(TIERS),2):
-                rows.append([(f"{LABELS[t]} · {counts.get(t,0)}",f"fp:market:{t}:0") for t in TIERS[j:j+2]])
+            for j in range(0,len(tiers),2):
+                rows.append([(f"{labels[t]} · {counts.get(t,0)}",f"fp:market:{t}:0") for t in tiers[j:j+2]])
             rows.extend([[(f"📦 Мои лоты · {data['mine']}","fp:market:mine:0")],
                          [("＋ Выставить NFT","fp:inv")]])
             text=f"<b>🛒 NFT-МАРКЕТ</b>\n\n💎 {market_lots_label(data['total'])} на рынке\nВыберите редкость NFT.\n\n<i>Комиссия продавца: {FEE_PERCENT}%</i>"
         else:
             data=await run_db(market_page,u,tier,page)
-            label="📦 Мои лоты" if tier=="mine" else LABELS[tier]
+            label="📦 Мои лоты" if tier=="mine" else html_escape(labels[tier])
             text=f"<b>{label}</b>\n🛒 NFT-маркет\n\n{market_lots_label(data['total'])}"
             if data["items"]:
                 text+=" · Страница "+str(data["page"]+1)+"/"+str(data["pages"]) if data["pages"]>1 else ""
@@ -553,17 +601,18 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     async def album_view(m,u,tier=None):
         profile,album=await run_db(profile_summary,u)
-        if tier in CAT:
+        if any(a["tier"]==tier for a in album):
             a=next(a for a in album if a["tier"]==tier)
             filled=10*a["owned"]//max(1,a["total"])
-            text=f"📚 {LABELS[tier]}\nСобрано {a['owned']}/{a['total']}\n"+"▰"*filled+"▱"*(10-filled)+"\n\n"+"\n".join(("✅ " if i["owned"] else "◻️ ")+i["name"]+(" (зачтён старый NFT)" if i["legacy_credit"] else "") for i in a["items"])
+            text=f"📚 {a['label']}\nСобрано {a['owned']}/{a['total']}\n"+"▰"*filled+"▱"*(10-filled)+"\n\n"+"\n".join(("✅ " if i["owned"] else "◻️ ")+i["name"]+(" (зачтён старый NFT)" if i["legacy_credit"] else "") for i in a["items"])
+            if a["end"] is not None: text+="\n"+("🎟 Временная коллекция" if a["active"] else "🏁 Выпуск завершён")
             text+=f"\n\nНаграда: +{a['xp']} XP"+(" • получена" if a["claimed"] else "")
             rows=[]
             if a["owned"]==a["total"] and not a["claimed"]: rows.append([("🎁 Забрать XP",f"fp:album_claim:{tier}")])
             rows.append([("◀ Все коллекции","fp:album"),("🛒 Маркет",f"fp:market:{tier}:0")])
         else:
             text=f"📚 АЛЬБОМ КОЛЛЕКЦИЙ\nУникальные NFT: {profile['unique_count']}/{profile['catalog_count']}\nСоберите все предметы одного типа. Награда за каждую коллекцию выдаётся один раз, предметы сохраняются.\n"
-            rows=[[(f"{'🏆 ' if a['claimed'] else ''}{LABELS[a['tier']]} • {a['owned']}/{a['total']}",f"fp:album:{a['tier']}")] for a in album]
+            rows=[[(f"{'🏆 ' if a['claimed'] else ''}{a['label']} • {a['owned']}/{a['total']}",f"fp:album:{a['tier']}")] for a in album]
             rows.append([("🛒 NFT-маркет","fp:market:all:0"),("🎒 Инвентарь","fp:inv")])
         await m.answer(text,reply_markup=kb(rows))
 
@@ -595,7 +644,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         i=int(a[2]); u=q.from_user.id
         await q.answer()
         row=await run_db(market_item,u,i)
-        origin=a[3] if len(a)>4 and a[3] in ("mine",*TIERS) else (row[3] if row else "all")
+        labels=await run_db(case_labels)
+        origin=a[3] if len(a)>4 and a[3] in ("mine",*labels) else (row[3] if row else "all")
         page=int(a[4]) if len(a)>4 and a[4].isdigit() else 0
         if not row:
             await market_view(q.message,u,origin,page,edit=True,notice="Лот больше недоступен.")
@@ -603,7 +653,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         slug,name,serial,tier,bg,price,seller,username=row
         rows=[[("Снять с рынка",f"fp:unlist:{i}:{origin}:{page}")]] if seller==u else [[(f"Купить за {money(price)} ¢",f"fp:buy:{i}:{price}:{origin}:{page}")]]
         rows.append([("← К лотам",f"fp:market:{origin}:{page}")])
-        caption=f"💎 {name} #{serial}\n{LABELS[tier]} · {bg}\n\n💰 {money(price)} ¢\nПродавец: {'Вы' if seller==u else username or 'Игрок'}"
+        caption=f"💎 {name} #{serial}\n{labels.get(tier,tier)} · {bg}\n\n💰 {money(price)} ¢\nПродавец: {'Вы' if seller==u else username or 'Игрок'}"
         sent=await gift_card(q.message,slug,caption,kb(rows),collectible_traits(slug,serial,bg))
         if sent:
             await remove_market_message(q.message)
@@ -695,7 +745,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         if op=="page":
             await show(q.message,u,max(0,min(9,int(a[2]))),edit=True); return
         if op=="admin_keys":
-            if u in admin_ids: await q.message.answer("🔑 Выдача ключей\n/fpkeys @username common 5\nТипы: "+", ".join(TIERS))
+            if u in admin_ids: await q.message.answer("🔑 Выдача ключей\n/fpkeys @username common 5\nТипы: "+", ".join(await run_db(case_labels)))
             return
         if op=="info": return
         if op=="cases":
@@ -719,16 +769,18 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             return
         if (op=="buy" and len(a)==6) or (op=="unlist" and len(a)==5):
             origin,page=a[-2:]
-            if origin in ("mine",*TIERS) and page.isdigit():
+            if origin in ("mine",*(await run_db(case_labels))) and page.isdigit():
                 await market_view(q.message,u,origin,int(page),edit=True,notice=result)
                 return
         if winner:
             t,name=winner
             try:
+                definitions=await run_db(case_definitions)
+                pool=definitions.get(t,{}).get("items") or [{"name":name}]
                 spin=await q.message.answer("❄️ Открываем кейс…")
                 for j,delay in enumerate([0.8,1.0,1.2,1.5]):
                     await asyncio.sleep(delay)
-                    names=[random.choice(CAT[t])["name"] for _ in range(3)]
+                    names=[random.choice(pool)["name"] for _ in range(3)]
                     if j==3: names[1]=name
                     await spin.edit_text(f"❄️ ЗИМНЯЯ РУЛЕТКА • {j+1}/4\n╭──────────────╮\n   {names[0]}\n▶ {names[1]} ◀\n   {names[2]}\n╰──────────────╯")
                 await asyncio.sleep(0.7)
@@ -750,7 +802,11 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             if op=="style":
                 result=change_style(c,u,a[2],a[3])
             elif op in ("list","unlist","buy","album_claim","favorite"):
-                result=collectible_mutate(c,u,op,a,CAT)
+                if op=="album_claim":
+                    definitions=cc.snapshot(c)[1]
+                    catalog={t:d["items"] for t,d in definitions.items() if d["start"] is None or time.time()>=d["start"]}
+                    result=collectible_mutate(c,u,op,a,catalog,cc.xp_for(definitions))
+                else:result=collectible_mutate(c,u,op,a,CAT)
             elif op=="daily":
                 cal=calendar_state(c,u,last)
                 if cal["claimed"]>=31: return "Все 31 награда получены",None,None,None
@@ -797,14 +853,17 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                             c.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(cash(l,premium),u))
                             if c.rowcount!=1: raise RuntimeError("User not registered")
                         result="🎁 Получено: "+reward(l,premium)
-            elif op=="open" and a[2] in CAT:
+            elif op=="open":
                 t=a[2]
+                definition=cc.snapshot(c)[1].get(t)
+                if not definition or not cc.is_open(definition):return "Кейс недоступен: событие ещё не началось или завершилось.",None,None,None
+                pool=definition["items"]
                 c.execute("UPDATE fp_chat_keys SET n=n-1 WHERE uid=%s AND tier=%s AND n>0 RETURNING n",(u,t))
                 if not c.fetchone():
                     result="🔒 Нет ключа этого типа. Получи ключ в календаре или пассе."
                     markup=kb([[("📅 Календарь","fp:calendar"),("❄️ Пасс","fp:page:0")]])
                 else:
-                    item=random.choices(CAT[t],weights=[i["weight"] for i in CAT[t]])[0]
+                    item=random.choices(pool,weights=[i["weight"] for i in pool])[0]
                     c.execute("INSERT INTO fp_chat_serial VALUES(%s,1) ON CONFLICT(slug) DO UPDATE SET n=fp_chat_serial.n+1 RETURNING n",(item["slug"],))
                     serial=c.fetchone()[0]
                     bg=random.choice(tuple(BACKGROUNDS))
@@ -814,7 +873,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     if t!="common": event(c,u,"rare_drop")
                     winner=(t,item["name"],i)
                     photo_slug=(item["slug"],serial,bg)
-                    result=f"🎁 {item['name']} #{serial}\nРедкость: {LABELS[t]}\nФон: {bg}\nЦена: {money(item['price'])} ¢"
+                    result=f"🎁 {item['name']} #{serial}\nРедкость: {definition['label']}\nФон: {bg}\nЦена: {money(item['price'])} ¢"
                     markup=kb([[("🛒 Выставить",f"fp:list_start:{i}"),("💰 Продать боту",f"fp:sell:{i}")],[("⭐ В профиль",f"fp:favorite:{i}"),("🎒 Инвентарь","fp:inv")]])
             elif op in ("item","sell"):
                 i=int(a[2])
@@ -833,7 +892,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     row=c.fetchone()
                     if row:
                         photo_slug=(row[5],row[1],row[4])
-                        result=f"{row[0]} #{row[1]}\n{LABELS[row[3]]}\nФон: {row[4]}\nЦена: {money(row[2])} ¢"
+                        labels=cc.labels(cc.snapshot(c)[1])
+                        result=f"{row[0]} #{row[1]}\n{labels.get(row[3],row[3])}\nФон: {row[4]}\nЦена: {money(row[2])} ¢"
                         if row[6]:
                             result+=f"\n🛒 На рынке: {money(row[6])} ¢"
                             markup=kb([[("Снять с рынка",f"fp:unlist:{i}")],[("⭐ В профиль",f"fp:favorite:{i}")]])
@@ -879,13 +939,18 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             counts=dict(c.fetchall())
             c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
             done=[x[0] for x in c.fetchall()]
-            profile,album=profile_data(c,u,items,xp)
+            definitions=cc.snapshot(c)[1]
+            profile,album=profile_data(c,u,items,xp,definitions)
             cal=calendar_state(c,u,last)
             settings=reward_settings(c)
             cal["reward_xp"]=daily_xp(settings,p)
             cal["event"]=settings["event_name"] if settings["event_active"] else ""
             feed=notifications(c,u,cal)
-        return dict(profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=CAT,labels=LABELS,quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
+        return dict(profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=cc.active_catalog(definitions),labels=cc.labels(definitions),case_events={t:{"start":d["start"],"end":d["end"],"active":cc.is_open(d)} for t,d in definitions.items() if d["start"] is not None},quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
+    r.case_admin_read=case_admin_read
+    r.case_admin_save=case_admin_save
+    r.case_definitions=case_definitions
+    r.case_art=case_art
     r.winter_initialize=initialize
     r.winter_run_db=run_db
     r.winter_market=market_page

@@ -14,6 +14,7 @@ base.traits.rarity={score:82,total:100,at:1760000000,components:{background:{per
 let opsState={maintenance:false,features:{cases:true,market:true},alerts:false};
 let home=['pass','cases','calendar','market','collections','search','history','records'];
 let jobs=[],seen=[];
+let caseDefinitions={revision:0,now:Math.floor(Date.now()/1000),cases:[{tier:'common',label:'Обычный',start:null,end:null,xp:300,items:[{slug:'star',name:'Звезда',price:1000,weight:3},{slug:'moon',name:'Луна',price:2000,weight:1}]}]};
 const feeds=[{id:'transfer:44',kind:'transfer',title:'Получен перевод',body:'1000 ¢',at:1760000000},{id:'news:2',kind:'news',title:'Новости',body:'<Обновление>',at:1760000001}];
 const hist={rows:[{id:'1',source:'transfer_money',balance_delta:'9223372036854775807',coins_delta:'-1',balance_after:'9223372036854775807',coins_after:'2',at:1760000000}],next:null};
 const c=vm.createContext({console,URLSearchParams,location:{search:''},document:docs,window:{Telegram:{WebApp:{initData:'mock',initDataUnsafe:{user:{id:7}}}},matchMedia:()=>({matches:false})},localStorage:{getItem:k=>prefs[k],setItem:(k,v)=>prefs[k]=v},we,wm:x=>x+' ¢',wi:x=>x.name,winterState:state,winterView:'cases',winterBusy:false,winterRender(){},winterCase(){},winterShow(){},winterRequest(){},winterProfile(){},winterMainCases(){},switchNavTab(){},openAdminModal(){},closeAdminModal(){},userMedals:'',userBalance:0,userCoins:0,webIsAdmin:true,boostMusicOn:false,boostMusicSet(){},setTimeout:()=>1,clearTimeout:()=>{},confirm:()=>true,
@@ -45,6 +46,11 @@ fetch:async(url,opts)=>{
   if(mode==='settings'){if(body){if(body.kind==='feature')opsState.features[body.payload.key]=body.payload.enabled;else opsState[body.kind]=body.payload.enabled}data={settings:opsState,features}}
   if(mode==='schedule'){if(body)jobs.push({id:'1',kind:body.kind,payload:body.payload,status:'pending',at:body.at,actor:'7'});data={jobs,features}}
   if(mode==='cancel'){jobs[0].status='cancelled';data={jobs}}
+  if(mode==='cases'){
+   if(body){assert.equal(body.revision,caseDefinitions.revision);const current=caseDefinitions.cases.find(x=>x.tier===body.tier);if(current){current.items=body.items.map(i=>({...i,price:Number(i.price),weight:Number(i.weight)}))}else{assert.equal(body.tier,'new');caseDefinitions.cases.push({...body,tier:'e1234567890',label:'🎟 '+body.label,items:body.items.map(i=>({...i,slug:'n'+'a'.repeat(20),price:Number(i.price),weight:Number(i.weight)}))})}caseDefinitions.revision++}
+   data=caseDefinitions;
+  }
+  if(mode==='performance')data={database:{status:'ok',ms:12.5,at:Math.floor(Date.now()/1000)},latency:{bot:{count:4,avg:100,p95:200,max:200,errors:0},web:{count:5,avg:20,p95:45,max:45,errors:0}},uptime:120};
   if(mode==='duplicates')data={duplicates:[{slug:'<star>',serial:'12',ids:['1','2'],count:2}],counters:[]};
  }
  if(path==='/api/admin/dashboard'){
@@ -105,6 +111,15 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  run("adminTab='schedule'");await run('loadAdminStats()');we('ops-kind').value='news';run('scheduleFields()');we('ops-title').value='Праздник';we('ops-text').value='Тест';we('ops-at').value=new Date(Date.now()+120000-60000*new Date().getTimezoneOffset()).toISOString().slice(0,16);await run('saveOpsSchedule()');assert.equal(jobs.length,1);assert.equal(jobs[0].status,'pending');await run("cancelOpsSchedule('1')");assert.equal(jobs[0].status,'cancelled');
  run("adminTab='duplicates'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/&lt;star&gt;/);
  run("adminTab='backup'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/Создать и скачать/);
+ run("adminTab='cases'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/Редактор NFT-кейсов/);
+ run("editCase('common')");assert.match(we('case-admin-editor').innerHTML,/Сохранить/);assert.match(we('case-chance-0').textContent,/75%/);
+ run("caseDraft.items[0].price='1234';caseDraft.items[0].weight='1';updateCaseChances()");assert.match(we('case-chance-0').textContent,/50%/);
+ await run('saveCaseDraft()');assert.equal(caseDefinitions.cases[0].items[0].price,1234);assert.equal(caseDefinitions.revision,1);
+ run("adminTab='collections'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/Создать коллекцию/);
+ run("editCase('new');caseDraft.label='Новый выпуск';caseDraft.items[0].name='Новый NFT';caseDraft.items[0].image='dGVzdA=='");await run('saveCaseDraft()');
+ assert.match(we('admin-stats-body').innerHTML,/e1234567890/);assert.equal(caseDefinitions.revision,2);
+ run("adminTab='performance'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/PostgreSQL/);assert.match(we('admin-stats-body').innerHTML,/Работает/);assert.match(we('admin-stats-body').innerHTML,/95% быстрее/);
+
  console.log('New operations UI workflows passed.');
  console.log('Previous dashboard flows + settings/theme persistence, news, voting, subscriptions, daily summary, records, rarity and unique reveal passed.');
 

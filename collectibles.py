@@ -42,7 +42,8 @@ def album_owned_slugs(tier, slugs):
                     if t == tier and old in slugs}
 
 
-def album_state(catalog, items, claimed):
+def album_state(catalog, items, claimed, xp_by_tier=None):
+    xp_by_tier=ALBUM_XP if xp_by_tier is None else xp_by_tier
     owned = {(i["tier"], i["slug"]) for i in items}
     result = []
     for tier, group in catalog.items():
@@ -53,7 +54,7 @@ def album_state(catalog, items, claimed):
                    "legacy_credit": i["slug"] in credited and i["slug"] not in actual}
                   for i in group]
         result.append({"tier": tier, "owned": sum(i["owned"] for i in stamps),
-                       "total": len(group), "claimed": tier in claimed, "xp": ALBUM_XP[tier],
+                       "total": len(group), "claimed": tier in claimed, "xp": xp_by_tier[tier],
                        "items": stamps})
     return result
 
@@ -69,7 +70,8 @@ def format_money(n):
     return f"{n:,}".replace(",", " ")
 
 
-def collectible_mutate(c,u,op,a,catalog):
+def collectible_mutate(c,u,op,a,catalog,xp_by_tier=None):
+    xp_by_tier=ALBUM_XP if xp_by_tier is None else xp_by_tier
     if op=="album_claim":
         t=a[2]
         if t not in catalog: return "Коллекция не найдена."
@@ -81,8 +83,8 @@ def collectible_mutate(c,u,op,a,catalog):
             return "Соберите все уникальные NFT этой коллекции."
         c.execute("INSERT INTO fp_album_claims(uid,tier) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING uid",(u,t))
         if not c.fetchone(): return "Награда уже получена."
-        c.execute("UPDATE fp_chat_players SET xp=xp+%s WHERE uid=%s",(ALBUM_XP[t],u))
-        return f"🏆 Коллекция собрана! +{ALBUM_XP[t]} XP. Предметы остались у вас."
+        c.execute("UPDATE fp_chat_players SET xp=xp+%s WHERE uid=%s",(xp_by_tier[t],u))
+        return f"🏆 Коллекция собрана! +{xp_by_tier[t]} XP. Предметы остались у вас."
     i=int(a[2])
     if op=="favorite":
         if i:

@@ -14,6 +14,9 @@ class OpsMonitor:
         self.errors=deque(maxlen=30)
         self.total_errors=0
         self.last_cleanup=0
+        self.latencies={source:deque(maxlen=2000) for source in ("bot","web")}
+        self.db_health={"status":"pending","ms":None,"at":None}
+        self.db_probe_lock=threading.Lock()
 
     def touch(self, uid, source):
         now=self.now()
@@ -30,6 +33,42 @@ class OpsMonitor:
             self.total_errors+=1
             # Never store raw exception messages, URLs, user identifiers or tokens.
             self.errors.append(dict(at=int(self.now()),source=str(source)[:80],kind=str(kind)[:80]))
+
+    def duration(self,source,seconds,ok=True):
+        if source not in self.latencies:return
+        with self.lock:
+            self.latencies[source].append((self.now(),round(max(0,seconds)*1000,1),bool(ok)))
+
+    def performance(self):
+        now=self.now()
+        with self.lock:
+            result={}
+            for source,rows in self.latencies.items():
+                recent=[(ms,ok) for at,ms,ok in rows if at>=now-300]
+                timings=sorted(ms for ms,_ in recent)
+                n=len(timings)
+                result[source]={"count":n,"avg":round(sum(timings)/n,1) if n else None,
+                                "p95":timings[max(0,(95*n+99)//100-1)] if n else None,
+                                "max":timings[-1] if n else None,"errors":sum(not ok for _,ok in recent)}
+            return {"window_seconds":300,"latency":result,"database":dict(self.db_health),"uptime":max(0,int(now-self.started))}
+
+    def probe_database(self,get_db):
+        if not self.db_probe_lock.acquire(blocking=False):return
+        started=time.monotonic()
+        status="unavailable"
+        try:
+            with get_db() as db:
+                c=db.cursor()
+                c.execute("SET LOCAL statement_timeout='1500ms'")
+                c.execute("SELECT 1")
+                status="ok" if c.fetchone()==(1,) else "unavailable"
+        except Exception:
+            # Do not expose raw DB errors, credentials, hostnames or query text.
+            pass
+        finally:
+            with self.lock:
+                self.db_health={"status":status,"ms":round((time.monotonic()-started)*1000,1),"at":int(self.now())}
+            self.db_probe_lock.release()
 
     def snapshot(self):
         now=self.now()
