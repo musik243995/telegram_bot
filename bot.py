@@ -3475,10 +3475,6 @@ BP_QUEST_POOL = [
      "targets": (1_000_000, 5_000_000, 15_000_000),
      "xp": ((100, 150), (150, 225), (225, 300)),
      "bal": ((250_000, 400_000), (500_000, 700_000), (750_000, 1_000_000))},
-    {"code": "upgrade_win", "emoji": "🎯", "tpl": "Победи в апгрейдере: {t}",
-     "targets": (1, 2, 4),
-     "xp": ((100, 150), (150, 225), (225, 300)),
-     "bal": ((250_000, 400_000), (500_000, 700_000), (750_000, 1_000_000))},
     {"code": "roll_sim", "emoji": "📱", "tpl": "Сделай прокруток сим-карт: {t}",
      "targets": (1, 3, 6),
      "xp": ((100, 150), (150, 225), (225, 300)),
@@ -4415,60 +4411,9 @@ async def api_market_cancel_sim(request):
     return web.json_response({"success": True})
 
 async def api_upgrader(request):
-    try:
-        data = await request.json()
-        user_id = api_uid(request)
-        from_item_id = int(data.get("from_item_id", 0))
-        target_name = str(data.get("target_item_name", ""))
-        target_price = int(data.get("target_item_price", 0))
-        target_type = str(data.get("target_item_type", "normal"))
-    except (TypeError, ValueError):
-        return web.json_response({"error": "Некорректные данные апгрейда"}, status=400)
+    # Reject old, cached Web App requests without touching balances or inventory.
+    return web.json_response({"error": "Апгрейдер отключён"}, status=410)
 
-    electronics = {"Планшет": 50, "Телефон": 100, "Ноутбук": 150, "Хороший ПК": 250}
-    if target_type == "electronics":
-        if target_name not in electronics or electronics[target_name] != target_price:
-            return web.json_response({"error": "Недопустимая цель апгрейда"}, status=400)
-    elif target_type != "normal":
-        return web.json_response({"error": "Недопустимый тип предмета"}, status=400)
-
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT id, price, COALESCE(item_type, 'normal') FROM user_inventory WHERE id = %s AND user_id = %s AND sold = 0", (from_item_id, user_id))
-        item = cursor.fetchone()
-        if not item:
-            return web.json_response({"error": "Исходный предмет не найден"}, status=400)
-        source_type = item[2]
-        if source_type == "electronics" and target_type != "electronics":
-            return web.json_response({"error": "Электронику можно улучшать только до другой электроники за коины"}, status=400)
-        if source_type != "electronics" and target_type == "electronics":
-            return web.json_response({"error": "Обычные предметы нельзя улучшать до электроники"}, status=400)
-
-        source_price = item[1]
-        if target_price <= source_price:
-            return web.json_response({"error": "Цель должна быть дороже исходного предмета"}, status=400)
-
-        # Шанс считает сервер: (цена исхода / цена цели) * 100, максимум 100%
-        chance = (source_price / target_price) * 100
-        if chance > 100:
-            chance = 100.0
-        won = random.random() * 100 <= chance
-
-        cursor.execute("UPDATE user_inventory SET sold = 1 WHERE id = %s AND user_id = %s AND sold = 0", (from_item_id, user_id))
-        if cursor.rowcount == 0:
-            return web.json_response({"error": "Предмет уже использован"}, status=400)
-        if won:
-            cursor.execute("INSERT INTO user_inventory (user_id, item_name, price, sold, item_type) VALUES (%s, %s, %s, 0, %s)", (user_id, target_name, target_price, target_type))
-            check_achievements(cursor, user_id, {"upgrade_win"})
-            bp_bump(cursor, user_id, "upgrade_win", 1)
-        conn.commit()
-        return web.json_response({"success": True, "won": won, "chance": chance})
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 ACTIVE_CRASH_ROUNDS = {}  # user_id -> {"bet": int, "crash_point": float}
 

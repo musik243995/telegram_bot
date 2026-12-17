@@ -177,45 +177,6 @@
         .roulette-item { min-width: 90px; height: 90px; background: #1a1528; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 1.8rem; border: 1px solid #3b3363; }
         .roulette-item span { font-size: 0.7rem; margin-top: 5px; color: var(--muted); text-align: center; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 80px; }
 
-        .upgrader-wrapper { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-        .upgrader-circle-area { position: relative; width: 220px; height: 220px; margin: 10px auto 5px auto; display: flex; align-items: center; justify-content: center; }
-        .upgrader-spinner-arrow-wrap { position: absolute; inset: 0; z-index: 10; transition: transform 3.5s cubic-bezier(0.1, 0.9, 0.2, 1); pointer-events: none; }
-        .upgrader-top-arrow { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-top: 16px solid #fbbf24; filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.8)); }
-        .upgrader-svg-circle { width: 100%; height: 100%; transform: rotate(-90deg); }
-        .upgrader-circle-bg { fill: none; stroke: #20173d; stroke-width: 14; }
-        .upgrader-circle-sector { fill: none; stroke: #8b5cf6; stroke-width: 14; stroke-dasharray: 565; stroke-dashoffset: 565; }
-        .upgrader-center-info { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        .upgrader-chance-val { font-size: 2.2rem; font-weight: 900; color: #ffffff; line-height: 1; }
-        .upgrader-chance-lbl { font-size: 0.75rem; font-weight: 800; color: var(--muted); letter-spacing: 1px; margin-top: 4px; }
-        .upgrader-slots-row { display: grid; grid-template-columns: 1fr 24px 1fr; align-items: center; gap: 8px; }
-        .upgrader-card-box { background: #181230; border: 1px dashed #34285c; border-radius: 16px; padding: 16px 10px; text-align: center; min-height: 85px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.2s; }
-        .upgrader-card-box.selected { border-style: solid; border-color: #8b5cf6; background: #1e163d; box-shadow: 0 4px 15px rgba(139, 92, 246, 0.2); }
-        .upgrader-card-title { font-size: 0.7rem; font-weight: 800; color: var(--muted); letter-spacing: 0.8px; margin-bottom: 6px; text-transform: uppercase; }
-        .upgrader-card-desc { font-size: 0.85rem; font-weight: 700; color: #ffffff; }
-        .upgrader-arrow-divider { color: #ffffff; font-size: 1.2rem; text-align: center; }
-        .pct-btn-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; background: #130d28; padding: 4px; border-radius: 12px; border: 1px solid #281d4a; }
-        .pct-btn { background: transparent; border: none; color: #ffffff; padding: 10px 0; font-weight: 800; font-size: 0.95rem; border-radius: 8px; cursor: pointer; transition: 0.2s; }
-        .pct-btn.active { background: #251b47; color: #fbbf24; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
-        .slider-container { display: flex; align-items: center; gap: 12px; background: #181230; padding: 10px 14px; border-radius: 12px; border: 1px solid #281d4a; }
-        .upgrader-range { flex: 1; -webkit-appearance: none; height: 6px; border-radius: 5px; background: #2b2052; outline: none; }
-        .upgrader-range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #a78bfa; cursor: pointer; box-shadow: 0 0 10px rgba(167, 139, 250, 0.8); }
-        .slider-pct-val { font-size: 1rem; font-weight: 900; color: #ffffff; min-width: 45px; text-align: right; }
-        .fast-spin-row { display: flex; align-items: center; justify-content: center; gap: 10px; background: #130d28; padding: 8px 16px; border-radius: 30px; width: fit-content; margin: 0 auto; border: 1px solid #281d4a; }
-        .toggle-switch { position: relative; width: 44px; height: 24px; }
-        .toggle-switch input { opacity: 0; width: 0; height: 0; }
-        .toggle-slider { position: absolute; inset: 0; background-color: #2b2052; border-radius: 24px; cursor: pointer; transition: 0.3s; }
-        .toggle-slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; border-radius: 50%; transition: 0.3s; }
-        input:checked + .toggle-slider { background-color: #8b5cf6; }
-        input:checked + .toggle-slider:before { transform: translateX(20px); }
-        .fast-spin-label { font-size: 0.85rem; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 4px; }
-        .upgrader-tabs { display: grid; grid-template-columns: 1fr 1fr; background: #130d28; padding: 4px; border-radius: 12px; margin-top: 5px; border: 1px solid #281d4a; }
-        .upgrader-tab-btn { background: transparent; border: none; color: #716c96; padding: 10px; font-weight: 800; font-size: 0.85rem; border-radius: 8px; cursor: pointer; transition: 0.2s; }
-        .upgrader-tab-btn.active { background: #251b47; color: #ffffff; }
-        .upgrader-items-list { background: #181230; border-radius: 16px; padding: 12px; min-height: 140px; max-height: 220px; overflow-y: auto; border: 1px solid #281d4a; }
-        .upgrader-grid-items { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-        .upgrader-item-card { background: #110b24; border: 1px solid #2e2354; border-radius: 12px; padding: 10px; text-align: center; cursor: pointer; transition: 0.2s; }
-        .upgrader-item-card:hover { border-color: #8b5cf6; }
-        .upgrader-item-card.selected { border-color: #10b981; background: #152420; }
 
         .phone-section-wrap { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
         .phone-shop-card { background: var(--card); border: 1px solid #312e81; border-radius: 18px; padding: 16px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.4); }
@@ -272,7 +233,7 @@
         .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
         .profile-name { font-weight: 800; font-size: 1.1rem; margin-bottom: 2px; }
         .profile-subtext { color: var(--muted); font-size: 0.8rem; }
-        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .stats-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
         .stat-card { background: var(--card); border: 1px solid #231d42; border-radius: 14px; padding: 12px; }
         .stat-value { font-size: 1.2rem; font-weight: 800; color: #fff; margin-bottom: 2px; }
         .stat-label { font-size: 0.75rem; color: var(--muted); }
@@ -304,8 +265,6 @@
         .case-card, .case-details-box, .case-image-wrapper, .drop-list, .back-btn,
         .roulette-container, .roulette-item, .phone-shop-card, .sim-card-spin-box,
         .sim-inv-item, .sim-cat-card, .market-tabs, .market-item-card,
-        .upgrader-card-box, .pct-btn-group, .slider-container, .fast-spin-row,
-        .upgrader-tabs, .upgrader-items-list, .upgrader-item-card,
         .crash-container, .history-chip, .profile-card, .profile-inventory-section,
         .stat-card, .inv-item, .profile-inv-count, .empty-inv-btn, .modal-content {
             background-color: #241205;
@@ -313,23 +272,15 @@
         }
         .case-image-wrapper, .roulette-container, .history-chip { background-color: #170b01; }
         .case-details-box { background-color: #2a1506; }
-        .inv-item, .upgrader-item-card, .case-card { background-color: #1f0e03; }
-        .upgrader-card-box { border-style: dashed; }
+        .inv-item, .case-card { background-color: #1f0e03; }
         .profile-inv-count, .empty-inv-btn { background-color: #4a2408; }
         .empty-inv-btn { border-color: #8a5a20; }
 
         /* Акценты и кнопки */
         .open-btn { background: linear-gradient(135deg, #ff8c00, #d9530a); box-shadow: 0 4px 15px rgba(255, 120, 0, 0.45); }
         .case-card:active { border-color: #ff8c00; }
-        .sim-cat-card:hover, .inv-item:hover, .upgrader-item-card:hover { border-color: #ff8c00; }
-        .upgrader-card-box.selected { border-color: #ff8c00; background-color: #3a1c07; box-shadow: 0 4px 15px rgba(255, 140, 0, 0.25); }
-        .pct-btn.active, .upgrader-tab-btn.active, .market-tab-btn.active { background-color: #4a2408; color: #ffb347; }
-        .upgrader-circle-bg { stroke: #33190a; }
-        .upgrader-circle-sector { stroke: #ff8c00; }
-        .toggle-slider { background-color: #4a2a10; }
-        input:checked + .toggle-slider { background-color: #ff8c00; }
-        .upgrader-range { background: #4a2a10; }
-        .upgrader-range::-webkit-slider-thumb { background: #ffb347; box-shadow: 0 0 10px rgba(255, 179, 71, 0.8); }
+        .sim-cat-card:hover, .inv-item:hover { border-color: #ff8c00; }
+        .market-tab-btn.active { background-color: #4a2408; color: #ffb347; }
         .profile-avatar { border-color: #ff8c00; background-color: #4a2408; }
         .rocket-img { filter: drop-shadow(0 0 10px rgba(255, 140, 0, 0.8)); }
         .crash-big-screen { background: radial-gradient(circle at center, #40170a 0%, #140a01 100%); }
@@ -658,60 +609,6 @@
         </div>
     </div>
 
-    <div id="section-upgrader" class="view-section">
-        <div class="upgrader-wrapper">
-            <div class="upgrader-circle-area">
-                <div class="upgrader-spinner-arrow-wrap" id="upgrader-spinner-wrap">
-                    <div class="upgrader-top-arrow"></div>
-                </div>
-                <svg class="upgrader-svg-circle" viewBox="0 0 200 200">
-                    <circle class="upgrader-circle-bg" cx="100" cy="100" r="90"></circle>
-                    <circle class="upgrader-circle-sector" id="upgrader-sector" cx="100" cy="100" r="90"></circle>
-                </svg>
-                <div class="upgrader-center-info">
-                    <div class="upgrader-chance-val" id="upgrader-chance-val">0%</div>
-                    <div class="upgrader-chance-lbl">ШАНС</div>
-                </div>
-            </div>
-            <div class="upgrader-slots-row">
-                <div class="upgrader-card-box" id="upgrader-bet-card" onclick="switchUpgraderTab('my')">
-                    <div class="upgrader-card-title">СТАВКА</div>
-                    <div class="upgrader-card-desc" id="upgrader-bet-desc">Выбери предметы</div>
-                </div>
-                <div class="upgrader-arrow-divider">→</div>
-                <div class="upgrader-card-box" id="upgrader-target-card" onclick="switchUpgraderTab('target')">
-                    <div class="upgrader-card-title">ЦЕЛЬ</div>
-                    <div class="upgrader-card-desc" id="upgrader-target-desc">Выбери цель</div>
-                </div>
-            </div>
-            <div class="pct-btn-group">
-                <button class="pct-btn" onclick="setPresetPct(75)">75%</button>
-                <button class="pct-btn" onclick="setPresetPct(50)">50%</button>
-                <button class="pct-btn" onclick="setPresetPct(30)">🎃30%</button>
-            </div>
-            <div class="slider-container">
-                <input type="range" min="1" max="75" value="38" class="upgrader-range" id="upgrader-range-slider" oninput="onRangeSliderChange(this.value)">
-                <div class="slider-pct-val" id="slider-pct-display">38%</div>
-            </div>
-            <button class="open-btn" style="padding: 16px; font-size: 1.2rem; display: flex; align-items: center; justify-content: center; gap: 8px;" onclick="runUpgradeProcess()">
-                <span>🎃 Апгрейд</span>
-            </button>
-            <div class="fast-spin-row">
-                <label class="toggle-switch">
-                    <input type="checkbox" id="fast-spin-toggle">
-                    <span class="toggle-slider"></span>
-                </label>
-                <span class="fast-spin-label">⚡ Быстрая прокрутка</span>
-            </div>
-            <div class="upgrader-tabs">
-                <button class="upgrader-tab-btn active" id="tab-btn-my" onclick="switchUpgraderTab('my')">Мои предметы (<span id="upgrader-my-count">0</span>)</button>
-                <button class="upgrader-tab-btn" id="tab-btn-target" onclick="switchUpgraderTab('target')">Цели</button>
-            </div>
-            <div class="upgrader-items-list" id="upgrader-items-container"></div>
-            <div id="upgrader-status-msg" style="text-align: center; font-weight: bold; color: #fbbf24; min-height: 24px; font-size: 0.95rem;"></div>
-        </div>
-    </div>
-
     <div id="section-phone" class="view-section">
         <div class="phone-section-wrap">
             <div class="phone-shop-card" id="phone-purchase-box">
@@ -847,10 +744,6 @@
             <div style="font-size: 0.85rem; font-weight: 800; color: var(--muted); margin-top: 4px;">СТАТИСТИКА</div>
             <div class="stats-grid">
                 <div class="stat-card">
-                    <div class="stat-value" id="stat-upgrades-count">0 / 0</div>
-                    <div class="stat-label">Апгрейды</div>
-                </div>
-                <div class="stat-card">
                     <div class="stat-value" id="stat-join-date">...</div>
                     <div class="stat-label">Первый запуск на устройстве</div>
                 </div>
@@ -927,7 +820,6 @@
     <div id="nft-toast" role="status" aria-live="polite" hidden></div>
     <div id="nft-reveal" role="dialog" aria-modal="true" aria-label="Полученный NFT" hidden><div id="nft-reveal-card" class="nft-reveal-card"></div></div>
     <div id="game-nav-menu" class="game-nav-menu" hidden>
-        <button onclick="switchNavTab('upgrader')">🎯 Апгрейдер <span>›</span></button>
         <button onclick="switchNavTab('phone')">📱 Сим-карты <span>›</span></button>
         <button onclick="switchNavTab('market')">🛒 Рынок сим-карт <span>›</span></button>
         <button onclick="hideGameMenu()">Закрыть</button>
@@ -936,7 +828,7 @@
     <nav class="bottom-nav" aria-label="Основное меню">
         <button class="nav-btn active" id="nav-cases-btn" onclick="switchNavTab('cases')"><span class="nav-icon">🎁</span><span>Кейсы</span></button>
         <button class="nav-btn" id="nav-nft-btn" onclick="nftOpen('market')"><span class="nav-icon">💎</span><span>NFT</span></button>
-        <button class="nav-btn" id="nav-upgrader-btn" onclick="toggleGameMenu()"><span class="nav-icon">🎮</span><span>Игры</span></button>
+        <button class="nav-btn" id="nav-games-btn" onclick="toggleGameMenu()"><span class="nav-icon">🎮</span><span>Игры</span></button>
         <button class="nav-btn" id="nav-crash-btn" onclick="nftOpen('daily')"><span class="nav-icon">📅</span><span>Календарь</span></button>
         <button class="nav-btn" id="nav-community-btn" onclick="nftOpen('community')"><span class="nav-icon">🏆</span><span>Топ</span></button>
         <button class="nav-btn" id="nav-profile-btn" onclick="switchNavTab('profile')"><span class="nav-icon">👤</span><span>Профиль</span></button>
@@ -997,8 +889,6 @@
 
         let casesOpenedCount = 0;
         let userMedals = '';
-        let successfulUpgrades = 0;
-        let failedUpgrades = 0;
 
         let hasPhone = false;
         let equippedPhoneNum = '???';
@@ -1012,12 +902,6 @@
             firstJoinDate = `${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()} г.`;
             localStorage.setItem(`first_join_${userId}`, firstJoinDate);
         }
-
-        let upgraderSelectedMyItem = null;
-        let upgraderSelectedTargetItem = null;
-        let currentUpgraderTab = 'my';
-        let currentChosenPct = 38;
-        let isUpgradingSpin = false;
 
         const casesData = [
             {
@@ -1082,29 +966,6 @@
                 ]
             }
         ];
-
-        function getAllPossibleItems() {
-            let list = [];
-            casesData.filter(c => c.currency !== 'coins').forEach(c => {
-                c.items.forEach(it => {
-                    if(!list.some(x => x.name === it.name)) list.push(it);
-                });
-            });
-            list.sort((a,b) => a.price - b.price);
-            return list;
-        }
-
-        const electronicsUpgradeItems = [
-            { name: "Планшет", price: 50, chance: 45, emoji: "📱", item_type: "electronics" },
-            { name: "Телефон", price: 100, chance: 25, emoji: "📲", item_type: "electronics" },
-            { name: "Ноутбук", price: 150, chance: 15, emoji: "💻", item_type: "electronics" },
-            { name: "Хороший ПК", price: 250, chance: 5, emoji: "🖥️", item_type: "electronics" }
-        ];
-
-        function getUpgradeTargetItems(item = upgraderSelectedMyItem) {
-            if (item && item.item_type === 'electronics') return electronicsUpgradeItems;
-            return getAllPossibleItems();
-        }
 
         function rarityClass(chance) {
             if (chance >= 40) return 'rar-common';
@@ -1492,10 +1353,6 @@
                 document.getElementById('nav-cases-btn').classList.add('active');
                 document.getElementById('section-cases').classList.add('active');
                 goBackToList();
-            } else if(tab === 'upgrader') {
-                document.getElementById('nav-upgrader-btn').classList.add('active');
-                document.getElementById('section-upgrader').classList.add('active');
-                initUpgraderView();
             } else if(tab === 'phone') {
                 document.getElementById('nav-phone-btn').classList.add('active');
                 document.getElementById('section-phone').classList.add('active');
@@ -1586,7 +1443,6 @@
                 document.getElementById('win-notification').innerText = `💰 Продано выигранное (${data.sold_count} шт.): ${parts.join(' и ')}`;
                 lastWonIds = [];
                 await loadInventory();
-                initUpgraderView();
             } catch(e) { alert('❌ Ошибка соединения'); }
             finally {
                 sellingWon = false;
@@ -1804,7 +1660,6 @@
                     document.getElementById('win-notification').innerText = '😕 Не повезло: в этот раз предметы не выпали.';
                 }
                 loadInventory();
-                initUpgraderView();
                 setCaseOpeningLock(false);
             }, finishDelay);
         }
@@ -2325,251 +2180,9 @@
             }
         }
 
-        async function initUpgraderView() {
-            const res = await fetch(`/api/get_inventory?user_id=${userId}`);
-            inventory = await res.json();
-            document.getElementById('upgrader-my-count').innerText = inventory.length;
-
-            if (!upgraderSelectedMyItem && inventory.length > 0) {
-                upgraderSelectedMyItem = inventory[0];
-            }
-            renderUpgraderCards();
-            updateUpgraderCircle();
-            renderUpgraderBottomItems();
-        }
-
-        function switchUpgraderTab(tab) {
-            currentUpgraderTab = tab;
-            document.getElementById('tab-btn-my').classList.toggle('active', tab === 'my');
-            document.getElementById('tab-btn-target').classList.toggle('active', tab === 'target');
-            renderUpgraderBottomItems();
-        }
-
-        function renderUpgraderCards() {
-            const betCard = document.getElementById('upgrader-bet-card');
-            const targetCard = document.getElementById('upgrader-target-card');
-
-            if(upgraderSelectedMyItem) {
-                betCard.classList.add('selected');
-                document.getElementById('upgrader-bet-desc').innerHTML = `🎁 ${upgraderSelectedMyItem.name}<br><span style="color:#4ade80; font-size:0.75rem;">${upgraderSelectedMyItem.price.toLocaleString('ru-RU')} ${upgraderSelectedMyItem.item_type === 'electronics' ? 'коинов' : '¢'}</span>`;
-            } else {
-                betCard.classList.remove('selected');
-                document.getElementById('upgrader-bet-desc').innerText = 'Выбери предметы';
-            }
-
-            if(upgraderSelectedTargetItem) {
-                targetCard.classList.add('selected');
-                document.getElementById('upgrader-target-desc').innerHTML = `${upgraderSelectedTargetItem.emoji || '🎯'} ${upgraderSelectedTargetItem.name}<br><span style="color:#fbbf24; font-size:0.75rem;">${upgraderSelectedTargetItem.price.toLocaleString('ru-RU')} ${upgraderSelectedTargetItem.item_type === 'electronics' ? 'коинов' : '¢'}</span>`;
-            } else {
-                targetCard.classList.remove('selected');
-                document.getElementById('upgrader-target-desc').innerText = 'Выбери цель';
-            }
-        }
-
-        function updateUpgraderCircle() {
-            let chance = 0;
-            if(upgraderSelectedMyItem && upgraderSelectedTargetItem) {
-                chance = (upgraderSelectedMyItem.price / upgraderSelectedTargetItem.price) * 100;
-                if(chance > 100) chance = 100;
-            }
-            document.getElementById('upgrader-chance-val').innerText = `${chance.toFixed(0)}%`;
-            const sector = document.getElementById('upgrader-sector');
-            const offset = 565 - (565 * chance) / 100;
-            sector.style.strokeDashoffset = offset;
-        }
-
-        function setPresetPct(pct) {
-            document.querySelectorAll('.pct-btn').forEach(b => b.classList.remove('active'));
-            event.target.classList.add('active');
-            currentChosenPct = pct;
-            document.getElementById('upgrader-range-slider').value = pct;
-            document.getElementById('slider-pct-display').innerText = `${pct}%`;
-            findTargetItemByPercentage(pct);
-        }
-
-        function onRangeSliderChange(val) {
-            currentChosenPct = parseInt(val);
-            document.getElementById('slider-pct-display').innerText = `${currentChosenPct}%`;
-            document.querySelectorAll('.pct-btn').forEach(b => b.classList.remove('active'));
-            findTargetItemByPercentage(currentChosenPct);
-        }
-
-        function findTargetItemByPercentage(targetPct) {
-            if(!upgraderSelectedMyItem) {
-                document.getElementById('upgrader-status-msg').innerText = '⚠️ Сначала выберите свой предмет!';
-                return;
-            }
-            document.getElementById('upgrader-status-msg').innerText = '';
-
-            let targetPriceNeeded = (upgraderSelectedMyItem.price * 100) / targetPct;
-            let allItems = getUpgradeTargetItems(upgraderSelectedMyItem).filter(i => i.price > upgraderSelectedMyItem.price);
-            if(allItems.length === 0) {
-                upgraderSelectedTargetItem = null;
-                renderUpgraderCards();
-                updateUpgraderCircle();
-                return;
-            }
-
-            let closestItem = allItems[0];
-            let minDiff = Math.abs(allItems[0].price - targetPriceNeeded);
-
-            for(let i = 1; i < allItems.length; i++) {
-                let diff = Math.abs(allItems[i].price - targetPriceNeeded);
-                if(diff < minDiff) {
-                    minDiff = diff;
-                    closestItem = allItems[i];
-                }
-            }
-            upgraderSelectedTargetItem = closestItem;
-            renderUpgraderCards();
-            updateUpgraderCircle();
-        }
-
-        function renderUpgraderBottomItems() {
-            const container = document.getElementById('upgrader-items-container');
-
-            if(currentUpgraderTab === 'my') {
-                if(inventory.length === 0) {
-                    container.innerHTML = `<div class="empty-inv-box"><div>Инвентарь пуст — отведай удачу!</div><button class="empty-inv-btn" onclick="switchNavTab('cases')">К кейсам</button></div>`;
-                    return;
-                }
-                container.innerHTML = `<div class="upgrader-grid-items">` + inventory.map((item, idx) => `
-                    <div class="upgrader-item-card ${upgraderSelectedMyItem && upgraderSelectedMyItem.id === item.id ? 'selected' : ''}" onclick="selectMyItemForUpgrade(${idx})">
-                        <div style="font-size: 1.5rem;">${item.emoji || '🎁'}</div>
-                        <div style="font-weight: bold; font-size: 0.8rem; margin: 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${item.name}</div>
-                        <div style="color: #4ade80; font-size: 0.75rem; font-weight: bold;">${item.price.toLocaleString('ru-RU')} ${item.item_type === 'electronics' ? 'коинов' : '¢'}</div>
-                    </div>
-                `).join('') + `</div>`;
-            } else {
-                let allItems = getUpgradeTargetItems(upgraderSelectedMyItem);
-                if(upgraderSelectedMyItem) {
-                    allItems = allItems.filter(i => i.price > upgraderSelectedMyItem.price);
-                }
-                
-                if(allItems.length === 0) {
-                    container.innerHTML = `<div style="text-align: center; color: var(--muted); padding: 20px;">Нет доступных целей для апгрейда</div>`;
-                    return;
-                }
-                container.innerHTML = `<div class="upgrader-grid-items">` + allItems.map((item) => {
-                    let chance = upgraderSelectedMyItem ? ((upgraderSelectedMyItem.price / item.price) * 100).toFixed(0) : 0;
-                    if(chance > 100) chance = 100;
-                    return `
-                        <div class="upgrader-item-card ${upgraderSelectedTargetItem && upgraderSelectedTargetItem.name === item.name ? 'selected' : ''}" onclick="selectTargetItemForUpgrade('${item.name}')">
-                            <div style="font-size: 1.5rem;">${item.emoji || '🎯'}</div>
-                            <div style="font-weight: bold; font-size: 0.8rem; margin: 3px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${item.name}</div>
-                            <div style="color: #fbbf24; font-size: 0.75rem; font-weight: bold;">${item.price.toLocaleString('ru-RU')} ${item.item_type === 'electronics' ? 'коинов' : '¢'} (${chance}%)</div>
-                        </div>
-                    `;
-                }).join('') + `</div>`;
-            }
-        }
-
-        function selectMyItemForUpgrade(idx) {
-            upgraderSelectedMyItem = inventory[idx];
-            findTargetItemByPercentage(currentChosenPct);
-            renderUpgraderBottomItems();
-        }
-
-        function selectTargetItemForUpgrade(name) {
-            const allItems = getUpgradeTargetItems(upgraderSelectedMyItem);
-            upgraderSelectedTargetItem = allItems.find(i => i.name === name);
-            renderUpgraderCards();
-            updateUpgraderCircle();
-            renderUpgraderBottomItems();
-        }
-
-        async function runUpgradeProcess() {
-            if(isUpgradingSpin) return;
-            if(!upgraderSelectedMyItem) { alert('❌ Выберите свой предмет!'); return; }
-            if(!upgraderSelectedTargetItem) { alert('❌ Выберите цель!'); return; }
-
-            isUpgradingSpin = true;
-            const statusMsg = document.getElementById('upgrader-status-msg');
-            const spinnerWrap = document.getElementById('upgrader-spinner-wrap');
-            const isFast = document.getElementById('fast-spin-toggle').checked;
-
-            statusMsg.innerText = '⚡ Запуск апгрейда...';
-            let chance = (upgraderSelectedMyItem.price / upgraderSelectedTargetItem.price) * 100;
-            if(chance > 100) chance = 100;
-
-            // Результат бросает сервер — сначала узнаём его, потом крутим анимацию
-            let isWon = false;
-            try {
-                const res = await fetch('/api/upgrader', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({
-                        from_item_id: upgraderSelectedMyItem.id,
-                        target_item_name: upgraderSelectedTargetItem.name,
-                        target_item_price: upgraderSelectedTargetItem.price,
-                        target_item_type: upgraderSelectedTargetItem.item_type || 'normal'
-                    })
-                });
-                const srvData = await res.json();
-                if (srvData.error) {
-                    statusMsg.innerText = '❌ ' + srvData.error;
-                    isUpgradingSpin = false;
-                    return;
-                }
-                isWon = !!srvData.won;
-                loadInventory();
-            } catch (e) {
-                console.error(e);
-                statusMsg.innerText = '❌ Ошибка сети';
-                isUpgradingSpin = false;
-                return;
-            }
-
-            let targetAngle = 0;
-            let fullSpins = 5 * 360;
-
-            if (isWon) {
-                let randomOffsetInChance = Math.random() * (chance * 3.6 - 10) + 5;
-                targetAngle = fullSpins + randomOffsetInChance;
-            } else {
-                let failStart = chance * 3.6 + 10;
-                let failRange = 360 - failStart - 10;
-                let randomOffsetInFail = failStart + Math.random() * failRange;
-                targetAngle = fullSpins + randomOffsetInFail;
-            }
-
-            const duration = isFast ? 400 : 3500;
-            const timing = isFast ? 'cubic-bezier(0.2, 0.8, 0.2, 1)' : 'cubic-bezier(0.15, 0.85, 0.35, 1)';
-
-            spinnerWrap.style.transition = `transform ${duration}ms ${timing}`;
-            spinnerWrap.style.transform = `rotate(${targetAngle}deg)`;
-
-            setTimeout(() => {
-                try {
-                    if(isWon) {
-                        successfulUpgrades++;
-                        statusMsg.innerText = `🎉 УСПЕХ! Вы получили ${upgraderSelectedTargetItem.name}!`;
-                    } else {
-                        failedUpgrades++;
-                        statusMsg.innerText = `😢 НЕУДАЧА! Предмет сгорел.`;
-                    }
-                    upgraderSelectedMyItem = null;
-                    upgraderSelectedTargetItem = null;
-                    isUpgradingSpin = false;
-
-                    setTimeout(() => {
-                        spinnerWrap.style.transition = 'none';
-                        spinnerWrap.style.transform = 'rotate(0deg)';
-                        initUpgraderView();
-                    }, 1000);
-
-                } catch(e) {
-                    console.error(e);
-                    statusMsg.innerText = '❌ Ошибка сети';
-                    isUpgradingSpin = false;
-                }
-            }, duration + 100);
-        }
-
         async function loadProfile() {
             document.getElementById('user-display-name').innerText = userMedals ? `${firstName} ${userMedals}` : firstName;
             document.getElementById('user-display-id').innerText = `${username} • ID ${userId}`;
-            document.getElementById('stat-upgrades-count').innerText = `${successfulUpgrades} / ${failedUpgrades}`;
             document.getElementById('stat-join-date').innerText = firstJoinDate;
             document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
 
@@ -2669,7 +2282,6 @@
                 document.getElementById('user-coins').innerText = `🪙 ${userCoins} коинов`;
                 closeSellAllModal();
                 await loadInventory();
-                initUpgraderView();
             } catch(e) { alert('❌ Ошибка соединения'); }
         }
 
@@ -3856,7 +3468,7 @@ function syncOverlayNav(){
         selectNav(winterView==='market'?'nft':winterView==='daily'?'crash':['community','public'].includes(winterView)?'community':['items','item','style','history','settings','album','summary','records'].includes(winterView)?'profile':'cases');
     }else{
         const current=document.querySelector('.view-section.active')?.id?.replace('section-','');
-        selectNav(['upgrader','phone','market'].includes(current)?'upgrader':current||'cases');
+        selectNav(['phone','market'].includes(current)?'games':current||'cases');
     }
 }
 function toggleGameMenu(){if(winterBusy)return;const el=we('game-nav-menu');el.hidden=!el.hidden}
