@@ -8,6 +8,7 @@ import json
 import asyncio
 import threading
 import logging
+import flippy_pass_admin as pass_admin
 from ops_monitor import OpsMonitor, ErrorMonitorHandler
 from admin_operations import Operations, FEATURES, WEB_FEATURES, FP_FEATURES, bot_feature, restricted_transfer
 from game_dashboard import Dashboard, operation_context, USER_WRITE, record_transfer, MAX_UID
@@ -48,6 +49,7 @@ class AdminStates(StatesGroup):
     waiting_for_balance_change = State()
     waiting_for_coin_exchange = State()
     waiting_for_donate_pass = State()
+    waiting_for_legacy_pass = State()
     waiting_for_creator_promo = State()
     waiting_for_admin_creator_promo = State()
 
@@ -224,7 +226,11 @@ def admin_help_text(is_owner=False):
         ]),
     ]
     if is_owner:
-        sections[1][1].append(("/flippypass_grant 123456789","выдать премиум Флипи-пасса по ID (только владелец)"))
+        sections[1][1].extend([
+            ("/flippypass_grant @username","выдать премиум Флипи-пасса по нику или ID (владелец)"),
+            ("/flippypass_status @username","проверить выдачу Флипи-пасса"),
+            ("/flippypass_history","последние выдачи и текущий статус"),
+        ])
     text=["🛡 <b>ПОМОЩЬ АДМИНИСТРАТОРУ</b>","Команды ниже доступны в соответствии с твоими правами. Примеры заменяй на нужного игрока и количество."]
     for title,commands in sections:
         text.append("\n"+title)
@@ -232,7 +238,7 @@ def admin_help_text(is_owner=False):
         if title.startswith("🔑"):
             text.append("Типы ключей: <code>common</code>, <code>rare</code>, <code>epic</code>, <code>legendary</code>, <code>secret</code>, <code>winter</code> или код временной коллекции из Web App.")
     text.extend(["\n📲 <b>Кнопки панели «админ»</b>",
-        "Статистика, рассылка, изменение баланса, выдача донат-пасса старого батл-пасса, ключи, баны и креаторы, промокоды, история игрока, поддержка, новости и опросы.",
+        "Статистика, рассылка, баланс, старый батл-пасс, ключи, баны, креаторы, промокоды, история, поддержка, новости и опросы. Выдача Флипи-пасса — отдельная кнопка владельца.",
         "В расширенной панели Web App: поиск игроков, экономика, журнал, антиабуз, редактор кейсов, временные коллекции, мониторинг, планировщик, резервные копии и настройки функций.",
         "\n💡 Управляй ботом в личном чате. Команды поддержки, новостей, ключей и мониторинга требуют личного чата (раздачу /keydrop можно запускать и в группе)."])
     return "\n".join(text)
@@ -312,7 +318,7 @@ def get_other_keyboard():
     ]
     return ReplyKeyboardMarkup(keyboard=kb, resize_keyboard=True)
 
-def get_admin_keyboard(private=False):
+def get_admin_keyboard(private=False,owner=False):
     return InlineKeyboardMarkup(
         inline_keyboard=([[
             InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url="https://telegram-bot-tg9i.onrender.com/?admin=1"))
@@ -322,7 +328,8 @@ def get_admin_keyboard(private=False):
             [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
             [InlineKeyboardButton(text="📢 Сделать рассылку", callback_data="admin_broadcast")],
             [InlineKeyboardButton(text="💰 Изменить баланс", callback_data="admin_balance")],
-            [InlineKeyboardButton(text="🎁 Донат-пасс", callback_data="admin_donate_pass")],
+            *([[InlineKeyboardButton(text="👑 Выдать Флипи-пасс", callback_data="admin_flippy_pass")]] if private and owner else []),
+            [InlineKeyboardButton(text="🎁 Старый батл-пасс", callback_data="admin_legacy_pass")],
             [InlineKeyboardButton(text="🔑 Выдать ключи", callback_data="fp:admin_keys")],
             [InlineKeyboardButton(text="🚫 Баны / Креаторы", callback_data="admin_ban_menu")],
             [InlineKeyboardButton(text="🎟 Промо для кр", callback_data="admin_creator_promo")],
@@ -2823,7 +2830,7 @@ async def create_promo_universal(message: Message):
 @router.message(F.text.casefold().in_(["админ", "/admin"]))
 async def cmd_admin_panel(message: Message):
     if message.from_user.id not in ADMIN_IDS: return
-    await message.answer("🛠 Панель администратора:", reply_markup=get_admin_keyboard(message.chat.type=="private"))
+    await message.answer("🛠 Панель администратора:", reply_markup=get_admin_keyboard(message.chat.type=="private",str(message.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")))
 
 @router.callback_query(F.data == "admin_history_help")
 async def admin_history_help_callback(callback: CallbackQuery):
@@ -2924,7 +2931,7 @@ async def admin_stats_callback(callback:CallbackQuery):
 @router.callback_query(F.data == "admin_back")
 async def admin_back_callback(callback: CallbackQuery):
     if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.edit_text("🛠 Панель администратора:", reply_markup=get_admin_keyboard(callback.message.chat.type=="private"))
+    await callback.message.edit_text("🛠 Панель администратора:", reply_markup=get_admin_keyboard(callback.message.chat.type=="private",str(callback.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")))
 
 @router.callback_query(F.data == "admin_broadcast")
 async def admin_broadcast_start(callback: CallbackQuery, state: FSMContext):
@@ -2993,14 +3000,105 @@ async def admin_balance_process(message: Message, state: FSMContext):
     except:
         await message.answer("❌ Ошибка формата! Пример: `@user 1кк`")
 
-@router.callback_query(F.data == "admin_donate_pass")
-async def admin_donate_pass_start(callback: CallbackQuery, state: FSMContext):
-    if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.answer("🎁 Введите юзернейм или ID игрока, которому выдать донат-пасс (или /cancel):")
+@dp.callback_query(F.data.in_(["admin_donate_pass","admin_flippy_pass"]))
+async def admin_flippy_pass_start(callback: CallbackQuery,state: FSMContext):
+    if not callback.from_user or not is_flippy_owner(callback.from_user.id) or not callback.message or callback.message.chat.type!="private":
+        await callback.answer("Выдача Флипи-пасса доступна владельцу в личном чате",show_alert=True);return
+    await state.clear()
     await state.set_state(AdminStates.waiting_for_donate_pass)
+    await callback.message.answer("👑 Введите @username или Telegram ID игрока для выдачи Флипи-пасса. /cancel — отмена.")
     await callback.answer()
 
-@router.message(AdminStates.waiting_for_donate_pass)
+
+def is_flippy_owner(uid):
+    return str(uid)==os.getenv("FLIPPY_OWNER_ID","") and uid in ADMIN_IDS
+
+
+def run_pass_admin(fn,*args):
+    # Schema initialization and the committed change run in one worker, never on the event loop.
+    winter_router.winter_initialize()
+    dashboard.initialize()
+    with get_db() as conn:
+        result=fn(conn.cursor(),*args)
+        conn.commit()
+        return result
+
+
+def pass_player_label(row):
+    username=" ".join(str(row.get("username") or "Игрок").split())[:40]
+    return f'{username} (ID {row["uid"]})'
+
+
+async def deliver_flippy_grant(message,target):
+    result=await asyncio.to_thread(run_pass_admin,pass_admin.grant_premium,message.from_user.id,target)
+    name=pass_player_label(result)
+    if result["already"]:
+        await message.answer(f"👑 Флипи-пасс у {name} уже активен. Повторная выдача не требуется.",parse_mode=None)
+        return
+    notified=True
+    try:
+        await bot.send_message(int(result["uid"]),"👑 Ваш Флипи-пасс активирован! Откройте Флипи-пасс заново, чтобы увидеть премиальную дорожку.",parse_mode=None)
+    except Exception:
+        notified=False
+        logging.info("Flippy pass notification unavailable uid=%s",result["uid"])
+    await message.answer(f"✅ Флипи-пасс выдан: {name}. Премиум подтверждён в базе."+(" Игрок уведомлён." if notified else " Уведомление игроку не доставлено, но пасс активен."),parse_mode=None)
+
+
+@dp.message(Command("flippypass_grant","flippypass_status","flippypass_history"),F.chat.type=="private")
+async def flippy_pass_command(message: Message,state: FSMContext):
+    if not message.from_user or not is_flippy_owner(message.from_user.id):
+        await message.answer("Команда доступна только владельцу бота.");return
+    parts=message.text.split();cmd=parts[0].split("@",1)[0].lower()
+    try:
+        if cmd=="/flippypass_history":
+            if len(parts)!=1:raise ValueError("Формат: /flippypass_history")
+            rows=await asyncio.to_thread(run_pass_admin,pass_admin.grant_history)
+            if not rows:await message.answer("В журнале нет записей о выдаче Флипи-пасса.");return
+            from datetime import timezone
+            lines=["👑 Последние операции с пассом",""]
+            for row in rows:
+                stamp=datetime.fromtimestamp(row["at"],timezone.utc).strftime("%d.%m %H:%M UTC")
+                source={"legacy":"старый батл-пасс","flippy":"Флипи-пасс выдан","attempt":"старая команда (попытка)"}[row["kind"]]
+                status="активен" if row["premium"] else "не активен" if row["premium"] is not None else "аккаунт не найден"
+                lines.append(f'{stamp} · {pass_player_label(row)}\n{source} · Флипи-пасс: {status} · админ {row["actor"]}')
+            await message.answer("\n\n".join(lines),parse_mode=None);return
+        if len(parts)!=2:raise ValueError(f"Формат: {cmd} @username или ID")
+        if cmd=="/flippypass_status":
+            row=await asyncio.to_thread(run_pass_admin,pass_admin.premium_status,parts[1])
+            await message.answer(f'👤 {pass_player_label(row)}\n👑 Флипи-пасс: '+("✅ активен" if row["premium"] else "❌ не активен")+"\nСтарый батл-пасс: "+("активен" if row["legacy"] else "не активен")+("\nИгрок заблокирован." if row["banned"] else ""),parse_mode=None)
+            return
+        await deliver_flippy_grant(message,parts[1]);await state.clear()
+    except ValueError as exc:
+        await message.answer(str(exc)[:200],parse_mode=None)
+    except Exception:
+        logging.exception("Flippy pass operation failed")
+        await message.answer("⚠️ Не удалось подтвердить операцию. Проверьте /flippypass_status @username перед повтором.")
+
+
+@dp.message(AdminStates.waiting_for_donate_pass,F.chat.type=="private")
+async def admin_flippy_pass_process(message: Message,state: FSMContext):
+    if not message.from_user or not is_flippy_owner(message.from_user.id):
+        await state.clear();await message.answer("Выдача доступна только владельцу.");return
+    if (message.text or "").casefold() in ("/cancel","отмена"):
+        await state.clear();await message.answer("❌ Отменено.");return
+    try:
+        await deliver_flippy_grant(message,(message.text or "").strip())
+        await state.clear()
+    except ValueError as exc:
+        await message.answer(str(exc)[:200],parse_mode=None)
+    except Exception:
+        logging.exception("Flippy pass grant failed")
+        await message.answer("⚠️ Выдача не подтверждена. Проверьте /flippypass_status @username перед повтором.")
+
+
+@router.callback_query(F.data == "admin_legacy_pass")
+async def admin_donate_pass_start(callback: CallbackQuery, state: FSMContext):
+    if callback.from_user.id not in ADMIN_IDS: return
+    await callback.message.answer("🎁 СТАРЫЙ батл-пасс (не Флипи-пасс). Введите юзернейм или ID игрока (или /cancel):")
+    await state.set_state(AdminStates.waiting_for_legacy_pass)
+    await callback.answer()
+
+@router.message(AdminStates.waiting_for_legacy_pass)
 async def admin_donate_pass_process(message: Message, state: FSMContext):
     if message.from_user.id not in ADMIN_IDS: return
     if message.text.casefold() == "/cancel":
@@ -3026,7 +3124,7 @@ async def admin_donate_pass_process(message: Message, state: FSMContext):
         conn.commit()
         conn.close()
         await state.clear()
-        await message.answer(f"✅ Донат-пасс выдан игроку {target_raw}!")
+        await message.answer(f"✅ Старый батл-пасс выдан игроку {target_raw}. Флипи-пасс не изменён.")
     except Exception:
         await message.answer("❌ Ошибка! Пример: `@username` или `123456`")
 

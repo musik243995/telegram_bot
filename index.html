@@ -3049,7 +3049,7 @@ winterShow=async function(tier=null){
     we('winter-status').hidden=winterView!=='pass';
     nftNotice(''); we('winter-body').textContent='Загрузка…';
     try{
-        await winterRequest(undefined,winterView==='daily'||winterView==='notifications');
+        await winterRequest(undefined,['daily','notifications','pass','quests'].includes(winterView));
         if(epoch!==nftShowEpoch||panel.hidden)return;
         if(tier){we('winter-title').textContent=winterState.labels[tier];winterCase(tier)}
         else winterRender();
@@ -3071,6 +3071,7 @@ winterRender=function(){
     originalWinterRender();
     if(winterView==='pass'){
         const body=we('winter-body');
+        we('winter-status').textContent+=' · '+(winterState.premium?'👑 Премиум активен':'🔒 Премиум не активен');
         body.innerHTML='<button class="calendar-quest-link" onclick="nftGo(\'quests\')">📜 Зимние задания <span>›</span></button>'+body.innerHTML;
     }
 };

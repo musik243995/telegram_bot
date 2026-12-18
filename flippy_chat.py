@@ -218,7 +218,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         rows.append([("◀",f"fp:page:{max(0,page-1)}"),(f"{page+1}/10","fp:info"),("▶",f"fp:page:{min(9,page+1)}")])
         rows.append([("📜 Квесты","fp:quests"),("👑 Донат-пасс","fp:premium")])
         rows.append([("🔑 Кейсы","fp:cases"),("📅 Календарь","fp:calendar")])
-        msg=f"❄️ ФЛИПИ-ПАСС\nУровень {lv}/50 • XP {xp}\n"+"▰"*(lv//5)+"▱"*(10-lv//5)
+        msg=f"❄️ ФЛИПИ-ПАСС\nУровень {lv}/50 • XP {xp}\n"+"▰"*(lv//5)+"▱"*(10-lv//5)+("\n👑 Премиум активен" if p else "\n🔒 Премиальная дорожка закрыта")
         if edit:
             try:
                 await m.edit_text(msg,reply_markup=kb(rows))
@@ -362,17 +362,11 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             row=c.fetchone()
             if row: key(c,row[0],parts[2],int(parts[3]))
         await m.answer("✅ Ключи выданы: "+definitions[parts[2]]["label"]+" ×"+parts[3] if row else "Игрок не найден")
-    @r.message(Command("flippypass_grant"),F.chat.type=="private")
-    async def grant(m):
-        owner=os.getenv("FLIPPY_OWNER_ID","")
-        if str(m.from_user.id)!=owner: return
-        parts=m.text.split()
-        if len(parts)!=2 or not parts[1].isdigit():
-            await m.answer("/flippypass_grant USER_ID"); return
+    def premium_active(u):
         with tx() as c:
-            player(c,int(parts[1]))
-            c.execute("UPDATE fp_chat_players SET premium=TRUE WHERE uid=%s",(int(parts[1]),))
-        await m.answer("👑 Премиум активирован")
+            c.execute("SELECT premium FROM fp_chat_players WHERE uid=%s",(u,))
+            row=c.fetchone()
+            return bool(row and row[0])
     @r.callback_query(F.data=="fp:gift",F.message.chat.type=="private")
     async def gift_start(q,state:FSMContext):
         await state.clear()
@@ -753,6 +747,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         if op=="calendar":
             await calendar_view(q.message,u); return
         if op=="premium":
+            if await run_db(premium_active,u):
+                await q.message.answer("👑 Ваш Флипи-пасс уже активен! Премиальные награды открываются с достижением нужного уровня.");return
             contact=os.getenv("FLIPPY_OWNER_USERNAME","")
             await q.message.answer("👑 Для покупки донат-пасса напишите @shaptes в личные сообщения.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💬 Купить донат-пасс",url="https://t.me/shaptes")]])); return
         if op=="inv":
