@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS hub_votes(
 );
 CREATE TABLE IF NOT EXISTS hub_tickets(
  id BIGSERIAL PRIMARY KEY, uid BIGINT NOT NULL, closed BOOLEAN NOT NULL DEFAULT FALSE,
- updated TIMESTAMPTZ NOT NULL DEFAULT NOW()
+ updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ assigned_admin BIGINT, assigned_at TIMESTAMPTZ, answered BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE UNIQUE INDEX IF NOT EXISTS hub_one_open_ticket ON hub_tickets(uid) WHERE NOT closed;
 CREATE INDEX IF NOT EXISTS hub_ticket_queue ON hub_tickets(updated DESC) WHERE NOT closed;
@@ -44,6 +45,23 @@ CREATE TABLE IF NOT EXISTS hub_subscriptions(
  digest_sent DATE
 );
 """
+
+# An unfinished reply reserves the conversation for ten minutes. A completed
+# reply stays assigned until the player sends the next message or the ticket closes.
+ACTIVE_ASSIGNEE = "CASE WHEN answered OR assigned_at>NOW()-INTERVAL '10 minutes' THEN assigned_admin END"
+
+
+class TicketBusy(ValueError):
+    def __init__(self,assignee,answered=False):
+        self.assignee=assignee
+        self.answered=bool(answered)
+        super().__init__("На этот вопрос уже ответил другой администратор." if answered else "Другой администратор уже занялся этим вопросом.")
+
+
+def check_ticket_owner(row,actor):
+    if not row or row[1]:raise ValueError("Обращение закрыто или не найдено")
+    if row[2] is not None and row[2]!=actor:raise TicketBusy(row[2],row[3])
+
 
 def valid_id(value):
     if type(value) is not int and (not isinstance(value,str) or not value.isascii() or not value.isdigit() or len(value)>19):raise ValueError("Некорректный ID")
@@ -91,7 +109,14 @@ class CommunityHub:
             with self.get_db() as db:
                 c=db.cursor();c.execute("SET LOCAL lock_timeout='3s'")
                 c.execute("SELECT pg_advisory_xact_lock(648207115)")
-                c.execute(SCHEMA);db.commit()
+                c.execute(SCHEMA)
+                # Add assignment columns only on the first upgrade of an existing DB.
+                c.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='hub_tickets'")
+                columns={row[0] for row in c.fetchall()}
+                for column,decl in (("assigned_admin","BIGINT"),("assigned_at","TIMESTAMPTZ"),("answered","BOOLEAN NOT NULL DEFAULT FALSE")):
+                    if column not in columns:
+                        c.execute(f"ALTER TABLE hub_tickets ADD COLUMN IF NOT EXISTS {column} {decl}")
+                db.commit()
             self.ready=True
             HUB_READY=True
 
@@ -188,17 +213,20 @@ class CommunityHub:
             c=db.cursor()
             if uid is None:
                 c.execute("""SELECT t.id,t.uid,t.closed,EXTRACT(EPOCH FROM t.updated)::bigint,
-                    COALESCE(u.custom_name,u.username,'Игрок') FROM hub_tickets t LEFT JOIN users u ON u.user_id=t.uid
+                    COALESCE(u.custom_name,u.username,'Игрок'),
+                    CASE WHEN t.answered OR t.assigned_at>NOW()-INTERVAL '10 minutes' THEN t.assigned_admin END,t.answered
+                    FROM hub_tickets t LEFT JOIN users u ON u.user_id=t.uid
                     WHERE NOT t.closed ORDER BY t.updated DESC LIMIT 20 OFFSET %s""",(max(0,min(10000,int(page)))*20,))
-            else:
-                c.execute("""SELECT t.id,t.uid,t.closed,EXTRACT(EPOCH FROM t.updated)::bigint,'' FROM hub_tickets t
-                    WHERE uid=%s ORDER BY t.closed ASC,t.updated DESC LIMIT 10""",(uid,))
+                return [dict(id=str(i),uid=str(u),closed=cl,at=at,name=n,assignee=str(a) if a is not None else None,answered=bool(answered))
+                        for i,u,cl,at,n,a,answered in c.fetchall()]
+            c.execute("""SELECT t.id,t.uid,t.closed,EXTRACT(EPOCH FROM t.updated)::bigint,'' FROM hub_tickets t
+                WHERE uid=%s ORDER BY t.closed ASC,t.updated DESC LIMIT 10""",(uid,))
             return [dict(id=str(i),uid=str(u),closed=cl,at=at,name=n) for i,u,cl,at,n in c.fetchall()]
 
     def ticket(self,uid,ticket_id,is_admin=False,page=0):
         self.initialize()
         with self.get_db() as db:
-            c=db.cursor();c.execute("SELECT id,uid,closed FROM hub_tickets WHERE id=%s",(valid_id(ticket_id),))
+            c=db.cursor();c.execute(f"SELECT id,uid,closed,{ACTIVE_ASSIGNEE},answered FROM hub_tickets WHERE id=%s",(valid_id(ticket_id),))
             row=c.fetchone()
             if not row or (not is_admin and row[1]!=uid):raise ValueError("Обращение не найдено")
             page=max(0,min(10000,int(page)))
@@ -206,7 +234,9 @@ class CommunityHub:
                 WHERE ticket_id=%s ORDER BY id DESC LIMIT 3 OFFSET %s""",(row[0],page*2))
             newest=c.fetchall()
             messages=[dict(admin=a,body=b,at=at) for a,b,at in reversed(newest[:2])]
-            return dict(id=str(row[0]),uid=str(row[1]),closed=row[2],messages=messages,page=page,older=len(newest)>2)
+            result=dict(id=str(row[0]),uid=str(row[1]),closed=row[2],messages=messages,page=page,older=len(newest)>2)
+            if is_admin:result.update(assignee=str(row[3]) if row[3] is not None else None,answered=bool(row[4]))
+            return result
 
     def user_message(self,uid,text):
         self.initialize();body=cleaned_text(text,700,"Сообщение")
@@ -222,24 +252,53 @@ class CommunityHub:
                 c.execute("INSERT INTO hub_tickets(uid) VALUES(%s) RETURNING id",(uid,));row=c.fetchone()
             tid=row[0]
             c.execute("INSERT INTO hub_ticket_messages(ticket_id,sender,is_admin,body) VALUES(%s,%s,FALSE,%s)",(tid,uid,body))
-            c.execute("UPDATE hub_tickets SET updated=NOW() WHERE id=%s",(tid,));db.commit()
-        return dict(id=str(tid),new=new)
+            # A supplement during a draft remains with its current admin. Once
+            # answered, the next player message starts a fresh assignment round.
+            c.execute(f"""UPDATE hub_tickets SET updated=NOW(),
+                assigned_admin=CASE WHEN answered THEN NULL ELSE assigned_admin END,
+                assigned_at=CASE WHEN answered THEN NULL ELSE assigned_at END,answered=FALSE
+                WHERE id=%s RETURNING {ACTIVE_ASSIGNEE}""",(tid,))
+            assigned=c.fetchone()[0];db.commit()
+        return dict(id=str(tid),new=new,assignee=str(assigned) if assigned is not None else None)
+
+    def claim_ticket(self,actor,ticket_id):
+        self.initialize();tid=valid_id(ticket_id)
+        with self.get_db() as db:
+            c=db.cursor();c.execute(f"SELECT uid,closed,{ACTIVE_ASSIGNEE},answered FROM hub_tickets WHERE id=%s FOR UPDATE",(tid,))
+            row=c.fetchone();check_ticket_owner(row,actor)
+            new=row[2] is None
+            if not row[3]:
+                c.execute("UPDATE hub_tickets SET assigned_admin=%s,assigned_at=NOW() WHERE id=%s",(actor,tid))
+            db.commit()
+        return dict(id=str(tid),claimed=new,answered=bool(row[3]))
+
+    def release_ticket(self,actor,ticket_id):
+        self.initialize();tid=valid_id(ticket_id)
+        with self.get_db() as db:
+            c=db.cursor()
+            c.execute("""UPDATE hub_tickets SET assigned_admin=NULL,assigned_at=NULL
+                WHERE id=%s AND assigned_admin=%s AND NOT closed AND NOT answered RETURNING id""",(tid,actor))
+            released=c.fetchone() is not None
+            db.commit();return released
 
     def admin_reply(self,actor,ticket_id,text):
         self.initialize();tid=valid_id(ticket_id);body=cleaned_text(text,700,"Ответ")
         with self.get_db() as db:
-            c=db.cursor();c.execute("SELECT uid,closed FROM hub_tickets WHERE id=%s FOR UPDATE",(tid,))
-            row=c.fetchone()
-            if not row or row[1]:raise ValueError("Обращение закрыто или не найдено")
+            c=db.cursor();c.execute(f"SELECT uid,closed,{ACTIVE_ASSIGNEE},answered FROM hub_tickets WHERE id=%s FOR UPDATE",(tid,))
+            row=c.fetchone();check_ticket_owner(row,actor)
             c.execute("INSERT INTO hub_ticket_messages(ticket_id,sender,is_admin,body) VALUES(%s,%s,TRUE,%s)",(tid,actor,body))
-            c.execute("UPDATE hub_tickets SET updated=NOW() WHERE id=%s",(tid,));db.commit()
-        return dict(uid=row[0],id=str(tid),body=body)
+            c.execute("UPDATE hub_tickets SET updated=NOW(),assigned_admin=%s,assigned_at=NOW(),answered=TRUE WHERE id=%s",(actor,tid));db.commit()
+        return dict(uid=row[0],id=str(tid),body=body,first_answer=not row[3])
 
-    def close_ticket(self,ticket_id):
-        self.initialize()
+    def close_ticket(self,actor,ticket_id):
+        self.initialize();tid=valid_id(ticket_id)
         with self.get_db() as db:
-            c=db.cursor();c.execute("UPDATE hub_tickets SET closed=TRUE,updated=NOW() WHERE id=%s AND NOT closed RETURNING uid",(valid_id(ticket_id),))
-            row=c.fetchone();db.commit();return row[0] if row else None
+            c=db.cursor();c.execute(f"SELECT uid,closed,{ACTIVE_ASSIGNEE},answered FROM hub_tickets WHERE id=%s FOR UPDATE",(tid,))
+            row=c.fetchone()
+            if not row or row[1]:return None
+            check_ticket_owner(row,actor)
+            c.execute("UPDATE hub_tickets SET closed=TRUE,updated=NOW() WHERE id=%s",(tid,))
+            db.commit();return row[0]
 
     def subscriptions(self,uid):
         self.initialize()

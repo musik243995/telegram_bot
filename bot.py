@@ -155,7 +155,6 @@ def admin_help_text(is_owner=False):
         ]),
         ("⚠️ <b>Сброс прогресса</b>", [
             ("обнулить @username", "без подтверждения сбросить основные денежные ресурсы игрока"),
-            ("обнулить всех", "запросить подтверждение сброса всех игроков. Опасное действие!"),
         ]),
         ("🧭 <b>Дополнительно</b>", [
             ("/myid", "узнать свой Telegram ID"),
@@ -924,6 +923,9 @@ HELP_TEXT = (
     "💰 Переводы и Банк:\n"
     "• пер @юз сумма (или пер вб)\n"
     "• вложить [сумма] / снять [сумма]\n\n"
+    "🏆 Рейтинги:\n"
+    "• топ — богатейшие игроки\n"
+    "• топ койн — игроки с наибольшим количеством койнов\n\n"
     "🥷 Нычка:\n"
     "• нычка положить [сумма]\n"
     "• нычка взять [сумма]\n\n"
@@ -1537,6 +1539,34 @@ async def text_top(message: Message):
         
     await smart_answer(message, text)
 
+def coin_leaderboard():
+    # Like the main leaderboard, keep administrators out of the player ranking.
+    placeholders = ",".join(["%s"] * len(ADMIN_IDS)) if ADMIN_IDS else "0"
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            f"SELECT custom_name, username, coins FROM users "
+            f"WHERE user_id NOT IN ({placeholders}) AND COALESCE(banned, 0) = 0 "
+            "AND coins > 0 ORDER BY coins DESC, user_id ASC LIMIT 10",
+            tuple(ADMIN_IDS),
+        )
+        return cursor.fetchall()
+
+
+@router.message(F.text.regexp(r"(?i)^\s*топ\s+ко[ий]н(?:ы|ов|а)?\s*$"))
+async def text_top_coins(message: Message):
+    if not await check_ban_and_register(message): return
+    rows = await asyncio.to_thread(coin_leaderboard)
+    lines = ["🪙 Топ-10 игроков по койнам", ""]
+    if not rows:
+        lines.append("Пока ни у кого из игроков нет койнов.")
+    for idx, (custom_name, username, coins) in enumerate(rows, 1):
+        name = " ".join(str(custom_name or username or "Игрок").split()) or "Игрок"
+        position = ("🥇", "🥈", "🥉")[idx - 1] if idx <= 3 else f"{idx}."
+        lines.append(f"{position} {name} — {coins:,} 🪙".replace(",", " "))
+    await message.answer("\n".join(lines), parse_mode=None)
+
+
 @router.message(F.text.casefold().in_(["👷 работа", "работа", "ферма"]))
 async def text_work(message: Message):
     if not await check_ban_and_register(message): return
@@ -2148,6 +2178,15 @@ async def bank_withdraw(message: Message):
     conn.close()
     await message.answer(f"✅ Снято со счета: {amount:,} ¢".replace(",", " "))
 
+def transfer_recipient_label(uid,name,username):
+    name=str(name or "").strip()
+    username=str(username or "").strip().lstrip("@")
+    if username:
+        if not name or name.lstrip("@").casefold()==username.casefold():return "@"+username
+        return f"{name} (@{username})"
+    return f"{name} (ID {uid})" if name else f"ID {uid}"
+
+
 @router.message(F.text.regexp(r"(?i)^пер\s+.+"))
 async def transfer_money(message: Message):
     if message.from_user.id not in ADMIN_IDS and not operations.allowed("transfers"):
@@ -2157,8 +2196,10 @@ async def transfer_money(message: Message):
     args = message.text.split()
     sender_id = message.from_user.id
     if message.reply_to_message and message.reply_to_message.from_user:
-        target_id=message.reply_to_message.from_user.id
-        target_name=message.reply_to_message.from_user.first_name
+        recipient=message.reply_to_message.from_user
+        target_id=recipient.id
+        target_name=recipient.full_name
+        target_username=recipient.username
         raw=args[1]
     elif len(args)>=3:
         with get_db() as conn:
@@ -2168,7 +2209,7 @@ async def transfer_money(message: Message):
         if not t:
             await message.answer("❌ Игрок не найден.")
             return
-        target_id,target_name=t[0],t[1] or t[2]
+        target_id,target_name,target_username=t[0],t[1] or t[2],t[2]
         raw=args[2]
     else:
         await message.answer("❌ Формат: пер @юз сумма ИЛИ пер вб (в ответ)")
@@ -2198,21 +2239,23 @@ async def transfer_money(message: Message):
     sender_name = message.from_user.full_name
     sender_username = message.from_user.username or "нет"
     formatted_amount = f"{amount:,}".replace(",", " ")
-    log_user_action(sender_id, sender_username, "Перевод", f"Перевёл {formatted_amount} ¢ игроку {target_name}")
-    log_user_action(target_id, target_name, "Перевод", f"Получил {formatted_amount} ¢ от {sender_name}")
+    target_label=transfer_recipient_label(target_id,target_name,target_username)
+    sender_label=transfer_recipient_label(sender_id,sender_name,message.from_user.username)
+    log_user_action(sender_id, sender_username, "Перевод", f"Перевёл {formatted_amount} ¢ игроку {target_label}")
+    log_user_action(target_id, target_username or "нет", "Перевод", f"Получил {formatted_amount} ¢ от {sender_label}")
     if amount >= BIG_TRANSFER_THRESHOLD:
         for admin_id in ADMIN_IDS:
             try:
                 await bot.send_message(admin_id,
                     f"🚨 БОЛЬШОЙ ПЕРЕВОД\n\n"
                     f"💰 Сумма: {formatted_amount} ¢\n"
-                    f"👤 Кто перевёл: {sender_name} (@{sender_username})\n"
-                    f"➡️ Кому: {target_name}\n"
+                    f"👤 Кто перевёл: {sender_label}\n"
+                    f"➡️ Кому: {target_label}\n"
                     f"🆔 Отправитель: {sender_id}\n"
                     f"🆔 Получатель: {target_id}")
             except Exception as e:
                 print(f"BIG TRANSFER NOTIFY ERROR: {e}")
-    await message.answer(f"✅ Успешно переведено {formatted_amount} ¢ игроку {target_name}!")
+    await message.answer(f"✅ Успешно переведено {formatted_amount} ¢ игроку {target_label}!")
 
 # --- ФЛИПИНГ И КВАРТИРЫ ---
 @router.message(F.text.casefold().in_(["💸 флипинг", "флипинг"]))
@@ -2926,7 +2969,7 @@ async def admin_donate_pass_process(message: Message, state: FSMContext):
 @router.callback_query(F.data == "admin_ban_menu")
 async def admin_ban_menu_callback(callback: CallbackQuery):
     if callback.from_user.id not in ADMIN_IDS: return
-    text = "Команды в чате:\n• бан @юз\n• разбан @юз\n• выдавать креатора @юз\n• забрать креатора @юз\n• обнулить @юз\n• обнулить всех (сброс прогресса всех игроков)"
+    text = "Команды в чате:\n• бан @юз\n• разбан @юз\n• выдавать креатора @юз\n• забрать креатора @юз\n• обнулить @юз"
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_back")]])
     await callback.message.edit_text(text, reply_markup=kb)
 
@@ -3043,9 +3086,14 @@ def reset_all_players_progress(cursor):
     return users_count, cleared
 
 
-@router.message(F.text.casefold().startswith("обнулить всех"))
+# A global reset is a private, owner-only operation, not an ordinary admin command.
+# Match it before conversation-state handlers can consume it as other input.
+@dp.message(F.text.casefold().startswith("обнулить всех"))
 async def admin_reset_all_players(message: Message):
-    if message.from_user.id not in ADMIN_IDS: return
+    user=message.from_user
+    owner_id=os.getenv("FLIPPY_OWNER_ID","")
+    if not user or user.id not in ADMIN_IDS or str(user.id)!=owner_id or message.chat.type!="private":
+        return
     parts = message.text.split(maxsplit=2)
     confirm = parts[2].strip().upper() if len(parts) > 2 else ""
     if confirm != "ОБНУЛИТЬ ВСЕХ":

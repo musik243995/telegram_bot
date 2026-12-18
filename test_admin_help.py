@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 def load_handlers():
     tree=ast.parse(Path("bot.py").read_text())
-    names={"admin_help_text","admin_help_keyboard","admin_help_command","admin_help_callback","get_admin_keyboard"}
+    names={"admin_help_text","admin_help_keyboard","admin_help_command","admin_help_callback","get_admin_keyboard","admin_reset_all_players","admin_ban_menu_callback"}
     functions=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
     # Execute the actual function bodies without connecting to Telegram or PostgreSQL.
     for node in functions:
@@ -30,6 +30,7 @@ class Message:
         self.chat=SimpleNamespace(type=chat_type)
         self.answers=[]
     async def answer(self,text,**kwargs):self.answers.append((text,kwargs))
+    async def edit_text(self,text,**kwargs):self.answers.append((text,kwargs))
 
 
 class Callback:
@@ -50,11 +51,12 @@ class AdminHelpTests(unittest.TestCase):
                         "выдавать креатора @username","забрать креатора @username",
                         "промокод BONUS","промо BONUS","промокод для кр BONUS",
                         "/support_admin","/support_reply","/publish_news","/poll ","/poll_close",
-                        "обнулить @username","обнулить всех","/myid","/cancel","/admin_help"):
+                        "обнулить @username","/myid","/cancel","/admin_help"):
             self.assertIn(command,text)
         self.assertNotIn("/flippypass_grant",text)
         self.assertIn("/flippypass_grant",self.env["admin_help_text"](True))
-        self.assertNotIn("обнулить всех ОБНУЛИТЬ ВСЕХ",text)
+        self.assertNotIn("обнулить всех",text)
+        self.assertNotIn("обнулить всех",self.env["admin_help_text"](True))
         self.assertLess(len(self.env["admin_help_text"](True).encode("utf-16-le"))//2,4096)
         self.assertIn("без подтверждения",text)
 
@@ -85,6 +87,52 @@ class AdminHelpTests(unittest.TestCase):
                 await self.env["admin_help_callback"](q)
                 self.assertEqual(bool(q.message.answers),allowed)
                 self.assertTrue(q.answers)
+        asyncio.run(run())
+
+    def test_ban_menu_never_lists_global_reset(self):
+        async def run():
+            for uid in (10,20):
+                q=Callback(uid)
+                await self.env["admin_ban_menu_callback"](q)
+                text=q.message.answers[0][0]
+                self.assertNotIn("обнулить всех",text)
+                self.assertIn("обнулить @юз",text)
+        asyncio.run(run())
+
+    def test_global_reset_is_owner_only_private_and_fail_closed(self):
+        accesses=[]
+        class DB:
+            def cursor(self):return object()
+            def commit(self):pass
+            def rollback(self):pass
+            def close(self):pass
+        def db():
+            accesses.append("db")
+            return DB()
+        # Mock the destructive function; no database or real player can be touched.
+        self.env.update(get_db=db,reset_all_players_progress=lambda cursor:(0,[]),
+                        admin_tx_audit=lambda *args:None)
+        async def run():
+            action=self.env["admin_reset_all_players"]
+            with patch.dict(os.environ,{"FLIPPY_OWNER_ID":"10"}):
+                for uid,ct in [(20,"private"),(30,"private"),(10,"group")]:
+                    for command in ("обнулить всех","обнулить всех ОБНУЛИТЬ ВСЕХ"):
+                        m=Message(uid,ct);m.text=command
+                        await action(m)
+                        self.assertEqual(m.answers,[])
+                self.assertEqual(accesses,[])
+                owner=Message(10);owner.text="обнулить всех"
+                await action(owner)
+                self.assertIn("Если точно уверен",owner.answers[0][0])
+                self.assertEqual(accesses,[])
+                owner.text="обнулить всех ОБНУЛИТЬ ВСЕХ"
+                await action(owner)
+                self.assertEqual(accesses,["db"])
+            with patch.dict(os.environ,{"FLIPPY_OWNER_ID":""}):
+                owner=Message(10);owner.text="обнулить всех ОБНУЛИТЬ ВСЕХ"
+                await action(owner)
+                self.assertEqual(owner.answers,[])
+                self.assertEqual(accesses,["db"])
         asyncio.run(run())
 
     def test_phrase_and_slash_command_registered_at_dispatcher_level(self):
