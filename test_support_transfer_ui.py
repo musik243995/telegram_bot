@@ -100,7 +100,8 @@ class TransferTests(unittest.TestCase):
         async def allowed(*args):return True
         fake_bot=FakeBot();logs=[]
         env=extract("bot.py",{"transfer_recipient_label","transfer_money"},
-            dict(ADMIN_IDS=[99],operations=SimpleNamespace(allowed=lambda *args:True),check_ban_and_register=allowed,
+            dict(ADMIN_IDS=[99],operations=SimpleNamespace(allowed=lambda *args:True,ready=True),check_ban_and_register=allowed,
+                 restricted_transfer=lambda *args:None,
                  get_db=DB,parse_sum=int,dashboard=SimpleNamespace(ready=False),log_user_action=lambda *args:logs.append(args),
                  BIG_TRANSFER_THRESHOLD=1,bot=fake_bot))
         async def run():

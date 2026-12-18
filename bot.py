@@ -9,7 +9,7 @@ import asyncio
 import threading
 import logging
 from ops_monitor import OpsMonitor, ErrorMonitorHandler
-from admin_operations import Operations, FEATURES, WEB_FEATURES, FP_FEATURES, bot_feature
+from admin_operations import Operations, FEATURES, WEB_FEATURES, FP_FEATURES, bot_feature, restricted_transfer
 from game_dashboard import Dashboard, operation_context, USER_WRITE, record_transfer, MAX_UID
 from community_hub import CommunityHub, valid_id
 from hub_telegram import install_hub, summary_text
@@ -120,6 +120,61 @@ async def monitor_command(message: Message):
     lines.extend(["","Замер обработки событий, включая анимации. База проверяется каждые 30 секунд."])
     await message.answer("\n".join(lines))
 
+
+@router.message(Command("transfer_block", "transfer_unblock", "transfer_blocks"),F.chat.type=="private")
+async def admin_transfer_control(message: Message):
+    if not message.from_user or message.from_user.id not in ADMIN_IDS:return
+    parts=message.text.split()
+    command=parts[0].split("@",1)[0].lower()
+    try:
+        if command=="/transfer_blocks":
+            if len(parts)!=1:raise ValueError("Формат: /transfer_blocks")
+            rows=await asyncio.to_thread(operations.transfer_blocks)
+            if not rows:
+                await message.answer("Активных блокировок переводов нет.");return
+            lines=["🔒 Активные блокировки переводов (до 100)",""]
+            for row in rows:
+                minutes=max(1,int((row["until"]-time.time()+59)//60))
+                name=" ".join(str(row["username"] or row["name"]).split())[:40]
+                lines.append(f'{name} · ID {row["uid"]} · {minutes} мин.')
+            # Telegram message limit; paginate long lists across messages.
+            for start in range(0,len(lines),35):await message.answer("\n".join(lines[start:start+35]),parse_mode=None)
+            return
+        block=command=="/transfer_block"
+        if len(parts)!=(3 if block else 2):
+            raise ValueError("Формат: /transfer_block @username 60 или /transfer_unblock @username")
+        minutes=int(parts[2]) if block else 0
+        if block and minutes<=0:raise ValueError("Срок должен быть больше нуля; для снятия используйте /transfer_unblock")
+        await asyncio.to_thread(dashboard.initialize)
+        result=await asyncio.to_thread(operations.set_transfer_block,message.from_user.id,parts[1],minutes)
+        name=f'{result["username"] or "Игрок"} (ID {result["uid"]})'
+        await message.answer(f"🔒 Переводы игрока {name} заблокированы на {minutes} мин." if block else f"✅ Блокировка переводов игрока {name} снята.",parse_mode=None)
+    except (ValueError,TypeError,OverflowError) as exc:
+        await message.answer(str(exc)[:160] or "Некорректный запрос")
+
+
+@router.message(Command("test_on", "test_off", "test_status"),F.chat.type=="private")
+async def admin_test_mode(message: Message):
+    if not message.from_user or message.from_user.id not in ADMIN_IDS:return
+    parts=message.text.split();command=parts[0].split("@",1)[0].lower()
+    try:
+        if command=="/test_status":
+            if len(parts)!=1:raise ValueError("Формат: /test_status")
+            state=await asyncio.to_thread(operations.refresh)
+            lines=["🧪 Режимы функций",""]
+            for key,name in FEATURES.items():
+                status="🧪 Только админы" if state["testing"].get(key) else ("🟢 Всем" if state["features"][key] else "⏸ Отключено")
+                lines.append(f"{name} ({key}): {status}")
+            lines.append("\n/test_on код — тест; /test_off код — открыть всем.")
+            await message.answer("\n".join(lines));return
+        if len(parts)!=2 or parts[1].lower() not in FEATURES:raise ValueError("Укажите код функции. Список: /test_status")
+        key=parts[1].lower();enabled=command=="/test_on"
+        await asyncio.to_thread(dashboard.initialize)
+        await asyncio.to_thread(operations.set,message.from_user.id,"test",{"key":key,"enabled":enabled})
+        await message.answer(f"🧪 {FEATURES[key]}: доступно только админам. Используются реальные игровые данные." if enabled else f"✅ {FEATURES[key]}: тестирование завершено, доступно всем (если нет техработ).")
+    except (ValueError,TypeError) as exc:
+        await message.answer(str(exc)[:160] or "Некорректный запрос")
+
 def admin_help_text(is_owner=False):
     """A read-only guide to real admin commands; no access changes or DB queries."""
     sections=[
@@ -129,6 +184,9 @@ def admin_help_text(is_owner=False):
             ("/tech_off", "выключить техработы"),
             ("/monitor", "скорость Telegram и Web App, ошибки, состояние БД"),
             ("/daily_admin", "общая суточная сводка игры"),
+            ("/test_on cases", "тестирование функции только админами"),
+            ("/test_off cases", "завершить тест и открыть функцию всем"),
+            ("/test_status", "режимы и коды функций"),
         ]),
         ("🔑 <b>NFT, ключи и пасс</b>", [
             ("/fpkeys @username common 5", "выдать 5 обычных ключей (можно указать ID)"),
@@ -138,6 +196,9 @@ def admin_help_text(is_owner=False):
             ("история @username", "история действий игрока (или действия @username)"),
             ("бан @username", "заблокировать игрока"),
             ("разбан @username", "снять блокировку"),
+            ("/transfer_block @username 60", "запретить переводы на 60 минут (в обе стороны)"),
+            ("/transfer_unblock @username", "снять запрет переводов"),
+            ("/transfer_blocks", "активные блокировки переводов"),
             ("выдавать креатора @username", "назначить креатором"),
             ("забрать креатора @username", "снять статус креатора"),
         ]),
@@ -2190,7 +2251,7 @@ def transfer_recipient_label(uid,name,username):
 @router.message(F.text.regexp(r"(?i)^пер\s+.+"))
 async def transfer_money(message: Message):
     if message.from_user.id not in ADMIN_IDS and not operations.allowed("transfers"):
-        await message.answer("Переводы временно отключены администратором.")
+        await message.answer(operations.feature_notice("transfers"))
         return
     if not await check_ban_and_register(message): return
     args = message.text.split()
@@ -2214,6 +2275,8 @@ async def transfer_money(message: Message):
     else:
         await message.answer("❌ Формат: пер @юз сумма ИЛИ пер вб (в ответ)")
         return
+    if not operations.ready:
+        await asyncio.to_thread(operations.initialize)
     with get_db() as conn:
         cursor=conn.cursor()
         cursor.execute("SELECT user_id,COALESCE(balance,0) FROM users WHERE user_id IN (%s,%s) ORDER BY user_id FOR UPDATE",(sender_id,target_id))
@@ -2223,7 +2286,8 @@ async def transfer_money(message: Message):
         error=None
         if target_id==sender_id: error="❌ Нельзя перевести деньги себе."
         elif target_id not in balances: error="❌ Игрок не найден."
-        elif not amount or amount<=0 or sender_bal<amount: error="❌ Недостаточно средств."
+        else: error=restricted_transfer(cursor,sender_id,target_id)
+        if not error and (not amount or amount<=0 or sender_bal<amount): error="❌ Недостаточно средств."
         if not error:
             cursor.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s",(amount,sender_id))
             cursor.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(amount,target_id))
@@ -3190,7 +3254,7 @@ async def telegram_auth_middleware(request, handler):
         return web.json_response({"error": "Ведутся технические работы"},status=503,headers={"X-Game-Paused":"1"})
     feature=WEB_FEATURES.get(request.path)
     if feature and uid not in ADMIN_IDS and not operations.allowed(feature):
-        return web.json_response({"error": FEATURES[feature]+" временно отключены"},status=503,headers={"X-Game-Paused":"1"})
+        return web.json_response({"error": operations.feature_notice(feature)},status=503,headers={"X-Game-Paused":"1"})
     # Background music polling is not evidence that the player is active.
     if request.path not in ("/api/music_state","/api/battle/state") and not request.path.startswith("/api/admin"):
         ops_monitor.touch(uid,"web")
@@ -3246,7 +3310,7 @@ async def winter_api(request):
             op=d.get("op")
             feature=FP_FEATURES.get(op) if isinstance(op,str) else None
             if feature and u not in ADMIN_IDS and not operations.allowed(feature):
-                return web.json_response({"error":FEATURES[feature]+" временно отключены"},status=503,headers={"X-Game-Paused":"1"})
+                return web.json_response({"error":operations.feature_notice(feature)},status=503,headers={"X-Game-Paused":"1"})
             if op=="open": a=["fp",op,str(d["tier"])]
             elif op in ("sell","unlist","favorite","list","buy"):
                 i=int(d["id"])
@@ -3402,6 +3466,9 @@ async def api_admin_operations(request):
             if not isinstance(d,dict):raise ValueError("Некорректный запрос")
             if mode=="settings":
                 return web.json_response({"settings":await run(operations.set,uid,d.get("kind"),d.get("payload")),"features":FEATURES})
+            if mode=="transfer_blocks":
+                result=await run(operations.set_transfer_block,uid,d.get("target"),d.get("minutes"))
+                return web.json_response({"blocks":await run(operations.transfer_blocks),"result":result})
             if mode=="schedule":
                 key=await run(operations.schedule,uid,d.get("kind"),d.get("payload"),d.get("at"))
                 return web.json_response({"id":key,"jobs":await run(operations.jobs)})
@@ -3410,6 +3477,8 @@ async def api_admin_operations(request):
                 return web.json_response({"jobs":await run(operations.jobs)})
         elif mode=="settings":
             return web.json_response({"settings":await run(operations.refresh),"features":FEATURES})
+        elif mode=="transfer_blocks":
+            return web.json_response({"blocks":await run(operations.transfer_blocks)})
         elif mode=="schedule":
             return web.json_response({"jobs":await run(operations.jobs),"features":FEATURES})
         elif mode=="duplicates":
@@ -4688,7 +4757,7 @@ async def api_crash_bet(request):
         return web.json_response({"error": "Некорректные данные"}, status=400)
 
     if action=="start" and user_id not in ADMIN_IDS and not operations.allowed("casino"):
-        return web.json_response({"error":"Казино временно отключено"},status=503,headers={"X-Game-Paused":"1"})
+        return web.json_response({"error":operations.feature_notice("casino")},status=503,headers={"X-Game-Paused":"1"})
     conn = get_db()
     cursor = conn.cursor()
 
@@ -5393,7 +5462,7 @@ async def main():
         # Permit existing flow cancellation and market unlisting during feature pauses.
         cancelling=(isinstance(event,CallbackQuery) and (event.data or "").startswith(("gift:no:","fp:unlist:"))) or (isinstance(event,Message) and (event.text or "").strip().casefold() in ("отмена","/cancel","/start","я","профиль"))
         if feature and u.id not in ADMIN_IDS and not operations.allowed(feature) and not cancelling:
-            notice=FEATURES[feature]+" временно отключены администратором."
+            notice=operations.feature_notice(feature)
             if isinstance(event,CallbackQuery):await event.answer(notice,show_alert=True)
             else:await event.answer(notice)
             return

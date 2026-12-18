@@ -3695,7 +3695,7 @@ if(new URLSearchParams(location.search).get('admin')==='1'){
 }
 
 // Operations and personalized home. Administrative actions are authorized server-side.
-const opsTabs={controls:'Управление',cases:'Редактор кейсов',collections:'Временные коллекции',performance:'Мониторинг',schedule:'Планировщик',duplicates:'Дубликаты NFT',backup:'Резервная копия'};
+const opsTabs={controls:'Управление',transfer_blocks:'Блокировки переводов',cases:'Редактор кейсов',collections:'Временные коллекции',performance:'Мониторинг',schedule:'Планировщик',duplicates:'Дубликаты NFT',backup:'Резервная копия'};
 const opsKinds={maintenance:'Техработы',feature:'Функция',news:'Публикация новости',event:'Бонусное событие'};
 let opsSettings=null,opsFeatures={},opsJobs=[],homeLayout=['pass','cases','calendar','market','collections','search','history','records'];
 const homeNames={pass:'❄️ Флипи-пасс',cases:'🎁 Кейсы',calendar:'📅 Календарь',market:'💎 NFT-маркет',collections:'📚 Коллекции',search:'🔎 Поиск',history:'📈 Баланс',records:'🏅 Рекорды'};
@@ -3707,19 +3707,49 @@ function opsButton(kind,key,on){
     const k=key?"'"+key+"'":"null";
     return '<button class="ops-switch '+(on?'on':'')+'" role="switch" aria-checked="'+on+'" onclick="opsToggle(\''+kind+'\','+k+','+(!on)+')">'+(on?'Включено':'Выключено')+'</button>';
 }
+function opsModeChoices(key,s){
+    const mode=s.testing?.[key]?'test':s.features[key]?'public':'off';
+    return '<div class="ops-feature-modes" role="group" aria-label="Режим доступа">'+[
+        ['public','Всем','feature',true],['test','🧪 Тест','test',true],['off','Откл.','feature',false]
+    ].map(([m,label,kind,on])=>'<button type="button" class="'+(mode===m?'current '+m:'')+'" aria-pressed="'+(mode===m)+'" '+(mode===m?'disabled':'')+' onclick="opsToggle(\''+kind+'\',\''+key+'\','+on+')">'+label+'</button>').join('')+'</div>';
+}
 function renderOpsControls(j){
     opsSettings=j.settings;opsFeatures=j.features;
     const s=opsSettings,b=we('admin-stats-body');
     b.innerHTML='<div class="ops-card"><h3>Режим технических работ</h3><p class="tool-intro">Обычные игроки не смогут играть в Telegram и Web App. Администраторы сохраняют доступ.</p><div class="ops-line"><b>Техработы</b>'+opsButton('maintenance',null,s.maintenance)+'</div></div>'
-        +'<div class="ops-card"><h3>Возможности игры</h3><p class="tool-intro">Настройки применяются без перезапуска. Уже начатые операции и отмена сделок по возможности остаются доступны.</p>'
-        +Object.entries(opsFeatures).map(([k,v])=>'<div class="ops-line"><b>'+nftEsc(v)+'</b>'+opsButton('feature',k,s.features[k])+'</div>').join('')+'</div>'
+        +'<div class="ops-card"><h3>Функции и тестирование</h3><p class="tool-intro">«Тест» — функция доступна только администраторам, остальные разделы работают как обычно. Тестируется на реальных игровых аккаунтах, не в отдельной базе. «Всем» открывает функцию игрокам. Начатые операции и отмена сделок по возможности остаются доступны.</p>'
+        +Object.entries(opsFeatures).map(([k,v])=>'<div class="ops-feature-row"><b>'+nftEsc(v)+'</b>'+opsModeChoices(k,s)+'</div>').join('')+'</div>'
         +'<div class="ops-card"><h3>Уведомления об ошибках</h3><p class="tool-intro">Админы получают сводку новых ошибок в Telegram не чаще раза в 5 минут. Без токенов, пользовательских данных и текстов исключений.</p><div class="ops-line"><b>Автоматические сводки</b>'+opsButton('alerts',null,s.alerts)+'</div></div><p id="ops-status" role="status"></p>';
 }
 async function opsToggle(kind,key,enabled){
     if(adminBusy||!webIsAdmin)return;
-    if(!confirm((enabled?'Включить':'Выключить')+' '+(key?opsFeatures[key]:kind==='maintenance'?'техработы':'уведомления')+'?'))return;
+    const label=key?opsFeatures[key]:kind==='maintenance'?'техработы':'уведомления';
+    if(!confirm(kind==='test'?'Открыть '+label+' только для тестирования администраторами?':(enabled?'Включить':'Выключить')+' '+label+'?'))return;
     adminBusy=true;
     try{renderOpsControls(await opsApi('settings',{kind,payload:{key,enabled}}));appToast('Настройки сохранены');refreshHome()}
+    catch(e){appToast(e.message,true)}finally{adminBusy=false}
+}
+function renderTransferBlocks(j){
+    const rows=j.blocks||[], b=we('admin-stats-body');
+    b.innerHTML='<div class="ops-card"><h3>Временная блокировка переводов</h3><p class="tool-intro">Игрок не сможет отправлять или получать прямые денежные переводы. Ограничение автоматически истечёт; остальные функции останутся доступны.</p><form class="ops-block-form" onsubmit="submitTransferBlock();return false"><label>Игрок<input id="block-target" maxlength="64" placeholder="@username или ID" required autocomplete="off"></label><label>Срок<select id="block-duration"><option value="15">15 минут</option><option value="60" selected>1 час</option><option value="360">6 часов</option><option value="1440">24 часа</option><option value="4320">3 дня</option><option value="10080">7 дней</option><option value="43200">30 дней</option></select></label><button class="ops-primary" type="submit">Заблокировать переводы</button></form></div>'
+        +'<div class="ops-card"><h3>Активные ограничения</h3><p class="tool-intro">Показано до 100 ближайших по окончанию срока блокировок.</p>'+(rows.length?rows.map(r=>{
+            const id=String(r.uid);if(!/^\d{1,19}$/.test(id))return '';
+            return '<div class="ops-job"><div><b>'+nftEsc(r.name||r.username||'Игрок')+'</b><small>ID '+nftEsc(id)+(r.username?' · @'+nftEsc(r.username):'')+'</small><small>До '+nftEsc(timeLabel(r.until))+'</small></div><button type="button" onclick="removeTransferBlock(\''+id+'\')">Снять</button></div>';
+        }).join(''):'<p class="tool-intro">Нет активных блокировок.</p>')+'</div>';
+}
+async function submitTransferBlock(){
+    if(adminBusy||!webIsAdmin)return;
+    const target=we('block-target').value.trim(),minutes=Number(we('block-duration').value);
+    if(!target||!Number.isInteger(minutes)||minutes<1||minutes>43200){appToast('Укажите игрока и срок',true);return}
+    if(!confirm('Запретить входящие и исходящие переводы игроку '+target+' на '+minutes+' мин.?'))return;
+    adminBusy=true;
+    try{renderTransferBlocks(await opsApi('transfer_blocks',{target,minutes}));appToast('Переводы заблокированы')}
+    catch(e){appToast(e.message,true)}finally{adminBusy=false}
+}
+async function removeTransferBlock(target){
+    if(adminBusy||!webIsAdmin||!confirm('Снять блокировку переводов у игрока ID '+target+'?'))return;
+    adminBusy=true;
+    try{renderTransferBlocks(await opsApi('transfer_blocks',{target,minutes:0}));appToast('Блокировка снята')}
     catch(e){appToast(e.message,true)}finally{adminBusy=false}
 }
 function renderOpsSchedule(j){
@@ -3879,7 +3909,7 @@ loadAdminStats=async function(){
     we('admin-tool-tabs').innerHTML=adminTabsMarkup();b.textContent='Загрузка…';
     if(tab==='backup')return renderOpsBackup();
     try{const j=await opsApi(tab==='controls'?'settings':tab==='collections'?'cases':tab);if(ep!==adminPanelEpoch)return;
-        if(tab==='controls')renderOpsControls(j);else if(tab==='schedule')renderOpsSchedule(j);else if(tab==='cases'||tab==='collections')renderCaseAdmin(j,tab);else if(tab==='performance')renderPerformance(j);else renderOpsDuplicates(j)
+        if(tab==='controls')renderOpsControls(j);else if(tab==='transfer_blocks')renderTransferBlocks(j);else if(tab==='schedule')renderOpsSchedule(j);else if(tab==='cases'||tab==='collections')renderCaseAdmin(j,tab);else if(tab==='performance')renderPerformance(j);else renderOpsDuplicates(j)
     }catch(e){if(ep===adminPanelEpoch)b.textContent=e.message}
 };
 
@@ -4137,6 +4167,7 @@ body[data-app-theme]:not([data-app-theme="ice"]) .nft-bell{background:var(--app-
 .ops-line,.ops-job,.home-setting{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-top:1px solid #90d5ea26;min-width:0}
 .ops-line b,.ops-job b,.home-setting b{font-size:14px;overflow-wrap:anywhere;min-width:0}.ops-line button,.ops-job button,.ops-primary,.ops-card select,.ops-card input,.ops-card textarea{border:1px solid #8bd5f34d;border-radius:11px;color:#eafaff;background:#0f2b40;font-size:14px;padding:11px;font-family:inherit;min-height:44px}
 .ops-switch{flex:none;font-weight:700}.ops-switch.on{background:#236c61;border-color:#83f3c6;color:#eafff5}.ops-primary{width:100%;background:#a0e1f8;color:#0d354b;font-weight:800}.ops-card label{display:block;margin:10px 0;font-size:13px;font-weight:600;color:#cde5f5}.ops-card label input,.ops-card label select,.ops-card label textarea{display:block;width:100%;box-sizing:border-box;margin-top:6px;min-width:0}
+.ops-feature-row{padding:11px 0;border-bottom:1px solid #92daff26;display:grid;gap:8px}.ops-feature-row:last-child{border-bottom:0}.ops-feature-row>b{font-size:14px;overflow-wrap:anywhere}.ops-feature-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.ops-feature-modes button{min-width:0;min-height:42px;padding:8px 3px!important;font-size:12px!important;white-space:nowrap}.ops-feature-modes button.current{opacity:1;font-weight:800;border:1px solid currentColor}.ops-feature-modes button.current.public{background:#1d6559;color:#bcfce4}.ops-feature-modes button.current.test{background:#5c427a;color:#f3d7ff}.ops-feature-modes button.current.off{background:#473b4d;color:#e7d5dd}.ops-block-form{display:grid;gap:5px}.ops-block-form input,.ops-block-form select{width:100%;box-sizing:border-box}.ops-block-form button{margin-top:5px;min-height:44px}
 .ops-job>div{min-width:0}.ops-job small,.ops-job p{display:block;color:#bcd7e5;font-size:12px;overflow-wrap:anywhere;margin:5px 0}.ops-job button{flex:none}.ops-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.ops-metrics>div{background:#0e2b40;padding:13px;border-radius:12px}.ops-metrics strong,.ops-metrics small{display:block}.ops-metrics strong{font-size:24px}.ops-metrics small{font-size:12px;color:#bcd7e5}
 .global-nft{display:flex;align-items:center;gap:10px;padding:10px;background:#1a3851;border:1px solid #92daff36;border-radius:13px;margin:8px 0;min-width:0}.global-nft img{width:48px;height:48px;object-fit:contain;flex:none}.global-nft>div{flex:1;min-width:0}.global-nft b,.global-nft small{display:block;overflow-wrap:anywhere}.global-nft small{color:#bad5e8;margin-top:4px}.global-nft button{flex:none;font-size:12px;padding:9px!important;min-height:44px}
 .balance-card>strong{display:block;font-size:clamp(20px,6vw,34px);overflow-wrap:anywhere;margin:8px 0}.balance-axis,.balance-dates{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#b4d4e5;overflow-wrap:anywhere}.balance-card svg{width:100%;height:auto;display:block}.balance-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.ops-wide{width:100%;margin-bottom:12px}

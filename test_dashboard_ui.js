@@ -11,7 +11,8 @@ let subscriptions={news:false,digest:false};
 let poll={id:'9',question:'Что добавить?',options:[{label:'Коллекции',votes:2,percent:100},{label:'Питомцы',votes:0,percent:0}],total:2,closed:false,at:1760000000,own:null};
 base.traits.rarity={score:82,total:100,at:1760000000,components:{background:{percent:5},effect:{percent:10},pattern:{percent:19}},serial_points:100};
 
-let opsState={maintenance:false,features:{cases:true,market:true},alerts:false};
+let opsState={maintenance:false,features:{cases:true,market:true},testing:{cases:false,market:false},alerts:false};
+let transferBlocks=[];
 let home=['pass','cases','calendar','market','collections','search','history','records'];
 let jobs=[],seen=[];
 let caseDefinitions={revision:0,now:Math.floor(Date.now()/1000),cases:[{tier:'common',label:'Обычный',start:null,end:null,xp:300,items:[{slug:'star',name:'Звезда',price:1000,weight:3},{slug:'moon',name:'Луна',price:2000,weight:1}]}]};
@@ -43,7 +44,8 @@ fetch:async(url,opts)=>{
  if(path==='/api/admin/operations'){
   const mode=params.get('mode'),body=opts?.body?JSON.parse(opts.body):null;
   const features={cases:'Кейсы',market:'NFT-маркет'};
-  if(mode==='settings'){if(body){if(body.kind==='feature')opsState.features[body.payload.key]=body.payload.enabled;else opsState[body.kind]=body.payload.enabled}data={settings:opsState,features}}
+  if(mode==='settings'){if(body){if(body.kind==='feature'||body.kind==='test'){opsState.testing[body.payload.key]=body.kind==='test'&&body.payload.enabled;opsState.features[body.payload.key]=body.kind==='test'?!body.payload.enabled:body.payload.enabled;}else opsState[body.kind]=body.payload.enabled}data={settings:opsState,features}}
+  if(mode==='transfer_blocks'){if(body){if(body.minutes){assert.equal(body.target,'@player');assert.equal(body.minutes,60);transferBlocks=[{uid:'9007199254740993',username:'player',name:'<Игрок>',until:Math.floor(Date.now()/1000)+3600,actor:'7'}]}else{assert.equal(body.target,'9007199254740993');transferBlocks=[]}}data={blocks:transferBlocks}}
   if(mode==='schedule'){if(body)jobs.push({id:'1',kind:body.kind,payload:body.payload,status:'pending',at:body.at,actor:'7'});data={jobs,features}}
   if(mode==='cancel'){jobs[0].status='cancelled';data={jobs}}
   if(mode==='cases'){
@@ -108,6 +110,14 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  run("winterView='notifications';we('winter-panel').hidden=false");await run('activityTick()');assert.match(we('winter-body').innerHTML,/Получен перевод/);assert.match(we('winter-body').innerHTML,/2 непрочитанных/);await run('markAllNotices()');assert.equal(seen.length,2);assert.match(we('winter-body').innerHTML,/0 непрочитанных/);run("setNoticeFilter('unread')");assert.match(we('winter-body').innerHTML,/Нет уведомлений/);
  run("adminTab='controls'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/Режим технических работ/);await run("opsToggle('maintenance',null,true)");assert.equal(opsState.maintenance,true);
  await run("opsToggle('feature','market',false)");assert.equal(opsState.features.market,false);
+ assert.match(we('admin-stats-body').innerHTML,/Функции и тестирование/);
+ await run("opsToggle('test','cases',true)");assert.equal(opsState.features.cases,false);assert.equal(opsState.testing.cases,true);assert.match(we('admin-stats-body').innerHTML,/current test/);
+ await run("opsToggle('feature','cases',true)");assert.equal(opsState.features.cases,true);assert.equal(opsState.testing.cases,false);
+ run("adminTab='transfer_blocks'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/Нет активных блокировок/);
+ we('block-target').value='@player';we('block-duration').value='60';await run('submitTransferBlock()');
+ assert.equal(transferBlocks.length,1);assert.match(we('admin-stats-body').innerHTML,/&lt;Игрок&gt;/);assert.match(we('admin-stats-body').innerHTML,/9007199254740993/);
+ await run("removeTransferBlock('9007199254740993')");assert.equal(transferBlocks.length,0);assert.match(we('admin-stats-body').innerHTML,/Нет активных блокировок/);
+
  run("adminTab='schedule'");await run('loadAdminStats()');we('ops-kind').value='news';run('scheduleFields()');we('ops-title').value='Праздник';we('ops-text').value='Тест';we('ops-at').value=new Date(Date.now()+120000-60000*new Date().getTimezoneOffset()).toISOString().slice(0,16);await run('saveOpsSchedule()');assert.equal(jobs.length,1);assert.equal(jobs[0].status,'pending');await run("cancelOpsSchedule('1')");assert.equal(jobs[0].status,'cancelled');
  run("adminTab='duplicates'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/&lt;star&gt;/);
  run("adminTab='backup'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/Создать и скачать/);

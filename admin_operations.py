@@ -23,6 +23,7 @@ FEATURES = {
     "casino": "Казино",
     "transfers": "Переводы денег",
     "gifts": "Подарки NFT",
+    "coin_top": "Топ по койнам",
 }
 BOT_FEATURES = {
     "cases": "cases", "case_menu": "cases", "market_menu": "market",
@@ -31,6 +32,7 @@ BOT_FEATURES = {
     "gift_start": "gifts", "gift_recipient": "gifts", "gift_number": "gifts", "gift_finish": "gifts",
     "text_casino": "casino", "casino_roulette": "casino", "casino_poker": "casino",
     "game_darts": "casino", "game_basketball": "casino", "transfer_money": "transfers",
+    "text_top_coins": "coin_top",
 }
 FP_FEATURES = {
     "cases":"cases", "open":"cases", "market":"market", "lot":"market",
@@ -61,6 +63,9 @@ CREATE TABLE IF NOT EXISTS game_notice_reads(
  uid BIGINT NOT NULL, notice TEXT NOT NULL, read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
  PRIMARY KEY(uid,notice));
 CREATE TABLE IF NOT EXISTS game_home_prefs(uid BIGINT PRIMARY KEY, layout JSONB NOT NULL);
+CREATE TABLE IF NOT EXISTS game_ops_transfer_blocks(
+ uid BIGINT PRIMARY KEY, until_at TIMESTAMPTZ NOT NULL, actor BIGINT NOT NULL,
+ changed TIMESTAMPTZ NOT NULL DEFAULT NOW());
 """
 HOME = ("pass", "cases", "calendar", "market", "collections", "search", "history", "records")
 NOTICE_ID = re.compile(r"^(?:market|news|daily|support|transfer|gift):[0-9\-]{1,30}$")
@@ -78,7 +83,7 @@ def validate_action(kind, data, now=None):
     if kind in ("maintenance", "alerts"):
         if type(data.get("enabled")) is not bool: raise ValueError("Укажите состояние")
         return {"enabled": data["enabled"]}
-    if kind == "feature":
+    if kind in ("feature", "test"):
         if data.get("key") not in FEATURES or type(data.get("enabled")) is not bool:
             raise ValueError("Неизвестная функция")
         return {"key": data["key"], "enabled": data["enabled"]}
@@ -101,7 +106,29 @@ def validate_home(data):
 
 
 def normalize_settings(row):
-    return {"maintenance":bool(row[0]),"features":{k:bool((row[1] or {}).get(k,True)) for k in FEATURES},"alerts":bool(row[2])}
+    raw=row[1] or {}
+    testing={k:raw.get("test:"+k) is True for k in FEATURES}
+    return {"maintenance":bool(row[0]),"features":{k:bool(raw.get(k,True)) and not testing[k] for k in FEATURES},
+            "testing":testing,"alerts":bool(row[2])}
+
+
+def transfer_block_minutes(value):
+    if type(value) is not int or not 0<=value<=30*24*60:
+        raise ValueError("Укажите срок от 1 до 43 200 минут (30 дней); 0 — снять блокировку")
+    return value
+
+
+def restricted_transfer(c,sender,recipient):
+    """Call after locking both wallet rows, in the same transfer transaction."""
+    c.execute("SELECT uid, CEIL(EXTRACT(EPOCH FROM (until_at-clock_timestamp())))::bigint "
+              "FROM game_ops_transfer_blocks WHERE uid IN (%s,%s) AND until_at>clock_timestamp()",
+              (sender,recipient))
+    blocked=dict(c.fetchall())
+    if sender in blocked:
+        return f"🔒 Ваши переводы временно заблокированы. Осталось {max(1,(blocked[sender]+59)//60)} мин."
+    if recipient in blocked:
+        return "🔒 Получатель временно не может принимать переводы."
+    return None
 
 
 class Operations:
@@ -111,7 +138,7 @@ class Operations:
         self.lock=threading.Lock()
         self.cache_lock=threading.Lock()
         self.backup_lock=threading.Lock()
-        self.cached={"maintenance":False,"features":{k:True for k in FEATURES},"alerts":False}
+        self.cached=normalize_settings((False,{},False))
 
     def initialize(self):
         if self.ready:return
@@ -137,17 +164,26 @@ class Operations:
     def allowed(self,key):
         return self.cached["features"].get(key,True)
 
+    def feature_notice(self,key):
+        if self.cached.get("testing",{}).get(key):
+            return FEATURES[key]+": функция на тестировании у администраторов."
+        return FEATURES[key]+": функция временно отключена."
+
     @staticmethod
     def audit(c,actor,kind,detail):
         c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,%s,%s)",(actor,kind,detail[:240]))
 
     def _apply(self,c,actor,kind,data,source="direct"):
-        if kind in ("maintenance","alerts","feature"):
+        if kind in ("maintenance","alerts","feature","test"):
             state=self._settings(c,True)
-            if kind=="feature":state["features"][data["key"]]=data["enabled"]
+            if kind in ("feature","test"):
+                key=data["key"]
+                state["testing"][key]=kind=="test" and data["enabled"]
+                state["features"][key]=not data["enabled"] if kind=="test" else data["enabled"]
             else:state[kind]=data["enabled"]
+            stored={**state["features"],**{"test:"+k:v for k,v in state["testing"].items() if v}}
             c.execute("UPDATE game_ops_settings SET maintenance=%s,features=%s::jsonb,alerts=%s,changed=NOW() WHERE id=1",
-                      (state["maintenance"],json.dumps(state["features"]),state["alerts"]))
+                      (state["maintenance"],json.dumps(stored),state["alerts"]))
         elif kind=="news":
             c.execute("INSERT INTO hub_news(author,title,body) VALUES(%s,%s,%s)",(actor,data["title"],data["body"]))
         elif kind=="event":
@@ -161,10 +197,52 @@ class Operations:
     def set(self,actor,kind,data):
         self.initialize()
         payload=validate_action(kind,data)
-        if kind not in ("maintenance","alerts","feature"):raise ValueError("Используйте планировщик")
+        if kind not in ("maintenance","alerts","feature","test"):raise ValueError("Используйте планировщик")
         with self.get_db() as db:
             c=db.cursor();self._apply(c,actor,kind,payload);db.commit()
         return self.refresh()
+
+    def set_transfer_block(self,actor,target,minutes):
+        self.initialize()
+        minutes=transfer_block_minutes(minutes)
+        if type(target) is not int and not isinstance(target,str):raise ValueError("Укажите @username или ID игрока")
+        target=str(target or "").strip()
+        if not target or len(target)>64:raise ValueError("Укажите @username или ID игрока")
+        with self.get_db() as db:
+            c=db.cursor()
+            # The same users row lock is acquired by all direct money transfers.
+            if target.isascii() and target.isdigit():
+                c.execute("SELECT user_id,username FROM users WHERE user_id=%s FOR UPDATE",(valid_id(target),))
+            else:
+                name=target.lstrip("@")
+                if not re.fullmatch(r"[A-Za-z0-9_]{1,64}",name):raise ValueError("Укажите @username или ID игрока")
+                c.execute("SELECT user_id,username FROM users WHERE LOWER(username)=%s ORDER BY user_id LIMIT 2 FOR UPDATE",(name.lower(),))
+            rows=c.fetchall()
+            if not rows:raise ValueError("Игрок не найден")
+            if len(rows)!=1:raise ValueError("Найдено несколько игроков. Укажите точный ID")
+            uid,username=rows[0]
+            if minutes:
+                c.execute("""INSERT INTO game_ops_transfer_blocks(uid,until_at,actor)
+                    VALUES(%s,clock_timestamp()+%s*INTERVAL '1 minute',%s)
+                    ON CONFLICT(uid) DO UPDATE SET until_at=EXCLUDED.until_at,actor=EXCLUDED.actor,changed=NOW()
+                    RETURNING EXTRACT(EPOCH FROM until_at)::bigint""",(uid,minutes,actor))
+                until=c.fetchone()[0]
+            else:
+                c.execute("DELETE FROM game_ops_transfer_blocks WHERE uid=%s",(uid,))
+                until=None
+            self.audit(c,actor,"ops:transfer_block" if minutes else "ops:transfer_unblock",f"ID {uid} · {minutes} мин.")
+            db.commit()
+        return {"uid":str(uid),"username":username,"until":until,"minutes":minutes}
+
+    def transfer_blocks(self):
+        self.initialize()
+        with self.get_db() as db:
+            c=db.cursor()
+            c.execute("""SELECT b.uid,u.username,u.custom_name,EXTRACT(EPOCH FROM b.until_at)::bigint,b.actor
+                FROM game_ops_transfer_blocks b JOIN users u ON u.user_id=b.uid
+                WHERE b.until_at>clock_timestamp() ORDER BY b.until_at,b.uid LIMIT 100""")
+            return [dict(uid=str(uid),username=username,name=custom or username or "Игрок",until=until,actor=str(actor))
+                    for uid,username,custom,until,actor in c.fetchall()]
 
     def schedule(self,actor,kind,data,when):
         self.initialize()
