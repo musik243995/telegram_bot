@@ -3389,6 +3389,10 @@ async def winter_api(request):
                 if not 0<=i<2**63 or (not i and op!="favorite"): raise ValueError()
                 a=["fp",op,str(i)]
                 if op in ("list","buy"): a.append(str(d["price"]))
+            elif op=="sell_all":
+                token=d.get("token")
+                if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}",token):raise ValueError()
+                a=["fp",op,token]
             elif op=="claim": a=["fp",op,str(int(d["level"])),str(int(bool(d.get("premium"))))]
             elif op=="quest": a=["fp",op,str(d["kind"])]
             elif op=="album_claim": a=["fp",op,str(d["tier"])]
@@ -5543,6 +5547,8 @@ async def main():
             parts=(event.data or "").split(":")
             if len(parts)>1 and parts[1] in {"open","sell","buy","claim","daily","quest","album_claim","favorite","list","unlist","admin_keys"}:
                 tag="winter:"+parts[1]
+            elif len(parts)>1 and parts[1]=="sell_all_confirm":
+                tag="winter:sell_all"
         token=operation_context.set((u.id,tag))
         try:
             res=await handler(event,data)

@@ -1,6 +1,7 @@
 """Shared, game-only collectible marketplace and album helpers."""
 from decimal import Decimal, InvalidOperation
 import re
+import hashlib
 from nft_art import LEGACY_DAILY_REPLACEMENTS
 
 MAX_PRICE = 1_000_000_000_000_000
@@ -70,6 +71,59 @@ def profile_title(album):
 
 def format_money(n):
     return f"{n:,}".replace(",", " ")
+
+
+MAX_BALANCE = 2**63 - 1
+
+
+def bulk_sale_quote(uid, rows):
+    """Quote exactly the unlisted inventory (id, fixed sale price, listing price).
+    The digest binds the confirmation to the player, item IDs and prices, not just
+    a total. Never accept a client-provided amount or list of items.
+    """
+    rows = list(rows)
+    items = sorted((i, price) for i, price, listing in rows if listing is None)
+    digest = hashlib.blake2s(digest_size=16)
+    digest.update(f"bulk-sale:{uid}:".encode())
+    for i, price in items:
+        digest.update(f"{i}:{price};".encode())
+    return {"count": len(items), "total": str(sum(price for _, price in items)),
+            "listed": len(rows)-len(items), "token": digest.hexdigest()}
+
+
+def sell_bulk(c, uid, token):
+    """Lock and settle exactly the confirmed NFT set in the caller's transaction."""
+    if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
+        return "Подтверждение устарело. Откройте инвентарь и попробуйте снова.", 0
+    c.execute("""SELECT id,price,market_price FROM fp_chat_items
+                 WHERE uid=%s AND NOT sold AND market_price IS NULL ORDER BY id FOR UPDATE""",(uid,))
+    rows = c.fetchall()
+    if not rows:
+        return "Нет NFT, доступных для продажи. Лоты на маркете не затронуты.", 0
+    quote = bulk_sale_quote(uid, rows)
+    if quote["token"] != token:
+        return "Состав инвентаря изменился. Проверьте новую сумму и подтвердите продажу снова.", 0
+    total = int(quote["total"])
+    ids = [i for i, _, _ in rows]
+    if any(price <= 0 for _, price, _ in rows) or total > MAX_BALANCE:
+        return "Продажа недоступна: сумма превышает лимит или цена некорректна.", 0
+    c.execute("SELECT COALESCE(balance,0),COALESCE(banned,0) FROM users WHERE user_id=%s FOR UPDATE",(uid,))
+    account = c.fetchone()
+    if not account or account[1]:
+        return "Продажа недоступна.", 0
+    if account[0] > MAX_BALANCE-total:
+        return "Продажа отменена: баланс превысит допустимый лимит.", 0
+    c.execute("""UPDATE fp_chat_items SET sold=TRUE
+                 WHERE uid=%s AND NOT sold AND market_price IS NULL AND id=ANY(%s)
+                 RETURNING price""",(uid,ids))
+    sold = c.fetchall()
+    if len(sold)!=len(ids) or sum(row[0] for row in sold)!=total:
+        raise RuntimeError("NFT bulk sale changed during settlement")
+    c.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(total,uid))
+    if c.rowcount!=1:
+        raise RuntimeError("User not registered")
+    c.execute("DELETE FROM fp_profiles WHERE uid=%s AND favorite_id=ANY(%s)",(uid,ids))
+    return f"✅ Продано NFT: {len(ids)}. На баланс зачислено {format_money(total)} ¢.", len(ids)
 
 
 def collectible_mutate(c,u,op,a,catalog,xp_by_tier=None):

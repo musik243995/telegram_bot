@@ -2912,6 +2912,18 @@ initCasesList=winterMainCases;
 @media(max-width:350px){.nft-grid,#winter-profile-grid{gap:7px}.nft-card{padding:8px}.nft-album-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.nft-art{height:88px}.nft-profile-favorite{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){#winter-panel .snow{display:none}}
 
+/* NFT bulk sale confirmation is separate from the legacy item inventory. */
+#winter-panel .nft-sell-all{width:100%;margin:0 0 12px;padding:12px;color:#ffe6e6;background:#6a3044;border:1px solid #ee9ba959;font-weight:800}
+#winter-panel .nft-sell-all:disabled{opacity:.45}
+.nft-bulk-confirm{margin:0 0 14px;padding:16px;background:#28364a;border:1px solid #eea5aa77;border-radius:17px;box-shadow:0 6px 20px #0004}
+.nft-bulk-confirm h3{margin:0 0 10px;color:#ffe4e4;font-size:16px;line-height:1.4}
+.nft-bulk-total{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;background:#13283c;margin:12px 0}
+.nft-bulk-total strong{font-size:20px;color:#a5f3ce;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.nft-bulk-confirm p{color:#c9d7e8;font-size:13px;line-height:1.4;margin:10px 0}
+.nft-bulk-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#winter-panel .nft-bulk-actions button{margin:0;width:100%;white-space:normal}
+#winter-panel .nft-bulk-actions .nft-danger{background:#a93c51;color:white;border:1px solid #f3a4ae77}
+
 /* Market: category chooser and dedicated category results. */
 .rarity-common{--rarity:#c5d8ea;--rarity-rgb:197,216,234}
 .rarity-rare{--rarity:#71b9ff;--rarity-rgb:113,185,255}
@@ -3231,11 +3243,36 @@ function nftAlbumRender(){
 function nftInventoryCard(i){
     return '<button class="nft-card nft-tappable" onclick="nftGo(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+rarityBadge(i)+'<span class="nft-name">'+nftEsc(i.name)+' <small>#'+i.serial+'</small></span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+ (i.market_price?'На рынке':(winterState.profile.favorite?.id===i.id?'⭐ Любимый NFT':'Управлять')) +'</small></button>';
 }
+let nftBulkQuote=null;
 function nftInventoryRender(){
+    nftBulkQuote=null;
     const items=winterState.items,size=12;
     const pages=Math.max(1,Math.ceil(items.length/size));nftInventoryPage=Math.min(nftInventoryPage,pages-1);
     we('winter-body').innerHTML='<div class="nft-toolbar"><div><span class="nft-muted">ВАША КОЛЛЕКЦИЯ</span><strong>'+items.length+' NFT</strong></div><button onclick="nftGo(\'market\')">Маркет</button></div>'
+     +(winterState.bulk_sale?.count?'<button id="nft-sell-all" class="nft-sell-all" onclick="nftBulkSaleOpen()">💰 Продать всё</button>':'')+'<div id="nft-bulk-sale-panel" aria-live="polite"></div>'
      +(items.length?'<div class="nft-grid">'+items.slice(nftInventoryPage*size,(nftInventoryPage+1)*size).map(nftInventoryCard).join('')+'</div><div class="nft-pager"><button '+(!nftInventoryPage?'disabled':'')+' onclick="nftInventoryPage--;nftInventoryRender()">←</button><span>'+(nftInventoryPage+1)+' / '+pages+'</span><button '+(nftInventoryPage+1>=pages?'disabled':'')+' onclick="nftInventoryPage++;nftInventoryRender()">→</button></div>':'<div class="nft-empty">У вас пока нет NFT.<p>Откройте кейс или найдите предмет на рынке.</p><button onclick="nftGo(\'market\')">NFT-маркет</button></div>');
+}
+function nftBulkSaleOpen(){
+    if(winterBusy||winterView!=='items'||!winterState?.bulk_sale?.count)return;
+    const q=winterState.bulk_sale;
+    nftBulkQuote={...q};
+    const button=we('nft-sell-all');if(button)button.hidden=true;
+    const panel=we('nft-bulk-sale-panel');
+    panel.innerHTML='<section class="nft-bulk-confirm" role="group" aria-label="Подтверждение продажи NFT"><h3>⚠️ Вы точно хотите продать все NFT?</h3><div class="nft-bulk-total"><span>К продаже: '+nftEsc(q.count)+' NFT</span><strong>'+nftEsc(adminNum(q.total))+' ¢</strong></div><p>Предметы будут проданы боту. Вернуть их нельзя.</p>'+(q.listed?'<p>На маркете останется NFT: '+nftEsc(q.listed)+'.</p>':'')+'<div class="nft-bulk-actions"><button class="nft-danger" onclick="nftBulkSaleConfirm()">Да, продать всё</button><button class="nft-secondary" onclick="nftBulkSaleCancel()">Отмена</button></div></section>';
+}
+function nftBulkSaleCancel(){
+    nftBulkQuote=null;
+    const panel=we('nft-bulk-sale-panel');if(panel)panel.innerHTML='';
+    const button=we('nft-sell-all');if(button)button.hidden=false;
+}
+async function nftBulkSaleConfirm(){
+    if(winterBusy||winterView!=='items'||!nftBulkQuote)return;
+    const token=nftBulkQuote.token;
+    nftBulkQuote=null;
+    we('nft-bulk-sale-panel').innerHTML='';
+    const button=we('nft-sell-all');if(button)button.disabled=true;
+    try{await nftAction({op:'sell_all',token})}
+    finally{if(winterView==='items'){const current=we('nft-sell-all');if(current){current.disabled=false;current.hidden=false}}}
 }
 function nftItemRender(){
     const i=winterState.items.find(x=>x.id===nftSelectedId);
@@ -3482,7 +3519,7 @@ function renderGameSettings(){
     const row=(label,desc,key)=>'<button class="setting-row" onclick="gameSetting(\''+key+'\')" role="switch" aria-checked="'+gamePrefs[key]+'"><span><b>'+label+'</b><small>'+desc+'</small></span><i class="game-toggle '+(gamePrefs[key]?'on':'')+'"></i></button>';
     we('winter-body').innerHTML='<div class="settings-box">'+row('Звуки и музыка','Музыка событий и звук получения NFT','sound')+row('Анимации NFT','Прокрутка кейса, эффекты и переходы','motion')+'</div><div class="tool-intro">Настройки сохраняются на этом устройстве.</div>'+appThemesMarkup();
 }
-const operationNames={transfer_money:'Перевод игроку',bank_deposit:'Вклад в банк',bank_withdraw:'Снятие с банка',process_coin_exchange:'Обмен коинов',admin_balance_process:'Корректировка администратором','winter:sell':'Продажа NFT','winter:buy':'Сделка NFT','winter:claim':'Награда пасса','winter:daily':'Ежедневная награда','winter:album_claim':'Сбор коллекции',open_case:'Открытие кейса',sell_item:'Продажа предмета',sell_all:'Продажа предметов',activate_promo_code:'Промокод',admin_reset_user:'Сброс игрока',admin_reset_all_players:'Сброс прогресса',system:'Системная операция',calendar_settings:'Настройки календаря',enable_maintenance:'Технические работы включены',disable_maintenance:'Технические работы выключены',admin_ban_user:'Блокировка',admin_unban_user:'Разблокировка',admin_donate_pass_process:'Донат-пасс',admin_broadcast_process:'Рассылка',admin_give_creator:'Выдача креатора',admin_take_creator:'Снятие креатора',admin_keys:'Выдача ключей',keydrop:'Раздача ключей'};
+const operationNames={transfer_money:'Перевод игроку',bank_deposit:'Вклад в банк',bank_withdraw:'Снятие с банка',process_coin_exchange:'Обмен коинов',admin_balance_process:'Корректировка администратором','winter:sell':'Продажа NFT','winter:sell_all':'Продажа всех NFT','winter:buy':'Сделка NFT','winter:claim':'Награда пасса','winter:daily':'Ежедневная награда','winter:album_claim':'Сбор коллекции',open_case:'Открытие кейса',sell_item:'Продажа предмета',sell_all:'Продажа предметов',activate_promo_code:'Промокод',admin_reset_user:'Сброс игрока',admin_reset_all_players:'Сброс прогресса',system:'Системная операция',calendar_settings:'Настройки календаря',enable_maintenance:'Технические работы включены',disable_maintenance:'Технические работы выключены',admin_ban_user:'Блокировка',admin_unban_user:'Разблокировка',admin_donate_pass_process:'Донат-пасс',admin_broadcast_process:'Рассылка',admin_give_creator:'Выдача креатора',admin_take_creator:'Снятие креатора',admin_keys:'Выдача ключей',keydrop:'Раздача ключей'};
 function opLabel(s){return operationNames[s]||(''+s).replaceAll('_',' ').replaceAll('/',' · ')}
 function timeLabel(at){return at?new Date(Number(at)*1000).toLocaleString('ru-RU'):''}
 function deltaLabel(n,unit){

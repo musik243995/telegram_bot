@@ -64,7 +64,18 @@ fetch:async(url,opts)=>{
   if(mode==='chart')data={samples:[{at:1760000000,active:2,bot:1,web:1,economy:'9000000000000000000',coins:'12'},{at:1760000900,active:3,bot:2,web:2,economy:'9100000000000000000',coins:'15'}]};
   if(mode==='rewards'){if(opts.method==='POST'){savedRewards={...JSON.parse(opts.body),event_active:true,event_until:Math.floor(Date.now()/1000)+3600};}data={settings:savedRewards}}
  }
- if(path==='/api/winter'){if(opts.method==='POST'){state.items.unshift({...base,id:2,serial:2});data={state,result:'Новый NFT',winner:['common','Звезда',2]}}else data={state}}
+ if(path==='/api/winter'){
+  if(opts.method==='POST'){
+    const body=JSON.parse(opts.body);
+    if(body.op==='sell_all'){
+      assert.equal(body.token,'a'.repeat(32));
+      state.items=state.items.filter(i=>i.market_price);
+      state.bulk_sale={count:0,total:'0',listed:state.items.length,token:'b'.repeat(32)};
+      state.profile.balance+=1000;state.profile.favorite=null;state.profile.nft_count=state.items.length;
+      data={state,result:'Продано NFT: 1. На баланс зачислено 1000 ¢.',winner:null}
+    }else{state.items.unshift({...base,id:2,serial:2});data={state,result:'Новый NFT',winner:['common','Звезда',2]}}
+  }else data={state}
+ }
  return {ok:true,json:async()=>data};
 }});
 vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
@@ -141,6 +152,25 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  run("winterState.free_case.remaining=0;winterCase('dailyfree')");
  assert.match(we('winter-body').innerHTML,/disabled.*Лимит исчерпан/);
  assert.match(we('winter-body').innerHTML,/0 \/ 10/);
+ // Confirm/cancel flow for bulk collectible sales, not the old item inventory.
+ state.items=[base,{...base,id:15,market_price:3000}];
+ state.bulk_sale={count:1,total:'1000',listed:1,token:'a'.repeat(32)};
+ await run("winterView='items';winterRequest(undefined,true)");
+ run("nftInventoryRender()");
+ assert.match(we('winter-body').innerHTML,/Продать всё/);
+ let postCount=calls.filter(([url,opts])=>url==='/api/winter'&&opts.method==='POST').length;
+ run("nftBulkSaleOpen()");
+ assert.match(we('nft-bulk-sale-panel').innerHTML,/Вы точно хотите продать все NFT/);
+ assert.match(we('nft-bulk-sale-panel').innerHTML,/На маркете останется NFT: 1/);
+ assert.match(we('nft-bulk-sale-panel').innerHTML,/1.000/);
+ run("nftBulkSaleCancel()");
+ assert.equal(we('nft-bulk-sale-panel').innerHTML,'');
+ assert.equal(calls.filter(([url,opts])=>url==='/api/winter'&&opts.method==='POST').length,postCount);
+ run("nftBulkSaleOpen()");await run("nftBulkSaleConfirm()");
+ await run("nftBulkSaleConfirm()");
+ assert.equal(calls.filter(([url,opts])=>url==='/api/winter'&&opts.method==='POST').length,postCount+1);
+ assert.doesNotMatch(we('winter-body').innerHTML,/Продать всё/);
+ assert.match(we('nft-notice').textContent,/Продано NFT: 1/);
  console.log('New operations UI workflows passed.');
  console.log('Previous dashboard flows + settings/theme persistence, news, voting, subscriptions, daily summary, records, rarity and unique reveal passed.');
 

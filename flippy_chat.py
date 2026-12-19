@@ -12,7 +12,8 @@ import daily_case as dc
 from community_hub import news_notifications
 from cosmetic_style import (BACKGROUNDS, collectible_traits, decorate, trait_text, style_state, change_style, normalize_art, render_card)
 from collectibles import (MAX_PRICE, FEE_PERCENT, PAGE_SIZE, ALBUM_XP,
-                          parse_price, album_state, profile_title, collectible_mutate)
+                          parse_price, album_state, profile_title, collectible_mutate,
+                          bulk_sale_quote, sell_bulk)
 from aiogram.exceptions import TelegramAPIError
 from pathlib import Path
 from contextlib import contextmanager
@@ -318,8 +319,28 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         page,total,items=await run_db(inventory_page,u,page)
         rows=[[(f"{'🛒 ' if listing else ''}{n} #{serial} • {money(listing or price)}",f"fp:item:{i}")] for i,n,serial,price,listing in items]
         rows.append([("◀",f"fp:inv:{max(0,page-1)}"),(f"{page+1}/{max(1,(total+PAGE_SIZE-1)//PAGE_SIZE)}","fp:info"),("▶",f"fp:inv:{page+1}")])
+        if total:rows.append([("💰 Продать всё","fp:sell_all")])
         rows.extend([[("🎁 Подарить NFT","fp:gift"),("🛒 Маркет","fp:market:all:0")],[("📚 Коллекции","fp:album")]])
         await m.answer(f"🎒 ИНВЕНТАРЬ • {total} NFT\n"+("Выберите предмет, чтобы управлять им." if items else "У вас пока нет коллекционных предметов."),reply_markup=kb(rows))
+    def inventory_sale_quote(u):
+        with tx() as c:
+            c.execute("SELECT id,price,market_price FROM fp_chat_items WHERE uid=%s AND NOT sold",(u,))
+            return bulk_sale_quote(u,c.fetchall())
+
+    async def bulk_sale_view(m,u):
+        quote=await run_db(inventory_sale_quote,u)
+        rows=[[("← Инвентарь","fp:inv")]]
+        if not quote["count"]:
+            await market_replace(m,"Нет NFT, доступных для продажи. Лоты на маркете останутся.",rows,edit=True)
+            return
+        text=("⚠️ <b>Вы точно хотите продать все NFT?</b>\n\n"
+              f"Количество: {quote['count']}\nНа баланс: {money(int(quote['total']))} ¢\n"
+              "Проданные NFT исчезнут из инвентаря. Вернуть их нельзя.")
+        if quote["listed"]:text+=f"\n\nНа маркете останется NFT: {quote['listed']}."
+        rows=[[("✅ Да, продать всё","fp:sell_all_confirm:"+quote["token"])],
+              [("❌ Отмена","fp:sell_all_cancel")]]
+        await market_replace(m,text,rows,edit=True)
+
     @r.message(F.text=="🎒 Инвентарь",F.chat.type=="private")
     async def inv(m): await inventory(m,m.from_user.id)
     def drop_text(label,total,left):
@@ -779,6 +800,15 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             await q.message.answer("👑 Для покупки донат-пасса напишите @shaptes в личные сообщения.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="💬 Купить донат-пасс",url="https://t.me/shaptes")]])); return
         if op=="inv":
             await inventory(q.message,u,int(a[2]) if len(a)>2 else 0); return
+        if op=="sell_all":
+            await bulk_sale_view(q.message,u); return
+        if op=="sell_all_cancel":
+            await market_replace(q.message,"Продажа отменена. Все NFT сохранены.",[[("🎒 Инвентарь","fp:inv")]],edit=True)
+            return
+        if op=="sell_all_confirm":
+            result,_,_,_=await run_db(mutate,u,["fp","sell_all",a[2] if len(a)==3 else ""])
+            await market_replace(q.message,result,[[("🎒 Инвентарь","fp:inv")]],edit=True)
+            return
         if op=="quests":
             await quest_menu(q.message,u); return
         result=""
@@ -829,6 +859,10 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     catalog={t:d["items"] for t,d in definitions.items() if d["start"] is None or time.time()>=d["start"]}
                     result=collectible_mutate(c,u,op,a,catalog,cc.xp_for(definitions))
                 else:result=collectible_mutate(c,u,op,a,CAT)
+            elif op=="sell_all":
+                result,count=sell_bulk(c,u,a[2] if len(a)==3 else "")
+                if count:record_progress(c,u,"sell",count)
+                markup=kb([[("🎒 Инвентарь","fp:inv")]])
             elif op=="daily":
                 cal=calendar_state(c,u,last)
                 if cal["claimed"]>=31: return "Все 31 награда получены",None,None,None
@@ -984,7 +1018,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             cal["event"]=settings["event_name"] if settings["event_active"] else ""
             feed=notifications(c,u,cal)
             free=dc.state(c,u)
-        return dict(free_case=free,profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=cc.active_catalog(definitions),labels=cc.labels(definitions),case_events={t:{"start":d["start"],"end":d["end"],"active":cc.is_open(d)} for t,d in definitions.items() if d["start"] is not None},quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
+        quote=bulk_sale_quote(u,((i["id"],i["price"],i["market_price"]) for i in items))
+        return dict(bulk_sale=quote,free_case=free,profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,catalog=cc.active_catalog(definitions),labels=cc.labels(definitions),case_events={t:{"start":d["start"],"end":d["end"],"active":cc.is_open(d)} for t,d in definitions.items() if d["start"] is not None},quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,51)])
     r.case_admin_read=case_admin_read
     r.case_admin_save=case_admin_save
     r.case_definitions=case_definitions
