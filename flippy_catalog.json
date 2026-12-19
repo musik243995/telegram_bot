@@ -493,65 +493,75 @@
   ],
   "dailyfree": [
     {
-      "name": "Obsidian Key",
-      "slug": "dailyobsidiankey",
+      "name": "Input Key • Submit Button",
+      "slug": "dailyinputkey",
       "price": 3000000000,
-      "weight": 25
+      "weight": 25,
+      "reference": "https://tongifts.wiki/en/models/submit-button-input-key"
     },
     {
-      "name": "Amethyst Chalice",
-      "slug": "dailyamethystchalice",
+      "name": "Moon Pendant • Harmony",
+      "slug": "dailymoonpendant",
       "price": 4000000000,
-      "weight": 20
+      "weight": 20,
+      "reference": "https://tongifts.wiki/en/models/harmony-moon-pendant"
     },
     {
-      "name": "Golden Compass",
-      "slug": "dailygoldencompass",
+      "name": "Love Potion • Gold Rush",
+      "slug": "dailylovepotion",
       "price": 5000000000,
-      "weight": 15
+      "weight": 15,
+      "reference": "https://tongifts.wiki/en/models/gold-rush-love-potion"
     },
     {
-      "name": "Sapphire Music Box",
-      "slug": "dailymusicbox",
+      "name": "Record Player • Black Gold",
+      "slug": "dailyrecordplayer",
       "price": 6000000000,
-      "weight": 12
+      "weight": 12,
+      "reference": "https://tongifts.wiki/en/models/black-gold-record-player"
     },
     {
-      "name": "Jewel Butterfly",
-      "slug": "dailybutterfly",
+      "name": "Stellar Rocket • First Step",
+      "slug": "dailyrocket",
       "price": 7000000000,
-      "weight": 10
+      "weight": 10,
+      "reference": "https://tongifts.wiki/en/models/first-step-stellar-rocket"
     },
     {
-      "name": "Pearl Shell",
-      "slug": "dailypearlshell",
+      "name": "Trapped Heart • Tattoo",
+      "slug": "dailytrappedheart",
       "price": 8000000000,
-      "weight": 7
+      "weight": 7,
+      "reference": "https://tongifts.wiki/en/models/tattoo-trapped-heart"
     },
     {
-      "name": "Emerald Dragon Egg",
-      "slug": "dailydragonegg",
+      "name": "Light Sword • Fury of Kylo",
+      "slug": "dailylightsword",
       "price": 10000000000,
-      "weight": 5
+      "weight": 5,
+      "reference": "https://tongifts.wiki/en/models/fury-of-kylo-light-sword"
     },
     {
-      "name": "Astral Hourglass",
-      "slug": "dailyhourglass",
+      "name": "Liberty Figure • Golden Torch",
+      "slug": "dailyliberty",
       "price": 12000000000,
-      "weight": 3.8
+      "weight": 3.8,
+      "reference": "https://tongifts.wiki/en/models/golden-torch-liberty-figure"
     },
     {
-      "name": "Ruby Phoenix",
-      "slug": "dailyphoenix",
+      "name": "Snoop Dogg • King Snoop",
+      "slug": "dailysnoop",
       "price": 20000000000,
-      "weight": 2
+      "weight": 2,
+      "reference": "https://tongifts.wiki/en/models/king-snoop-snoop-dogg"
     },
     {
       "name": "Hoarse Horse • Nightbreaker",
       "slug": "dailyblackhorse",
       "price": 5000000000000,
       "weight": 0.2,
-      "reference": "https://t.me/nft/HoarseHorse-1"
+      "reference": "https://tongifts.wiki/en/models/nightbreaker-hoarse-horse",
+      "telegram_reference": "https://t.me/nft/HoarseHorse-1"
     }
   ]
 }

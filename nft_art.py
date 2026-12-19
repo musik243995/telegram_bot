@@ -4,12 +4,24 @@ from pathlib import Path
 from zipfile import ZipFile
 import json
 
-ART_VERSION = "20261217b"
+ART_VERSION = "20261219c"
 ROOT = Path(__file__).resolve().parent
 PACK_DIR = ROOT / "nft_previews"
 CATALOG = json.loads((ROOT / "flippy_catalog.json").read_text(encoding="utf-8"))
 CATALOG_SLUGS = frozenset(item["slug"] for items in CATALOG.values() for item in items)
-LEGACY_SLUGS = frozenset({"diamondcrown"})
+# Preserve earlier daily-case NFT IDs and pictures for existing inventories.
+LEGACY_DAILY_REPLACEMENTS = {
+    "dailyobsidiankey":"dailyinputkey",
+    "dailyamethystchalice":"dailymoonpendant",
+    "dailygoldencompass":"dailylovepotion",
+    "dailymusicbox":"dailyrecordplayer",
+    "dailybutterfly":"dailyrocket",
+    "dailypearlshell":"dailytrappedheart",
+    "dailydragonegg":"dailylightsword",
+    "dailyhourglass":"dailyliberty",
+    "dailyphoenix":"dailysnoop",
+}
+LEGACY_SLUGS = frozenset({"diamondcrown", *LEGACY_DAILY_REPLACEMENTS})
 VALID_SLUGS = CATALOG_SLUGS | LEGACY_SLUGS
 
 

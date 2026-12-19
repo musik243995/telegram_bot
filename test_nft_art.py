@@ -10,7 +10,7 @@ from pathlib import Path
 from zipfile import ZipFile
 from PIL import Image
 from aiohttp import web
-from nft_art import ART_VERSION, CATALOG, CATALOG_SLUGS, PACK_DIR, VALID_SLUGS, load_previews, preview_for
+from nft_art import ART_VERSION, CATALOG, CATALOG_SLUGS, PACK_DIR, VALID_SLUGS, LEGACY_DAILY_REPLACEMENTS, load_previews, preview_for
 
 class PreviewTest(unittest.TestCase):
     def test_every_catalog_entry_has_local_webp(self):
@@ -21,7 +21,8 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(len({i["name"].casefold() for group in CATALOG.values() for i in group}),70)
         self.assertTrue(all(len(items)==10 for items in CATALOG.values()))
         self.assertEqual(len({previews[s] for s in CATALOG_SLUGS}),70)
-        self.assertEqual(len(previews),71)
+        self.assertEqual(len(previews),80)
+        self.assertTrue(all(slug in previews and slug not in CATALOG_SLUGS for slug in LEGACY_DAILY_REPLACEMENTS))
         self.assertNotIn("diamondcrown",CATALOG_SLUGS)
         self.assertIsNotNone(preview_for("diamondcrown"))  # Historical inventories.
         self.assertNotIn("plushpepe",{i["slug"] for i in CATALOG["winter"]})

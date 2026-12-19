@@ -1,6 +1,7 @@
 """Shared, game-only collectible marketplace and album helpers."""
 from decimal import Decimal, InvalidOperation
 import re
+from nft_art import LEGACY_DAILY_REPLACEMENTS
 
 MAX_PRICE = 1_000_000_000_000_000
 FEE_PERCENT = 5
@@ -33,6 +34,7 @@ def seller_proceeds(price):
 LEGACY_ALBUM_CREDITS = {
     ("secret", "diamondcrown"): "durovsglasses",
     ("winter", "plushpepe"): "hangingstar",
+    **{("dailyfree",old):new for old,new in LEGACY_DAILY_REPLACEMENTS.items()},
 }
 
 

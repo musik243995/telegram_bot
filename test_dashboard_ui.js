@@ -99,7 +99,7 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  const albumMarkup=we('winter-body').innerHTML;
  assert.match(albumMarkup,/nft-stamp owned/);
  assert.match(albumMarkup,/nft-stamp missing/);
- assert.match(albumMarkup,/winter-image\/moon\?v=20261217b/);
+ assert.match(albumMarkup,/winter-image\/moon\?v=20261219c/);
  assert.match(albumMarkup,/Не собран/);
  assert.match(html,/\.nft-stamp\.missing img\{opacity:1;/);
  run("nftSelectedId=1;winterView='item';nftItemRender()");assert.match(we('winter-body').innerHTML,/Индекс редкости/);assert.match(we('winter-body').innerHTML,/5%/);

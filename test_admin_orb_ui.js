@@ -19,5 +19,5 @@ listeners.pointerdown({clientX:30,clientY:80,pointerId:3});listeners.pointercanc
 assert.equal(opens,1,'cancel must not open panel');
 listeners.click({detail:0});
 assert.equal(opens,2,'keyboard opens new panel');
-assert.equal((html.match(/winter-image\/[^\n]*\?v=20261217b/g)||[]).length,3,'all image consumers use a fresh cache version');
+assert.equal((html.match(/winter-image\/[^\n]*\?v=20261219c/g)||[]).length,3,'all image consumers use a fresh cache version');
 console.log('Admin orb tap, drag, keyboard and cache-version checks passed.');

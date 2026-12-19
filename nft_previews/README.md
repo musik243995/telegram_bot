@@ -10,4 +10,4 @@ The secret case's Diamond Crown slot has been replaced by Durov's Glasses, and t
 
 These are in-game previews, not proof of real Telegram gift ownership.
 
-The dailyfree pack adds ten original game illustrations with their own distinct identities, including the black horse, inspired by the publicly documented Telegram Hoarse Horse (Nightbreaker) reference. The game illustration is not the actual Telegram gift or proof of ownership.
+The dailyfree pack contains ten real Telegram gift-model previews sourced from the public [Telegram Gifts Wiki](https://tongifts.wiki/), including the black [Hoarse Horse Nightbreaker](https://tongifts.wiki/en/models/nightbreaker-hoarse-horse) (see [Telegram collectible #1](https://t.me/nft/HoarseHorse-1)). Each entry in the pack manifest includes the model page, original image URL and original SHA-256 digest. Transparent source WebP files were resized to 320×320. The nine retired fictional game collectibles retain their artwork in legacy.zip and credit the corresponding album slots for existing owners. Drop weights and base prices were not changed.

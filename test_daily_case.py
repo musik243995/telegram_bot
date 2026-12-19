@@ -38,6 +38,15 @@ class FreeCaseTests(unittest.TestCase):
         slugs=[i["slug"] for group in catalog.values() for i in group]
         self.assertEqual(len(set(slugs)),len(slugs))
 
+    def test_retired_daily_items_keep_art_and_album_credit(self):
+        from nft_art import LEGACY_DAILY_REPLACEMENTS, preview_for
+        from collectibles import album_state
+        for old,new in LEGACY_DAILY_REPLACEMENTS.items():
+            self.assertIsNotNone(preview_for(old))
+            owned=[{"tier":dc.TIER,"slug":old}]
+            album=next(a for a in album_state(cc.BASE_CATALOG,owned,set()) if a["tier"]==dc.TIER)
+            stamp=next(i for i in album["items"] if i["slug"]==new)
+            self.assertTrue(stamp["owned"] and stamp["legacy_credit"])
     def test_limit_rollover_and_rollback(self):
         with sqlite3.connect(":memory:") as db:
             db.executescript(dc.SCHEMA)
