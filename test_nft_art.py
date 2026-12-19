@@ -16,12 +16,12 @@ class PreviewTest(unittest.TestCase):
     def test_every_catalog_entry_has_local_webp(self):
         previews=load_previews()
         self.assertEqual(set(previews),VALID_SLUGS)
-        self.assertEqual(sum(map(len,CATALOG.values())),60)
-        self.assertEqual(len(CATALOG_SLUGS),60)
-        self.assertEqual(len({i["name"].casefold() for group in CATALOG.values() for i in group}),60)
+        self.assertEqual(sum(map(len,CATALOG.values())),70)
+        self.assertEqual(len(CATALOG_SLUGS),70)
+        self.assertEqual(len({i["name"].casefold() for group in CATALOG.values() for i in group}),70)
         self.assertTrue(all(len(items)==10 for items in CATALOG.values()))
-        self.assertEqual(len({previews[s] for s in CATALOG_SLUGS}),60)
-        self.assertEqual(len(previews),61)
+        self.assertEqual(len({previews[s] for s in CATALOG_SLUGS}),70)
+        self.assertEqual(len(previews),71)
         self.assertNotIn("diamondcrown",CATALOG_SLUGS)
         self.assertIsNotNone(preview_for("diamondcrown"))  # Historical inventories.
         self.assertNotIn("plushpepe",{i["slug"] for i in CATALOG["winter"]})

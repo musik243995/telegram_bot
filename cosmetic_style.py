@@ -1,4 +1,4 @@
-"""Stable, non-economic collectible cosmetics and profile preferences."""
+"""Stable collectible cosmetics, rarity scores and profile preferences."""
 import hashlib
 
 # Existing background names remain valid; new items may receive additional styles.
@@ -15,6 +15,7 @@ BACKGROUNDS = {
     "Розовый кварц": ("rose", "#c56c96", "#492b51"),
     "Звёздная пыль": ("cosmic", "#4f80bd", "#1c1743"),
     "Огненный закат": ("sunset", "#d47a48", "#542c43"),
+    "Чёрный": ("black", "#343842", "#08090d"),
 }
 EFFECTS = {
     "glow": "Узорное сияние", "frost": "Морозный блеск", "sparkle": "Звёздные искры",
@@ -197,7 +198,7 @@ def rarity_index(traits,serial):
     """Equal weighting: three relative frequency components and early serials.
 
     Each trait is compared to the most common value in the live distribution.
-    A score is a collectible index, not a monetary appraisal or drop chance.
+    The score is also used at issuance to calculate a bounded price bonus; it never changes drop odds.
     """
     import math
     snapshot=_rarity_snapshot

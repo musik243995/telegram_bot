@@ -13,9 +13,10 @@ import uuid
 from PIL import Image, UnidentifiedImageError
 
 from nft_art import CATALOG as BASE_CATALOG, VALID_SLUGS, preview_for
+from daily_case import TIER as FREE_TIER
 
-BASE_LABELS = dict(zip(BASE_CATALOG, ("⚪ Обычный", "🔵 Редкий", "🟣 Эпический", "🟡 Легендарный", "🔴 Секретный", "❄️ Зимний")))
-BASE_XP = dict(zip(BASE_CATALOG, (300,400,500,600,800,700)))
+BASE_LABELS = dict(zip(BASE_CATALOG, ("⚪ Обычный", "🔵 Редкий", "🟣 Эпический", "🟡 Легендарный", "🔴 Секретный", "❄️ Зимний", "🎁 Бесплатный")))
+BASE_XP = dict(zip(BASE_CATALOG, (300,400,500,600,800,700,900)))
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fp_case_settings(
  id INTEGER PRIMARY KEY CHECK(id=1), revision BIGINT NOT NULL DEFAULT 0,
@@ -41,6 +42,8 @@ def snapshot(c, lock=False):
     revision,overrides=c.fetchone()
     cases=default_cases()
     cases.update(overrides or {})
+    # Daily limits, odds and jackpot remain immutable in the case editor.
+    cases[FREE_TIER]=default_cases()[FREE_TIER]
     return int(revision),cases
 
 
@@ -157,7 +160,7 @@ def event_dates(start,end,now):
 def admin_view(c):
     revision,cases=snapshot(c)
     now=int(time.time())
-    return dict(revision=revision, cases=[dict(tier=t,**d,active=is_open(d,now)) for t,d in cases.items()], now=now)
+    return dict(revision=revision, cases=[dict(tier=t,**d,active=is_open(d,now)) for t,d in cases.items() if t!=FREE_TIER], now=now)
 
 
 def admin_save(c, actor, payload, now=None):
@@ -168,6 +171,7 @@ def admin_save(c, actor, payload, now=None):
     if type(payload.get("revision")) is not int or payload["revision"]!=revision:
         raise ValueError("Кейсы изменились. Обновите панель и попробуйте снова")
     tier=payload.get("tier")
+    if tier==FREE_TIER:raise ValueError("Бесплатный кейс защищён от изменения")
     creating=tier=="new"
     if creating:
         if len(cases)-len(BASE_CATALOG)>=MAX_EVENTS:raise ValueError("Достигнут лимит временных коллекций")

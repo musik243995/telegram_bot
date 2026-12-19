@@ -64,13 +64,13 @@ class PassStorageTests(unittest.TestCase):
 
 
 class PassCommandTests(unittest.TestCase):
-    def test_menu_only_owner_has_current_grant_and_legacy_is_clear(self):
+    def test_menu_only_owner_has_current_grant_and_legacy_is_removed(self):
         env=load_handlers()
         for owner in (False,True):
             markup=env["get_admin_keyboard"](True,owner)
             buttons=[b for row in markup["inline_keyboard"] for b in row]
             self.assertEqual(any(b.get("callback_data")=="admin_flippy_pass" for b in buttons),owner)
-            self.assertTrue(any(b.get("callback_data")=="admin_legacy_pass" and "Старый" in b["text"] for b in buttons))
+            self.assertFalse(any(b.get("callback_data")=="admin_legacy_pass" for b in buttons))
 
     def test_actual_command_role_status_and_commit_confirmation(self):
         state=SimpleNamespace(clear=MagicMock())

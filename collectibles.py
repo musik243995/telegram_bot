@@ -5,8 +5,8 @@ import re
 MAX_PRICE = 1_000_000_000_000_000
 FEE_PERCENT = 5
 PAGE_SIZE = 12
-ALBUM_XP = dict(zip(("common", "rare", "epic", "legendary", "secret", "winter"),
-                    (300, 400, 500, 600, 800, 700)))
+ALBUM_XP = dict(zip(("common", "rare", "epic", "legendary", "secret", "winter", "dailyfree"),
+                    (300, 400, 500, 600, 800, 700, 900)))
 
 
 def parse_price(value):

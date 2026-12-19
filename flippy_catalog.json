@@ -490,5 +490,68 @@
       "image_source": "https://github.com/ssamy2/TelegramGiftsAssests/blob/main/webp/by_name/hanging_star.webp",
       "status": "verified_local_preview"
     }
+  ],
+  "dailyfree": [
+    {
+      "name": "Obsidian Key",
+      "slug": "dailyobsidiankey",
+      "price": 3000000000,
+      "weight": 25
+    },
+    {
+      "name": "Amethyst Chalice",
+      "slug": "dailyamethystchalice",
+      "price": 4000000000,
+      "weight": 20
+    },
+    {
+      "name": "Golden Compass",
+      "slug": "dailygoldencompass",
+      "price": 5000000000,
+      "weight": 15
+    },
+    {
+      "name": "Sapphire Music Box",
+      "slug": "dailymusicbox",
+      "price": 6000000000,
+      "weight": 12
+    },
+    {
+      "name": "Jewel Butterfly",
+      "slug": "dailybutterfly",
+      "price": 7000000000,
+      "weight": 10
+    },
+    {
+      "name": "Pearl Shell",
+      "slug": "dailypearlshell",
+      "price": 8000000000,
+      "weight": 7
+    },
+    {
+      "name": "Emerald Dragon Egg",
+      "slug": "dailydragonegg",
+      "price": 10000000000,
+      "weight": 5
+    },
+    {
+      "name": "Astral Hourglass",
+      "slug": "dailyhourglass",
+      "price": 12000000000,
+      "weight": 3.8
+    },
+    {
+      "name": "Ruby Phoenix",
+      "slug": "dailyphoenix",
+      "price": 20000000000,
+      "weight": 2
+    },
+    {
+      "name": "Hoarse Horse • Nightbreaker",
+      "slug": "dailyblackhorse",
+      "price": 5000000000000,
+      "weight": 0.2,
+      "reference": "https://t.me/nft/HoarseHorse-1"
+    }
   ]
 }

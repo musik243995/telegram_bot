@@ -238,7 +238,7 @@ def admin_help_text(is_owner=False):
         if title.startswith("🔑"):
             text.append("Типы ключей: <code>common</code>, <code>rare</code>, <code>epic</code>, <code>legendary</code>, <code>secret</code>, <code>winter</code> или код временной коллекции из Web App.")
     text.extend(["\n📲 <b>Кнопки панели «админ»</b>",
-        "Статистика, рассылка, баланс, старый батл-пасс, ключи, баны, креаторы, промокоды, история, поддержка, новости и опросы. Выдача Флипи-пасса — отдельная кнопка владельца.",
+        "Статистика, рассылка, баланс, ключи, баны, креаторы, промокоды, история, поддержка, новости и опросы. Выдача Флипи-пасса — отдельная кнопка владельца.",
         "В расширенной панели Web App: поиск игроков, экономика, журнал, антиабуз, редактор кейсов, временные коллекции, мониторинг, планировщик, резервные копии и настройки функций.",
         "\n💡 Управляй ботом в личном чате. Команды поддержки, новостей, ключей и мониторинга требуют личного чата (раздачу /keydrop можно запускать и в группе)."])
     return "\n".join(text)
@@ -329,7 +329,6 @@ def get_admin_keyboard(private=False,owner=False):
             [InlineKeyboardButton(text="📢 Сделать рассылку", callback_data="admin_broadcast")],
             [InlineKeyboardButton(text="💰 Изменить баланс", callback_data="admin_balance")],
             *([[InlineKeyboardButton(text="👑 Выдать Флипи-пасс", callback_data="admin_flippy_pass")]] if private and owner else []),
-            [InlineKeyboardButton(text="🎁 Старый батл-пасс", callback_data="admin_legacy_pass")],
             [InlineKeyboardButton(text="🔑 Выдать ключи", callback_data="fp:admin_keys")],
             [InlineKeyboardButton(text="🚫 Баны / Креаторы", callback_data="admin_ban_menu")],
             [InlineKeyboardButton(text="🎟 Промо для кр", callback_data="admin_creator_promo")],
@@ -3093,40 +3092,15 @@ async def admin_flippy_pass_process(message: Message,state: FSMContext):
 
 @router.callback_query(F.data == "admin_legacy_pass")
 async def admin_donate_pass_start(callback: CallbackQuery, state: FSMContext):
-    if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.answer("🎁 СТАРЫЙ батл-пасс (не Флипи-пасс). Введите юзернейм или ID игрока (или /cancel):")
-    await state.set_state(AdminStates.waiting_for_legacy_pass)
-    await callback.answer()
+    # Stale inline keyboards cannot issue legacy passes.
+    if callback.from_user.id not in ADMIN_IDS:return
+    await state.clear()
+    await callback.answer("Выдача старого батл-пасса отключена.",show_alert=True)
 
 @router.message(AdminStates.waiting_for_legacy_pass)
 async def admin_donate_pass_process(message: Message, state: FSMContext):
-    if message.from_user.id not in ADMIN_IDS: return
-    if message.text.casefold() == "/cancel":
-        await state.clear()
-        await message.answer("❌ Отменено.")
-        return
-    try:
-        target_raw = message.text.strip()
-        conn = get_db()
-        cursor = conn.cursor()
-        uid = int(target_raw) if target_raw.isdigit() else None
-        if not uid:
-            cursor.execute("SELECT user_id FROM users WHERE LOWER(username) = LOWER(%s)", (target_raw.replace("@", ""),))
-            res = cursor.fetchone()
-            if res: uid = res[0]
-        if not uid:
-            conn.close()
-            await message.answer("❌ Игрок не найден.")
-            return
-        cursor.execute("INSERT INTO battle_pass (user_id, donate_pass) VALUES (%s, 1) "
-                       "ON CONFLICT (user_id) DO UPDATE SET donate_pass = 1", (uid,))
-        admin_tx_audit(cursor,message.from_user.id,"admin_donate_pass_process",f"ID {uid}; донат-пасс выдан")
-        conn.commit()
-        conn.close()
-        await state.clear()
-        await message.answer(f"✅ Старый батл-пасс выдан игроку {target_raw}. Флипи-пасс не изменён.")
-    except Exception:
-        await message.answer("❌ Ошибка! Пример: `@username` или `123456`")
+    await state.clear()
+    await message.answer("Выдача старого батл-пасса отключена.")
 
 @router.callback_query(F.data == "admin_ban_menu")
 async def admin_ban_menu_callback(callback: CallbackQuery):
@@ -3442,7 +3416,7 @@ async def nft_market_api(request):
 
 ADMIN_AUDITED_WEB={"/api/admin_boost","/api/admin_boost_clear","/api/admin/broadcast","/api/admin/music_off"}
 ADMIN_AUDITED_BOT={
-    "enable_maintenance","disable_maintenance","admin_balance_process","admin_donate_pass_process",
+    "enable_maintenance","disable_maintenance","admin_balance_process",
     "admin_broadcast_process","admin_ban_user","admin_unban_user","admin_give_creator","admin_take_creator",
     "admin_reset_all_players","admin_reset_user","admin_creator_promo_process","create_creator_promo_admin_cmd",
     "create_promo_universal","create_promo_message_cmd","admin_keys","keydrop",

@@ -16,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from PIL import Image,ImageDraw
 import case_catalog as cc
+import daily_case as dc
 from collectibles import album_state, collectible_mutate
 from ops_monitor import OpsMonitor
 
@@ -69,7 +70,7 @@ class CasesTest(unittest.TestCase):
 
     def test_base_case_edit_replaces_future_definition_only(self):
         rev,cases=self.snapshot()
-        self.assertEqual(sum(len(d["items"]) for d in cases.values()),60)
+        self.assertEqual(sum(len(d["items"]) for d in cases.values()),70)
         original=cases["common"]["items"][0]
         self.db.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(1,?,?,1,?,'common','Ледяной синий')",(original["slug"],original["name"],original["price"]))
         self.db.commit()
@@ -140,9 +141,11 @@ class CasesTest(unittest.TestCase):
         fake_time=SimpleNamespace(time=lambda:self.now)
         # Override the clock inside is_open to test exact start/end boundaries.
         original=cc.is_open
+        original_price=dc.mint_price
         try:
+            dc.mint_price=lambda item,*args:item["price"]
             cc.is_open=lambda case,now=None:original(case,fake_time.time() if now is None else now)
-            scope={"cc":cc,"tx":tx,"player":lambda *a:(0,False,None),"kb":lambda a:a,"random":random,"BACKGROUNDS":{"Ледяной синий":None},"event":lambda *a:None,"money":str,"time":fake_time}
+            scope={"cc":cc,"dc":dc,"tx":tx,"player":lambda *a:(0,False,None),"kb":lambda a:a,"random":random,"BACKGROUNDS":{"Ледяной синий":None},"event":lambda *a:None,"money":str,"time":fake_time}
             exec(compile(ast.Module(body=[mutate],type_ignores=[]),"flippy_chat.py","exec"),scope)
             action=scope["mutate"]
             self.assertIn("недоступен",action(1,["fp","open",tier])[0])
@@ -154,7 +157,9 @@ class CasesTest(unittest.TestCase):
             fake_time.time=lambda:self.now+1200
             self.assertIn("недоступен",action(1,["fp","open",tier])[0])
             self.assertEqual(self.db.execute("SELECT n FROM fp_chat_keys").fetchone()[0],1)
-        finally:cc.is_open=original
+        finally:
+            cc.is_open=original
+            dc.mint_price=original_price
 
 
 class PerformanceTests(unittest.TestCase):

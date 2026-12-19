@@ -26,7 +26,7 @@ FEATURES = {
     "coin_top": "Топ по койнам",
 }
 BOT_FEATURES = {
-    "cases": "cases", "case_menu": "cases", "market_menu": "market",
+    "cases": "cases", "case_menu": "cases", "free_case_command":"cases", "market_menu": "market",
     "market_callback": "market", "lot_callback": "market", "list_start": "market", "list_price": "market",
     "pass_menu": "pass", "calendar": "calendar",
     "gift_start": "gifts", "gift_recipient": "gifts", "gift_number": "gifts", "gift_finish": "gifts",
@@ -35,7 +35,7 @@ BOT_FEATURES = {
     "text_top_coins": "coin_top",
 }
 FP_FEATURES = {
-    "cases":"cases", "open":"cases", "market":"market", "lot":"market",
+    "cases":"cases", "free_case":"cases", "open":"cases", "market":"market", "lot":"market",
     "buy":"market", "list":"market", "list_start":"market",
     "page":"pass", "premium":"pass", "quests":"pass", "quest":"pass", "claim":"pass",
     "daily":"calendar", "calendar":"calendar",

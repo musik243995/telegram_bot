@@ -5,7 +5,7 @@ const state={items:[base],labels:{common:'Обычный'},catalog:{common:[base
 const publicProfile={id:'123',display_name:'<Игрок>',title:'Титул',style:state.profile.style,nft_count:1,unique_count:1,catalog_count:10,nft_value:'1000',favorite:base};
 const prefs={},nodes={},calls=[];const cl=()=>({set:new Set(),toggle(k,v){if(v)this.set.add(k);else this.set.delete(k)},contains(k){return this.set.has(k)}});
 function we(id){return nodes[id]??={id,innerHTML:'',textContent:'',value:'',hidden:false,style:{},attrs:{},classList:cl(),setAttribute(k,v){this.attrs[k]=v},querySelectorAll(){return []},pause(){this.paused=true}}}
-const docs={hidden:false,body:we('body'),querySelectorAll:()=>[],querySelector:()=>({id:'section-profile'})};
+const docs={addEventListener(){},hidden:false,body:we('body'),querySelectorAll:()=>[],querySelector:()=>({id:'section-profile'})};
 let savedRewards={daily_xp:100,premium_xp:200,event_name:'',event_bonus:0,event_until:0,event_active:false};
 let subscriptions={news:false,digest:false};
 let poll={id:'9',question:'Что добавить?',options:[{label:'Коллекции',votes:2,percent:100},{label:'Питомцы',votes:0,percent:0}],total:2,closed:false,at:1760000000,own:null};
@@ -18,7 +18,7 @@ let jobs=[],seen=[];
 let caseDefinitions={revision:0,now:Math.floor(Date.now()/1000),cases:[{tier:'common',label:'Обычный',start:null,end:null,xp:300,items:[{slug:'star',name:'Звезда',price:1000,weight:3},{slug:'moon',name:'Луна',price:2000,weight:1}]}]};
 const feeds=[{id:'transfer:44',kind:'transfer',title:'Получен перевод',body:'1000 ¢',at:1760000000},{id:'news:2',kind:'news',title:'Новости',body:'<Обновление>',at:1760000001}];
 const hist={rows:[{id:'1',source:'transfer_money',balance_delta:'9223372036854775807',coins_delta:'-1',balance_after:'9223372036854775807',coins_after:'2',at:1760000000}],next:null};
-const c=vm.createContext({console,URLSearchParams,location:{search:''},document:docs,window:{Telegram:{WebApp:{initData:'mock',initDataUnsafe:{user:{id:7}}}},matchMedia:()=>({matches:false})},localStorage:{getItem:k=>prefs[k],setItem:(k,v)=>prefs[k]=v},we,wm:x=>x+' ¢',wi:x=>x.name,winterState:state,winterView:'cases',winterBusy:false,winterRender(){},winterCase(){},winterShow(){},winterRequest(){},winterProfile(){},winterMainCases(){},switchNavTab(){},openAdminModal(){},closeAdminModal(){},userMedals:'',userBalance:0,userCoins:0,webIsAdmin:true,boostMusicOn:false,boostMusicSet(){},setTimeout:()=>1,clearTimeout:()=>{},confirm:()=>true,
+const c=vm.createContext({FREE_CASE_TIER:"dailyfree",selectedWinterCase:null,winterCaseOrder:o=>Object.keys(o),winterCaseKeys:(s,t)=>"🔑 "+(s.keys[t]||0),console,URLSearchParams,location:{search:''},document:docs,window:{Telegram:{WebApp:{initData:'mock',initDataUnsafe:{user:{id:7}}}},matchMedia:()=>({matches:false})},localStorage:{getItem:k=>prefs[k],setItem:(k,v)=>prefs[k]=v},we,wm:x=>x+' ¢',wi:x=>x.name,winterState:state,winterView:'cases',winterBusy:false,winterRender(){},winterCase(){},winterShow(){},winterRequest(){},winterProfile(){},winterMainCases(){},switchNavTab(){},openAdminModal(){},closeAdminModal(){},userMedals:'',userBalance:0,userCoins:0,webIsAdmin:true,boostMusicOn:false,boostMusicSet(){},setTimeout:()=>1,setInterval:()=>1,clearTimeout:()=>{},confirm:()=>true,
 fetch:async(url,opts)=>{
  calls.push([url,opts]);const [path,q]=url.split('?'),params=new URLSearchParams(q);let data={};
  if(path==='/api/community')data=params.get('mode')==='profile'?{profile:publicProfile}:{players:[{id:'123',name:'<Игрок>',username:'player',unique:3,count:9}]};
@@ -130,6 +130,17 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  assert.match(we('admin-stats-body').innerHTML,/e1234567890/);assert.equal(caseDefinitions.revision,2);
  run("adminTab='performance'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/PostgreSQL/);assert.match(we('admin-stats-body').innerHTML,/Работает/);assert.match(we('admin-stats-body').innerHTML,/95% быстрее/);
 
+ // Exercise the actual case view from its original script, not just mocked UI functions.
+ const early=html.slice(html.indexOf("const FREE_CASE_TIER="),html.indexOf("async function winterOpen(t)"));
+ vm.runInContext(early,c);
+ run("winterState={...winterState,catalog:{...winterState.catalog,dailyfree:[{name:'Nightbreaker',slug:'dailyblackhorse',price:5000000000000,weight:0.2},{name:'Prize',slug:'dailykey',price:3000000000,weight:99.8}]},free_case:{remaining:10,limit:10,reset_at:Date.now()/1000+3600}};winterCase('dailyfree')");
+ assert.match(we('winter-body').innerHTML,/Открыть бесплатно/);
+ assert.match(we('winter-body').innerHTML,/10 \/ 10/);
+ assert.match(we('winter-body').innerHTML,/0,2%/);
+ assert.match(we('winter-body').innerHTML,/free-jackpot/);
+ run("winterState.free_case.remaining=0;winterCase('dailyfree')");
+ assert.match(we('winter-body').innerHTML,/disabled.*Лимит исчерпан/);
+ assert.match(we('winter-body').innerHTML,/0 \/ 10/);
  console.log('New operations UI workflows passed.');
  console.log('Previous dashboard flows + settings/theme persistence, news, voting, subscriptions, daily summary, records, rarity and unique reveal passed.');
 
