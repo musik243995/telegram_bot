@@ -30,6 +30,16 @@ class FreeCaseTests(unittest.TestCase):
         catalog=cc.BASE_CATALOG
         pool=catalog[dc.TIER]
         self.assertEqual(len(pool),10)
+        self.assertEqual([i["name"] for i in pool], [
+            "Hoarse Horse • Gzhel", "Hoarse Horse • Chromium",
+            "Hoarse Horse • Amethyst", "Hoarse Horse • Emerald",
+            "Hoarse Horse • Crystal", "Hoarse Horse • Gold Rush",
+            "Hoarse Horse • Prismatic", "Hoarse Horse • Borealis",
+            "Hoarse Horse • Dark Steed", "Hoarse Horse • Nightbreaker",
+        ])
+        self.assertEqual([i["weight"] for i in pool],[25,20,15,12,10,7,5,3.8,2,.2])
+        self.assertEqual([i["price"] for i in pool[:-1]],[n*10**9 for n in (3,4,5,6,7,8,10,12,20)])
+        self.assertTrue(all(i["reference"].endswith("-hoarse-horse") for i in pool))
         self.assertEqual(sum(Decimal(str(i["weight"])) for i in pool),Decimal(100))
         self.assertEqual(pool[-1]["slug"],dc.JACKPOT_SLUG)
         self.assertEqual(pool[-1]["price"],dc.JACKPOT_PRICE)

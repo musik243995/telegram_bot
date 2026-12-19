@@ -493,67 +493,67 @@
   ],
   "dailyfree": [
     {
-      "name": "Input Key • Submit Button",
-      "slug": "dailyinputkey",
+      "name": "Hoarse Horse • Gzhel",
+      "slug": "dailyhorsegzhel",
       "price": 3000000000,
       "weight": 25,
-      "reference": "https://tongifts.wiki/en/models/submit-button-input-key"
+      "reference": "https://tongifts.wiki/en/models/gzhel-hoarse-horse"
     },
     {
-      "name": "Moon Pendant • Harmony",
-      "slug": "dailymoonpendant",
+      "name": "Hoarse Horse • Chromium",
+      "slug": "dailyhorsechromium",
       "price": 4000000000,
       "weight": 20,
-      "reference": "https://tongifts.wiki/en/models/harmony-moon-pendant"
+      "reference": "https://tongifts.wiki/en/models/chromium-hoarse-horse"
     },
     {
-      "name": "Love Potion • Gold Rush",
-      "slug": "dailylovepotion",
+      "name": "Hoarse Horse • Amethyst",
+      "slug": "dailyhorseamethyst",
       "price": 5000000000,
       "weight": 15,
-      "reference": "https://tongifts.wiki/en/models/gold-rush-love-potion"
+      "reference": "https://tongifts.wiki/en/models/amethyst-hoarse-horse"
     },
     {
-      "name": "Record Player • Black Gold",
-      "slug": "dailyrecordplayer",
+      "name": "Hoarse Horse • Emerald",
+      "slug": "dailyhorseemerald",
       "price": 6000000000,
       "weight": 12,
-      "reference": "https://tongifts.wiki/en/models/black-gold-record-player"
+      "reference": "https://tongifts.wiki/en/models/emerald-hoarse-horse"
     },
     {
-      "name": "Stellar Rocket • First Step",
-      "slug": "dailyrocket",
+      "name": "Hoarse Horse • Crystal",
+      "slug": "dailyhorsecrystal",
       "price": 7000000000,
       "weight": 10,
-      "reference": "https://tongifts.wiki/en/models/first-step-stellar-rocket"
+      "reference": "https://tongifts.wiki/en/models/crystal-hoarse-horse"
     },
     {
-      "name": "Trapped Heart • Tattoo",
-      "slug": "dailytrappedheart",
+      "name": "Hoarse Horse • Gold Rush",
+      "slug": "dailyhorsegoldrush",
       "price": 8000000000,
       "weight": 7,
-      "reference": "https://tongifts.wiki/en/models/tattoo-trapped-heart"
+      "reference": "https://tongifts.wiki/en/models/gold-rush-hoarse-horse"
     },
     {
-      "name": "Light Sword • Fury of Kylo",
-      "slug": "dailylightsword",
+      "name": "Hoarse Horse • Prismatic",
+      "slug": "dailyhorseprismatic",
       "price": 10000000000,
       "weight": 5,
-      "reference": "https://tongifts.wiki/en/models/fury-of-kylo-light-sword"
+      "reference": "https://tongifts.wiki/en/models/prismatic-hoarse-horse"
     },
     {
-      "name": "Liberty Figure • Golden Torch",
-      "slug": "dailyliberty",
+      "name": "Hoarse Horse • Borealis",
+      "slug": "dailyhorseborealis",
       "price": 12000000000,
       "weight": 3.8,
-      "reference": "https://tongifts.wiki/en/models/golden-torch-liberty-figure"
+      "reference": "https://tongifts.wiki/en/models/borealis-hoarse-horse"
     },
     {
-      "name": "Snoop Dogg • King Snoop",
-      "slug": "dailysnoop",
+      "name": "Hoarse Horse • Dark Steed",
+      "slug": "dailyhorsedarksteed",
       "price": 20000000000,
       "weight": 2,
-      "reference": "https://tongifts.wiki/en/models/king-snoop-snoop-dogg"
+      "reference": "https://tongifts.wiki/en/models/dark-steed-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Nightbreaker",

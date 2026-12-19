@@ -11,15 +11,24 @@ CATALOG = json.loads((ROOT / "flippy_catalog.json").read_text(encoding="utf-8"))
 CATALOG_SLUGS = frozenset(item["slug"] for items in CATALOG.values() for item in items)
 # Preserve earlier daily-case NFT IDs and pictures for existing inventories.
 LEGACY_DAILY_REPLACEMENTS = {
-    "dailyobsidiankey":"dailyinputkey",
-    "dailyamethystchalice":"dailymoonpendant",
-    "dailygoldencompass":"dailylovepotion",
-    "dailymusicbox":"dailyrecordplayer",
-    "dailybutterfly":"dailyrocket",
-    "dailypearlshell":"dailytrappedheart",
-    "dailydragonegg":"dailylightsword",
-    "dailyhourglass":"dailyliberty",
-    "dailyphoenix":"dailysnoop",
+    "dailyobsidiankey":"dailyhorsegzhel",
+    "dailyamethystchalice":"dailyhorsechromium",
+    "dailygoldencompass":"dailyhorseamethyst",
+    "dailymusicbox":"dailyhorseemerald",
+    "dailybutterfly":"dailyhorsecrystal",
+    "dailypearlshell":"dailyhorsegoldrush",
+    "dailydragonegg":"dailyhorseprismatic",
+    "dailyhourglass":"dailyhorseborealis",
+    "dailyphoenix":"dailyhorsedarksteed",
+    "dailyinputkey":"dailyhorsegzhel",
+    "dailymoonpendant":"dailyhorsechromium",
+    "dailylovepotion":"dailyhorseamethyst",
+    "dailyrecordplayer":"dailyhorseemerald",
+    "dailyrocket":"dailyhorsecrystal",
+    "dailytrappedheart":"dailyhorsegoldrush",
+    "dailylightsword":"dailyhorseprismatic",
+    "dailyliberty":"dailyhorseborealis",
+    "dailysnoop":"dailyhorsedarksteed",
 }
 LEGACY_SLUGS = frozenset({"diamondcrown", *LEGACY_DAILY_REPLACEMENTS})
 VALID_SLUGS = CATALOG_SLUGS | LEGACY_SLUGS

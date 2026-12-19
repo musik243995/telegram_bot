@@ -21,7 +21,8 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(len({i["name"].casefold() for group in CATALOG.values() for i in group}),70)
         self.assertTrue(all(len(items)==10 for items in CATALOG.values()))
         self.assertEqual(len({previews[s] for s in CATALOG_SLUGS}),70)
-        self.assertEqual(len(previews),80)
+        self.assertEqual(len(previews),89)
+        self.assertEqual(len(LEGACY_DAILY_REPLACEMENTS),18)
         self.assertTrue(all(slug in previews and slug not in CATALOG_SLUGS for slug in LEGACY_DAILY_REPLACEMENTS))
         self.assertNotIn("diamondcrown",CATALOG_SLUGS)
         self.assertIsNotNone(preview_for("diamondcrown"))  # Historical inventories.
