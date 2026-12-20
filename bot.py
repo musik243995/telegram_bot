@@ -230,6 +230,7 @@ def admin_help_text(is_owner=False):
             ("/flippypass_grant @username","выдать премиум Флипи-пасса по нику или ID (владелец)"),
             ("/flippypass_status @username","проверить выдачу Флипи-пасса"),
             ("/flippypass_history","последние выдачи и текущий статус"),
+            ("/nftme","выдать себе NFT из каталога (только владелец)"),
         ])
     text=["🛡 <b>ПОМОЩЬ АДМИНИСТРАТОРУ</b>","Команды ниже доступны в соответствии с твоими правами. Примеры заменяй на нужного игрока и количество."]
     for title,commands in sections:
@@ -329,6 +330,7 @@ def get_admin_keyboard(private=False,owner=False):
             [InlineKeyboardButton(text="📢 Сделать рассылку", callback_data="admin_broadcast")],
             [InlineKeyboardButton(text="💰 Изменить баланс", callback_data="admin_balance")],
             *([[InlineKeyboardButton(text="👑 Выдать Флипи-пасс", callback_data="admin_flippy_pass")]] if private and owner else []),
+            *([[InlineKeyboardButton(text="🎁 Выдать NFT себе", callback_data="onft:menu")]] if private and owner else []),
             [InlineKeyboardButton(text="🔑 Выдать ключи", callback_data="fp:admin_keys")],
             [InlineKeyboardButton(text="🚫 Баны / Креаторы", callback_data="admin_ban_menu")],
             [InlineKeyboardButton(text="🎟 Промо для кр", callback_data="admin_creator_promo")],
@@ -3342,6 +3344,10 @@ async def telegram_auth_middleware(request, handler):
 
 from flippy_chat import install as install_winter
 winter_router=install_winter(get_db,ADMIN_IDS,lambda u: not maintenance_active() or u in ADMIN_IDS)
+from owner_nft import OwnerNFTService, install_owner_nft
+owner_nft_service=OwnerNFTService(get_db,winter_router.winter_initialize,dashboard.initialize,is_flippy_owner)
+install_owner_nft(dp,owner_nft_service,winter_router.winter_run_db)
+
 
 from nft_art import ART_VERSION, preview_for
 
