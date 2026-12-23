@@ -47,7 +47,7 @@ class CasesTest(unittest.TestCase):
         self.now=int(time.time())
         self.db=sqlite3.connect(":memory:")
         self.db.executescript("""
-        CREATE TABLE fp_case_settings(id INTEGER PRIMARY KEY,revision INTEGER,definitions TEXT);
+        CREATE TABLE fp_case_luck(id INTEGER PRIMARY KEY,multiplier INTEGER,expires INTEGER); CREATE TABLE fp_case_settings(id INTEGER PRIMARY KEY,revision INTEGER,definitions TEXT);
         INSERT INTO fp_case_settings VALUES(1,0,'{}');
         CREATE TABLE fp_case_art(slug TEXT PRIMARY KEY,tier TEXT,name TEXT,digest TEXT UNIQUE,preview BLOB);
         CREATE TABLE game_admin_audit(actor INTEGER,action TEXT,detail TEXT);

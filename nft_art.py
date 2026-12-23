@@ -54,7 +54,11 @@ def load_previews():
     return previews
 
 
+@lru_cache(maxsize=64)
 def preview_for(slug):
+    if slug.startswith(("winter","cats","dogs","peaches")) and slug not in VALID_SLUGS:
+        with ZipFile(PACK_DIR/"season.zip") as pack:
+            if slug+".webp" in pack.namelist():return pack.read(slug+".webp")
     if slug not in VALID_SLUGS:
         return None
     return load_previews()[slug]

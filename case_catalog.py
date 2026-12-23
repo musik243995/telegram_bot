@@ -18,6 +18,9 @@ from daily_case import TIER as FREE_TIER
 BASE_LABELS = dict(zip(BASE_CATALOG, ("⚪ Обычный", "🔵 Редкий", "🟣 Эпический", "🟡 Легендарный", "🔴 Секретный", "❄️ Зимний", "🎁 Бесплатный")))
 BASE_XP = dict(zip(BASE_CATALOG, (300,400,500,600,800,700,900)))
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS fp_case_luck(
+ id INTEGER PRIMARY KEY CHECK(id=1), multiplier INTEGER NOT NULL CHECK(multiplier IN (1,2,4)),
+ expires BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS fp_case_settings(
  id INTEGER PRIMARY KEY CHECK(id=1), revision BIGINT NOT NULL DEFAULT 0,
  definitions JSONB NOT NULL DEFAULT '{}'::jsonb);
@@ -223,3 +226,45 @@ def custom_preview(c,slug):
     c.execute("SELECT preview FROM fp_case_art WHERE slug=%s",(slug,))
     row=c.fetchone()
     return bytes(row[0]) if row else None
+
+
+def luck_state(c, now=None):
+    now = int(time.time() if now is None else now)
+    c.execute("SELECT multiplier,expires FROM fp_case_luck WHERE id=1")
+    row = c.fetchone()
+    if row and row[1] > now:
+        return dict(x=row[0], end=row[1], now=now)
+    return dict(x=1, end=0, now=now)
+
+
+def set_luck(c, actor, payload, now=None):
+    if not isinstance(payload, dict):
+        raise ValueError("Некорректные параметры")
+    x, minutes = payload.get("x"), payload.get("minutes")
+    if type(x) is not int or x not in (1, 2, 4):
+        raise ValueError("Выберите ×2 или ×4")
+    if x == 1:
+        minutes = 0
+    elif type(minutes) is not int or not 1 <= minutes <= 10080:
+        raise ValueError("Укажите от 1 до 10080 минут")
+    now = int(time.time() if now is None else now)
+    c.execute("""INSERT INTO fp_case_luck(id,multiplier,expires) VALUES(1,%s,%s)
+                 ON CONFLICT(id) DO UPDATE SET multiplier=excluded.multiplier, expires=excluded.expires""",
+              (x, now+60*minutes))
+    c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,%s,%s)",
+              (actor, "cases:luck", f"×{x} · {minutes} мин"))
+    return luck_state(c, now)
+
+
+def boosted(pool, x):
+    """Multiply the top three probabilities without changing their relative weights."""
+    if x not in (2, 4) or len(pool) < 4:
+        return pool
+    top = set(sorted(range(len(pool)), key=lambda k: -pool[k]["price"])[:3])
+    total = sum(i["weight"] for i in pool)
+    share = sum(pool[k]["weight"] for k in sorted(top))/total
+    if not 0 < share < .28:
+        return pool
+    goal = min(.28, share*x)
+    return [dict(i, weight=i["weight"]*(goal/share if k in top else (1-goal)/(1-share)))
+            for k, i in enumerate(pool)]

@@ -141,9 +141,12 @@ def render_card(data,traits=None):
             accent=ImageColor.getrgb(traits["accent"])
             canvas=Image.new("RGB",(size,size))
             draw=ImageDraw.Draw(canvas)
+            import colorsys
             for y in range(size):
                 a=y/(size-1)
                 color=tuple(round(c1[i]*(1-a)+c2[i]*a) for i in range(3))
+                if traits.get("background")=="Радужный":
+                    color=tuple(round(v*255) for v in colorsys.hsv_to_rgb(a,.65,.89))
                 draw.line((0,y,size,y),fill=color)
             layer=Image.new("RGBA",canvas.size,(0,0,0,0))
             d=ImageDraw.Draw(layer)

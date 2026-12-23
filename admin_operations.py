@@ -26,6 +26,7 @@ FEATURES = {
     "coin_top": "Топ по койнам",
 }
 BOT_FEATURES = {
+    "market_input":"market","pay_action":"transfers","pay_history":"transfers",
     "cases": "cases", "case_menu": "cases", "free_case_command":"cases", "market_menu": "market",
     "market_callback": "market", "lot_callback": "market", "list_start": "market", "list_price": "market",
     "pass_menu": "pass", "calendar": "calendar",
@@ -35,6 +36,8 @@ BOT_FEATURES = {
     "text_top_coins": "coin_top",
 }
 FP_FEATURES = {
+    "tickets":"pass","redeem":"cases",
+    "current":"pass","takeall":"pass","milestone":"pass","find":"market","purchase":"market","change":"market",
     "cases":"cases", "free_case":"cases", "open":"cases", "market":"market", "lot":"market",
     "buy":"market", "list":"market", "list_start":"market",
     "page":"pass", "premium":"pass", "quests":"pass", "quest":"pass", "claim":"pass",

@@ -1,0 +1,172 @@
+"""Shared winter rewards. Call inside the locked player transaction."""
+
+import json
+import secrets
+from pathlib import Path
+import daily_case as dc
+
+CASES = json.loads(
+    Path(__file__).with_name("season_cases.json").read_text(encoding="utf8")
+)
+NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий"}
+PASSES = {60: ("cats", 5), 70: ("peaches", 3), 80: ("dogs", 3)}
+T = 10**12
+PRIZES = {
+    "ring": ("Bonded Ring", 3),
+    "cap": ("Durov’s Cap · Negative", 20),
+    "cup": ("Algorithm Cup · Bronze", 5),
+    "watch": ("Swiss Watch · The Original", 50),
+    "skull": ("Electric Skull · Phantom", 100),
+    "pepe": ("Plush Pepe · Spectrum", 333),
+}
+ODDS = "⌚ The Original 50 т · 60%\n💀 Phantom 100 т · 30%\n🐸 Spectrum 333 т · 10%\n🌈 Один приз, без бонуса удачи"
+
+
+def final(ticket):
+    if not 0 <= ticket < 100:
+        raise ValueError()
+    return "watch" if ticket < 60 else "skull" if ticket < 90 else "pepe"
+
+
+def cash(l, b):
+    return (1 + (l - 1) // 20) * (2 if b else 1) * 10**9
+
+
+def special(l, b):
+    if l in PASSES:
+        t, n = PASSES[l]
+        return f"{NAMES[t]} ×{n * (1 + b)}"
+    if l == 90:
+        return "🧢 Negative · 20 т" if b else "💍 Bonded Ring · 3 т"
+    if l == 100:
+        return "🌈 Автокейс" if b else "🏆 Bronze · 5 т"
+
+
+def mint(c, u, slug, name, price, tier, bg):
+    c.execute(
+        "INSERT INTO fp_chat_serial VALUES(%s,1) ON CONFLICT(slug) DO UPDATE SET n=fp_chat_serial.n+1 RETURNING n",
+        (slug,),
+    )
+    serial = c.fetchone()[0]
+    if slug == "winterring":
+        # The serial counter above keeps simultaneous rolls for this model ordered.
+        for _ in range(16):
+            candidate = secrets.randbelow(9999999) + 1
+            c.execute(
+                "SELECT 1 FROM fp_chat_items WHERE slug=%s AND serial=%s",
+                (slug, candidate),
+            )
+            if not c.fetchone():
+                serial = candidate
+                break
+        else:
+            serial += 10000000
+    c.execute(
+        "INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+        (u, slug, name, serial, price, tier, bg),
+    )
+    return dict(
+        id=c.fetchone()[0],
+        slug=slug,
+        name=name,
+        price=price,
+        tier=tier,
+        serial=serial,
+        background=bg,
+    )
+
+
+def desc(i):
+    return (
+        f"🎁 {i['name']} #{i['serial']} · {i['background']} · {i['price']:,} ¢".replace(
+            ",", " "
+        )
+    )
+
+
+def claim(c, u, xp, p, a, key, tiers, key_count, reward):
+    limit = min(100, xp // 100)
+    low = 1
+    paid = None
+    if a[1] == "claim":
+        low = int(a[2])
+        paid = a[3] == "1"
+        if low < 1 or low > limit or paid and not p:
+            return "🔒 Награда закрыта", []
+        limit = low
+    c.execute(
+        """INSERT INTO fp_chat_claims(uid,level,premium)
+        SELECT %s,l,b FROM generate_series(%s::int,%s::int) l CROSS JOIN (VALUES(false),(true)) v(b)
+        WHERE (NOT b OR %s) AND (%s::boolean IS NULL OR b=%s)
+        ORDER BY l,b ON CONFLICT DO NOTHING RETURNING level,premium""",
+        (u, low, limit, p, paid, paid),
+    )
+    grants = sorted(c.fetchall())
+    if not grants:
+        return "Нет доступных наград", []
+    total = keys = 0
+    notes = []
+    items = []
+    for l, b in grants:
+        if l % 10:
+            total += cash(l, b)
+        elif l <= 50:
+            n = key_count(l, b)
+            key(c, u, tiers[l // 10 - 1], n)
+            keys += n
+        elif l in PASSES:
+            t, n = PASSES[l]
+            key(c, u, t, n * (1 + b))
+            notes.append(special(l, b))
+        else:
+            k = (
+                ("cap" if b else "ring")
+                if l == 90
+                else (final(secrets.randbelow(100)) if b else "cup")
+            )
+            name, v = PRIZES[k]
+            bg = dc.choose_background() if k in ("ring", "cup") else "Радужный"
+            items.append(mint(c, u, "winter" + k, name, v * T, "secret", bg))
+    if total:
+        c.execute(
+            "UPDATE users SET balance=coalesce(balance,0)+%s WHERE user_id=%s",
+            (total, u),
+        )
+        if c.rowcount != 1:
+            raise ValueError()
+    title = (
+        reward(low, paid)
+        if paid is not None
+        else f"{len(grants)} наград · {total // 10**9} млрд ¢ · {keys} ключей"
+    )
+    return "\n".join(
+        ["✅ " + title] + (notes if paid is None else []) + [desc(i) for i in items]
+    ), items
+
+
+def redeem(c, u, t, n, event):
+    if t not in CASES or not 1 <= n <= 15:
+        raise ValueError()
+    c.execute(
+        "UPDATE fp_chat_keys SET n=n-1 WHERE uid=%s AND tier=%s AND n=%s RETURNING n",
+        (u, t, n),
+    )
+    if not c.fetchone():
+        return "Открытие уже использовано. Обновите список.", []
+    ticket = secrets.randbelow(10000)
+    for item in CASES[t]:
+        ticket -= round(item["weight"] * 100)
+        if ticket < 0:
+            break
+    i = mint(
+        c,
+        u,
+        item["slug"],
+        item["collection"] + " · " + item["name"],
+        item["price"],
+        "legendary",
+        dc.choose_background(),
+    )
+    event(c, u, "open", (i["id"], i["slug"], t, i["serial"]))
+    event(c, u, "rare_drop")
+    return desc(i), [i]

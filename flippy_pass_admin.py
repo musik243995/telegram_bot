@@ -8,7 +8,9 @@ def resolve_player(c, target):
     if not isinstance(target, str):
         raise ValueError("Укажите @username или Telegram ID")
     target = target.strip()
-    if target.isascii() and target.isdigit():
+    if re.fullmatch(r"#[0-9]{1,18}",target):
+        c.execute("SELECT u.user_id,u.username FROM users u JOIN fp_identity i ON i.uid=u.user_id WHERE i.game_id=%s",(int(target[1:]),))
+    elif target.isascii() and target.isdigit():
         c.execute("SELECT user_id,username FROM users WHERE user_id=%s", (valid_id(target),))
     else:
         name = target.lstrip("@")

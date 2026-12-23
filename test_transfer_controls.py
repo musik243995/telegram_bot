@@ -102,15 +102,17 @@ class TestControlHandlers(unittest.TestCase):
                 def fetchone(self):return (2,"Target","player")
                 def fetchall(self):
                     if "game_ops_transfer_blocks" in self.sql:return [(blocked_id,60)]
-                    return [(1,10000),(2,0)]
+                    if "LOWER(username)" in self.sql:return [(2,"player")]
+                    return [(1,10000,"sender",None,0),(2,0,"player",None,0)]
             class DB:
                 def __enter__(self):return self
                 def __exit__(self,*args):pass
                 def cursor(self):return Cursor()
+                def rollback(self):pass
                 def commit(self):raise AssertionError("Blocked transfer committed")
             async def allowed(*args):return True
             ops=Operations(DB);ops.ready=True
-            env=extract("bot.py",{"transfer_money"},dict(ADMIN_IDS=[1],get_db=DB,operations=ops,
+            env=extract("bot.py",{"transfer_money"},dict(ADMIN_IDS=[1],get_db=DB,operations=ops,asyncio=asyncio,tg=__import__("tg_core"),
                 check_ban_and_register=allowed,restricted_transfer=restricted_transfer,parse_sum=int))
             m=Message(1,"sender","Sender",command);m.reply_to_message=reply
             asyncio.run(env["transfer_money"](m))

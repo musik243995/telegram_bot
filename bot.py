@@ -1,4 +1,12 @@
 import random
+import tg_core as tg
+import district
+import control
+import tg_profile
+import tg_admin
+import progress_reset
+from aiogram.exceptions import TelegramAPIError
+from collectibles import parse_price
 import re
 import time
 import os
@@ -68,6 +76,7 @@ async def filtered_send_message(chat_id, text, *args, **kwargs):
         text_lower = str(text).lower()
         if any(word in text_lower for word in STOP_WORDS):
             return None
+    if not control.allow_notice(chat_id,str(text)):return None
     return await original_send_message(chat_id, text, *args, **kwargs)
 
 async def filtered_send_photo(chat_id, photo, caption=None, *args, **kwargs):
@@ -81,12 +90,13 @@ bot.send_message = filtered_send_message
 bot.send_photo = filtered_send_photo
 
 work_cooldowns = {}
-creator_salary_cooldowns = {}
 game_cooldowns = {}
 gang_rob_cooldowns = {}
 BIG_TRANSFER_THRESHOLD = 10_000_000
 
 ADMIN_IDS = [1222239198, 8390540110, 8565202662, 7145763697]
+tg.ALERT_ADMINS=tuple(ADMIN_IDS)
+tg.ALERT_LIMIT=BIG_TRANSFER_THRESHOLD
 RED_NUMBERS = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
 
 # --- РЕЖИМ ТЕХНИЧЕСКИХ РАБОТ ---
@@ -181,7 +191,8 @@ def admin_help_text(is_owner=False):
     """A read-only guide to real admin commands; no access changes or DB queries."""
     sections=[
         ("🛠 <b>Управление и мониторинг</b>", [
-            ("/admin", "открыть панель администратора (или админ)"),
+            ("/team","ограничения, история ников, NFT и журнал"),
+            ("/admin", "поиск игрока, выдачи, функции и скорость команд"),
             ("/tech_on", "включить техработы — играть смогут только админы"),
             ("/tech_off", "выключить техработы"),
             ("/monitor", "скорость Telegram и Web App, ошибки, состояние БД"),
@@ -197,7 +208,7 @@ def admin_help_text(is_owner=False):
         ("👥 <b>Управление игроками</b>", [
             ("история @username", "история действий игрока (или действия @username)"),
             ("бан @username", "заблокировать игрока"),
-            ("разбан @username", "снять блокировку"),
+            ("разбан @username", "также Telegram ID, #FlipeID или ответ на сообщение. /unban — аналог"),
             ("/transfer_block @username 60", "запретить переводы на 60 минут (в обе стороны)"),
             ("/transfer_unblock @username", "снять запрет переводов"),
             ("/transfer_blocks", "активные блокировки переводов"),
@@ -323,7 +334,9 @@ def get_admin_keyboard(private=False,owner=False):
     return InlineKeyboardMarkup(
         inline_keyboard=([[
             InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url="https://telegram-bot-tg9i.onrender.com/?admin=1"))
-        ],[InlineKeyboardButton(text="📖 Помощь админу",callback_data="admin_help")],
+        ],[InlineKeyboardButton(text="🔍 Игрок",callback_data="mg:search"),InlineKeyboardButton(text="🎁 Выдачи",callback_data="mg:audit")],
+        [InlineKeyboardButton(text="📡 Скорость и БД",callback_data="mg:health"),InlineKeyboardButton(text="⚙️ Функции",callback_data="mg:features")],
+        [InlineKeyboardButton(text="📖 Помощь админу",callback_data="admin_help")],
         [InlineKeyboardButton(text="🛟 Поддержка",callback_data="hub:admin"),
             InlineKeyboardButton(text="📰 Новости и опросы",callback_data="hub:manage")]] if private else [])+[
             [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
@@ -422,12 +435,13 @@ def get_db():
     p = _init_pool()
     conn = p.getconn()
     ts = _idle_ts.pop(id(conn), None)
-    if ts is not None and time.time() - ts > 30:
+    if conn.closed or (ts is not None and time.time() - ts > 30):
         # Пул мог сохранить отвалившееся соединение — проверяем живость
         try:
             cur = conn.cursor()
             cur.execute("SELECT 1")
             cur.close()
+            conn.rollback()
         except Exception:
             p.putconn(conn, close=True)
             conn = p.getconn()
@@ -445,7 +459,11 @@ def admin_tx_audit(c,actor,action,detail):
 def init_db():
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SET LOCAL lock_timeout = '5s'")
+        cursor.execute("SET LOCAL lock_timeout = '2500ms'")
+        cursor.execute("SELECT to_regclass('tg_boot')")
+        if cursor.fetchone()[0]:
+            cursor.execute("SELECT 1 FROM tg_boot WHERE version=1")
+            if cursor.fetchone():return
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 user_id BIGINT PRIMARY KEY,
@@ -705,6 +723,13 @@ def init_db():
         cursor.execute("DELETE FROM creator_promo_codes WHERE code IN ('10', '01')")
 
         cursor.execute("UPDATE users SET balance=0 WHERE balance IS NULL")
+        cursor.execute("""CREATE TABLE IF NOT EXISTS tg_boot(version int PRIMARY KEY);
+            INSERT INTO tg_boot VALUES(1) ON CONFLICT DO NOTHING;""")
+        cursor.execute("""DO $$ BEGIN
+          IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='users'::regclass AND conname='tg_balance_floor') THEN
+            ALTER TABLE users ADD CONSTRAINT tg_balance_floor CHECK(balance>=0) NOT VALID;
+          END IF;
+        END $$""")
         conn.commit()
 
 def log_user_action(user_id, username, action_type, details):
@@ -763,7 +788,7 @@ def update_quest_progress(user_id, quest_type, amount=1):
     conn.commit()
     conn.close()
 
-async def check_ban_and_register(message: Message, command: CommandObject = None):
+async def check_ban_and_register(message: Message, command: CommandObject = None,wallet=False):
     user = message.from_user
     user_id, username = user.id, user.username or user.first_name
     
@@ -771,59 +796,36 @@ async def check_ban_and_register(message: Message, command: CommandObject = None
         await message.answer("🛠 **В боте ведутся технические работы!**\nПопробуйте зайти позже.", parse_mode="MARKDOWN")
         return False
 
-    conn = get_db()
-    try:
-        cursor = conn.cursor()
-        cursor.execute("SELECT banned, username FROM users WHERE user_id = %s", (user_id,))
-        res = cursor.fetchone()
-
-        if res is None:
-            ref_id = 0
-            if command and command.args and command.args.startswith("ref_"):
-                try:
-                    potential_ref = int(command.args.replace("ref_", ""))
-                    if potential_ref != user_id:
-                        cursor.execute("SELECT user_id FROM users WHERE user_id = %s", (potential_ref,))
-                        if cursor.fetchone(): 
-                            ref_id = potential_ref
-                except Exception:
-                    pass
-
-            cursor.execute(
-                "INSERT INTO users (user_id, username, balance, last_bank_calc, referrer_id) VALUES (%s, %s, 10000, %s, %s) ON CONFLICT(user_id) DO NOTHING",
-                (user_id, username, time.time(), ref_id)
-            )
-            inserted=cursor.rowcount==1
-            if inserted and ref_id != 0:
-                cursor.execute(
-                    "UPDATE users SET balance = COALESCE(balance, 0) + 1000000, ref_count = ref_count + 1 WHERE user_id = %s",
-                    (ref_id,)
-                )
-
-            conn.commit()
-            if inserted and ref_id != 0:
-                try:
-                    await bot.send_message(
-                        ref_id,
-                        "🎉 По вашей реферальной ссылке зарегистрировался новый игрок! Вам начислено 1 000 000 ¢."
-                    )
-                except Exception:
-                    pass
-            return True
-
-        elif res[0] == 1:
-            await message.answer("❌ Вы заблокированы и не можете пользоваться ботом.")
-            return False
-
-        else:
-            # Обновляем username только если он реально изменился
-            # (экономит запись + commit на каждом сообщении)
-            if res[1] != username:
-                cursor.execute("UPDATE users SET username = %s WHERE user_id = %s", (username, user_id))
-                conn.commit()
-            return True
-    finally:
-        conn.close()
+    def register():
+        with tg.transaction(get_db) as cursor:
+            cursor.execute("SELECT banned,username,balance,bank_balance FROM users WHERE user_id=%s",(user_id,))
+            row=cursor.fetchone()
+            ref=0
+            if row is None:
+                raw=command.args if command else ""
+                if raw and re.fullmatch(r"ref_[0-9]{1,18}",raw) and int(raw[4:])!=user_id:
+                    cursor.execute("SELECT user_id FROM users WHERE user_id=%s",(int(raw[4:]),))
+                    if cursor.fetchone():ref=int(raw[4:])
+                cursor.execute("""INSERT INTO users(user_id,username,balance,last_bank_calc,referrer_id)
+                      VALUES(%s,%s,10000,%s,%s) ON CONFLICT DO NOTHING RETURNING banned,username,balance,bank_balance""",
+                      (user_id,username,time.time(),ref))
+                row=cursor.fetchone()
+                if row:
+                    cursor.execute("INSERT INTO tg_history(uid,joined,exact) VALUES(%s,(now() AT TIME ZONE 'UTC')::date,true) ON CONFLICT DO NOTHING",(user_id,))
+                    if ref:
+                        district.reward_ref(cursor,ref,10**9)
+                else:
+                    cursor.execute("SELECT banned,username,balance,bank_balance FROM users WHERE user_id=%s",(user_id,))
+                    row=cursor.fetchone()
+            if not row:return None
+            if row[1]!=username:cursor.execute("UPDATE users SET username=%s WHERE user_id=%s",(username,user_id))
+            if row[0]:return None
+            return row[2] or 0,row[3] or 0
+    result=await winter_router.winter_run_db(register)
+    if result is None:
+        await message.answer("🔒 Доступ к игре ограничен.")
+        return False
+    return result if wallet else True
 
 async def is_creator(user_id: int) -> bool:
     if user_id in ADMIN_IDS: return True
@@ -836,9 +838,8 @@ async def is_creator(user_id: int) -> bool:
 
 async def smart_answer(message: Message, text: str, reply_markup=None, parse_mode="MARKDOWN"):
     user_id = message.from_user.id
-    creator_status = await is_creator(user_id)
     if message.chat.type == "private":
-        kb = reply_markup if reply_markup else get_private_keyboard(creator_status)
+        kb = reply_markup if reply_markup else control.keyboard(message.from_user.id)
         await message.answer(text, reply_markup=kb, parse_mode=parse_mode)
     else:
         await message.answer(text, reply_markup=ReplyKeyboardRemove(), parse_mode=parse_mode)
@@ -858,42 +859,44 @@ async def send_result_media(message: Message, is_win: bool, text: str):
     await message.answer(text, parse_mode="MARKDOWN")
 
 def parse_sum(text_val):
-    if not text_val: return None
-    text_val = str(text_val).lower().strip().replace(" ", "")
-    multiplier = 1
-    if "кккк" in text_val or "tr" in text_val: multiplier, text_val = 1_000_000_000_000, text_val.replace("кккк", "").replace("tr", "")
-    elif "ккк" in text_val or "b" in text_val: multiplier, text_val = 1_000_000_000, text_val.replace("ккк", "").replace("b", "")
-    elif "кк" in text_val or "м" in text_val or "m" in text_val: multiplier, text_val = 1_000_000, text_val.replace("кк", "").replace("м", "").replace("m", "")
-    elif "к" in text_val or "k" in text_val: multiplier, text_val = 1_000, text_val.replace("к", "").replace("k", "")
-    try: return int(float(text_val) * multiplier)
-    except: return None
+    return parse_price(text_val)
 
 @router.message(Command("myid"))
 async def show_my_id(message: Message, state: FSMContext):
     await state.clear()
-    await message.answer(f"Ваш Telegram ID: {message.from_user.id}")
+    uid=message.from_user.id
+    number=await winter_router.winter_run_db(winter_router.identity_number,uid)
+    await message.answer(f"Flipe ID: {number}\nTelegram ID: {uid}")
 
 @router.message(Command("start"))
 async def cmd_start(message: Message, command: CommandObject, state: FSMContext):
     await state.clear()
     if not await check_ban_and_register(message, command): return
-    await smart_answer(message, "🏠 Главное меню игры:\nДобро пожаловать! Используйте кнопки меню или команды.")
+    await smart_answer(message, "💎 FLIPE • ГЛАВНАЯ\n\nДобро пожаловать! Нажмите «Профиль» или напишите «помощь».")
 
 @router.message(F.text.casefold().in_(["главное меню", "меню", "🔙 назад", "назад"]))
 async def text_main_menu(message: Message, state: FSMContext):
     await state.clear()
     if not await check_ban_and_register(message): return
-    await smart_answer(message, "🏠 Главное меню игры:")
+    await smart_answer(message, "💎 FLIPE • ГЛАВНАЯ")
+
+@router.callback_query(F.data=="go:main",F.message.chat.type=="private")
+async def go_main(q:CallbackQuery,state:FSMContext):
+    await state.clear()
+    await q.answer()
+    await q.message.answer("💎 FLIPE • ГЛАВНАЯ",reply_markup=control.keyboard(q.from_user.id))
+    try:await q.message.delete()
+    except TelegramAPIError:pass
 
 @router.message(F.text.casefold().in_(["капуста💸", "капуста"]))
 async def text_cabbage_menu(message: Message):
     if not await check_ban_and_register(message): return
-    await message.answer("💸 Раздел «Капуста💸»:\nВыберите нужный раздел из меню ниже.", reply_markup=get_cabbage_keyboard())
+    await message.answer("💸 FLIPE • КАПУСТА\n\nВыберите занятие.", reply_markup=get_cabbage_keyboard())
 
 @router.message(F.text.casefold().in_(["прочее"]))
 async def text_other_menu(message: Message):
     if not await check_ban_and_register(message): return
-    await message.answer("⚙ Раздел «Прочее»:\nВыберите нужный раздел из меню ниже.", reply_markup=get_other_keyboard())
+    await message.answer("⚙️ FLIPE • ПРОЧЕЕ\n\nВыберите раздел.", reply_markup=get_other_keyboard())
 
 @router.message(F.text.casefold().in_(["🏅 достижения", "достижения"]))
 async def msg_achievements(message: Message):
@@ -974,7 +977,8 @@ async def process_coin_exchange(message: Message, state: FSMContext):
 
         await message.answer(f"Вам начислено {added_balance:,}¢ за {coins_to_exchange} койнов".replace(",", " "))
         await state.clear()
-        await smart_answer(message, "🏠 Главное меню игры:")
+        await smart_answer(message, "💎 FLIPE • ГЛАВНАЯ")
+
     except Exception as e:
         conn.rollback()
         await message.answer("❌ Произошла ошибка при обмене.")
@@ -983,7 +987,12 @@ async def process_coin_exchange(message: Message, state: FSMContext):
         conn.close()
 
 HELP_TEXT = (
-    "📖 Инструкция по игре:\n\n"
+    "📖 FLIPE • ПОМОЩЬ\n\n💎 Профиль и коллекция\n• я · баланс · инвентарь · нфт маркет\n• флипи-пасс · календарь · коллекции\n• история переводов · повторить перевод\n• 1к · 1кк · 1ккк · 1т = 1кккк\n\n"
+    "⚙️ настройки · отмена · сим · обмен @ник мой_ID его_ID\n"
+    "🏦 вклады · вклад 1ккк 3 · нычка улучшить\n"
+    "🏢 компания · нанять · квартиры · рынок квартир\n"
+    "🏠 ремонт 7 · аренда 7 · выставить 7 5ккк · убрать 7\n"
+    "❄️ пасс → Мои открытия · уровни 60, 70 и 80\n\n"
     "🎰 Казино (пишите строго по шаблонам):\n"
     "• рул кра [ставка] (или чер, чет, нечет, мал, бол, ряд 1-3, число 0-36)\n"
     "• покер [ставка]\n"
@@ -1000,23 +1009,21 @@ HELP_TEXT = (
     "• нычка взять [сумма]\n\n"
     "💸 Раздача:\n"
     "• обранить [сумма] [кол-во людей]\n\n"
-    "🔫 Банда и Работа:\n"
-    "• Меню «Банда» — ограбление банка каждый час\n"
-    "• Меню «Работа» — сбор бутылок и металла"
+    "👷 Работа · 25 действий на уровень, до 500 млн за сдачу"
 )
 
 @router.message(F.text.casefold().in_(["помощь", "📖 помощь"]))
 async def cmd_help(message: Message):
     if not await check_ban_and_register(message): return
-    await message.answer(HELP_TEXT, parse_mode="MARKDOWN")
+    await message.answer(HELP_TEXT,reply_markup=tg.kb([[("‹ Главное меню","go:main")]]) if message.chat.type=="private" else None)
 
 @router.message(F.text.casefold().in_(["донат", "⭐ донат"]))
 async def text_donate(message: Message):
     if not await check_ban_and_register(message): return
     text = (
-        "⭐ **Донат в игре**\n\n"
+        "⭐ FLIPE • ДОНАТ\n\n"
         "Привет! Если хочешь задонатить, вот цена:\n"
-        "• **1 ⭐ = 25 000 000 ¢**\n\n"
+        "• **1 ⭐ = 3 000 000 000 ¢**\n\n"
         "🛒 *Покупка от 15 зв*\n"
         "✍️ Писать в ЛС к @shaptes"
     )
@@ -1096,7 +1103,7 @@ async def shop_buy_callback(callback: CallbackQuery):
         pass
     await callback.answer("🎉 Успешная покупка!", show_alert=True)
 
-ACTIVE_DROPS = {}
+
 
 @router.message(F.text.regexp(r"(?i)^/?обранить(?:@\w+)?\s+(\d+[ккмилн]*)\s+(\d+)$"))
 async def cmd_obran(message: Message):
@@ -1123,83 +1130,24 @@ async def cmd_obran(message: Message):
     if amount > 99_999_999_999:
         return await message.answer("❌ Слишком большая сумма!")
 
-    user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    row = cursor.fetchone()
-    if not row or row[0] < amount:
-        conn.close()
-        return await message.answer("❌ У вас недостаточно наличных для этой раздачи!")
-
-    cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s", (amount, user_id))
-    if remainder > 0:
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (remainder, user_id))
-    conn.commit()
-    conn.close()
-
-    drop_id = f"{user_id}_{int(time.time()*1000)}"
-    effective = per_person * count
-
-    ACTIVE_DROPS[drop_id] = {
-        "owner_id": user_id,
-        "total": effective,
-        "slots_left": count,
-        "per_user": per_person,
-        "claimed": []
-    }
-
+    effective=per_person*count
+    drop_id=await asyncio.to_thread(tg.drop_create,get_db,message.from_user.id,message.chat.id,message.message_id,count,per_person)
+    if not drop_id:return await message.answer("Недостаточно средств или запрос уже обработан.")
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🤲 Подобрать", callback_data=f"claim_{drop_id}")]
     ])
 
     uname = message.from_user.username or message.from_user.first_name
-    text = (
-        f"🎁 **Пользователь @{uname} обранил деньги!**\n\n"
-        f"💰 Сумма: `{effective:,}` ¢\n"
-        f"👥 Мест: `{count}`\n"
-        f"👇 Жми кнопку, чтобы подобрать свою часть!"
-    ).replace(",", " ")
-    await message.answer(text, reply_markup=kb, parse_mode="MARKDOWN")
+    await message.answer(f"🎁 FLIPE • РАЗДАЧА\n\nОрганизатор · {uname}\nВсего · {tg.fmt(effective)} ¢\nМест · {count}\nКаждому · {tg.fmt(per_person)} ¢",reply_markup=kb)
+    await asyncio.to_thread(tg.published,get_db,message.from_user.id,drop_id)
 
 @router.callback_query(F.data.startswith("claim_"))
 async def callback_claim_drop(callback: CallbackQuery):
     drop_id = callback.data.split("_", 1)[1]
-    drop = ACTIVE_DROPS.get(drop_id)
-    if not drop:
-        return await callback.answer("❌ Все разобрали:( ", show_alert=True)
-
-    user_id = callback.from_user.id
-    if user_id in drop["claimed"]:
-        return await callback.answer("❌ Вы уже забрали свой процент из этой раздачи!", show_alert=True)
-
-    if drop["slots_left"] <= 0:
-        return await callback.answer("❌ Все разобрали:( ", show_alert=True)
-
-    drop["claimed"].append(user_id)
-    drop["slots_left"] -= 1
-
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (drop["per_user"], user_id))
-    conn.commit()
-    conn.close()
-
-    await callback.answer(f"🎉 Вы успешно забрали {drop['per_user']:,} ¢!".replace(",", " "), show_alert=True)
-
-    if drop["slots_left"] == 0:
-        kb_done = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="❌ Разобрано", callback_data="drop_done")]
-        ])
-        try:
-            await callback.message.edit_text(
-                (callback.message.text or "") + "\n\n❌ **Все разобрали:(**",
-                reply_markup=kb_done,
-                parse_mode="MARKDOWN"
-            )
-        except:
-            pass
-        del ACTIVE_DROPS[drop_id]
+    if not drop_id.isdigit() or len(drop_id)>18:return await callback.answer("Устаревшая раздача.")
+    text,done=await asyncio.to_thread(tg.drop_claim,get_db,callback.from_user.id,callback.message.chat.id,int(drop_id))
+    await callback.answer(text,show_alert=True)
+    if done:await callback.message.edit_text("🎁 FLIPE • Раздача завершена. Все места заняты.")
 
 @router.callback_query(F.data == "drop_done")
 async def callback_drop_done(callback: CallbackQuery):
@@ -1221,7 +1169,7 @@ async def text_quests(message: Message):
     else: q1, q2, q3 = "Собери металл 5 раз", "Собери бутылки 5 раз", "Сыграй в покер на 1кк"
 
     def mark(qid): return "✅" if qid in rows and rows[qid][1] == 1 else "❌"
-    text = f"📜 Ежедневные квесты (День {day_num}/3):\n\n1. {q1} — {mark(1)}\n2. {q2} — {mark(2)}\n3. {q3} — {mark(3)}"
+    text = f"📜 FLIPE • КВЕСТЫ · {day_num}/3\n\n1. {q1} — {mark(1)}\n2. {q2} — {mark(2)}\n3. {q3} — {mark(3)}"
     await message.answer(text, parse_mode="MARKDOWN")
 
 @router.message(F.text.casefold().in_(["🥷 нычка", "нычка", "заначка"]))
@@ -1232,9 +1180,10 @@ async def text_nyachka_menu(message: Message):
     cursor = conn.cursor()
     cursor.execute("SELECT nyachka FROM users WHERE user_id = %s", (user_id,))
     row = cursor.fetchone()
+    level,cap=district.capacity(cursor,user_id)
     nyachka = row[0] if row and row[0] is not None else 0
     conn.close()
-    text = f"🥷 Секретная нычка:\n💰 В нычке: {nyachka:,} ¢ (скрыто от топа)\n\nКоманды:\n• нычка положить [сумма]\n• нычка взять [сумма]".replace(",", " ")
+    text = f"🥷 FLIPE • НЫЧКА\n\nУр. {level}/10 · нычка улучшить\n💰 В нычке: {nyachka:,} / {cap:,} ¢ (скрыто от топа)\n\nКоманды:\n• нычка положить [сумма]\n• нычка взять [сумма]".replace(",", " ")
     await message.answer(text, parse_mode="MARKDOWN")
 
 @router.message(F.text.regexp(r"(?i)^нычка\s+(положить|взять|снять)\s+(.+)"))
@@ -1253,11 +1202,14 @@ async def nyachka_actions(message: Message):
     bal, nyach = u_row[0], (u_row[1] or 0)
     
     if action == "положить":
+        if nyach+amount>district.capacity(cursor,user_id)[1]:
+            conn.close()
+            return await message.answer("Лимит нычки. Команда «нычка улучшить».")
         if bal < amount:
             conn.close()
             await message.answer("❌ Недостаточно наличных!")
             return
-        cursor.execute("UPDATE users SET balance = balance - %s, nyachka = nyachka + %s WHERE user_id = %s", (amount, amount, user_id))
+        cursor.execute("UPDATE users SET balance = balance - %s, nyachka = coalesce(nyachka,0) + %s WHERE user_id = %s", (amount, amount, user_id))
         conn.commit()
         conn.close()
         update_quest_progress(user_id, 3, amount if get_current_quest_day() == 2 else 1)
@@ -1425,63 +1377,52 @@ def get_user_medals(cursor, user_id, limit=3):
         (user_id, limit))
     return " ".join(ACHIEVEMENTS[r[0]]["emoji"] for r in cursor.fetchall() if r[0] in ACHIEVEMENTS)
 
-def profile_core(user_id, fallback):
-    with get_db() as conn:
-        cursor=conn.cursor()
-        cursor.execute("""SELECT custom_name,username,balance,is_creator,
-                          COALESCE(coins,0),COALESCE(ref_count,0)
-                          FROM users WHERE user_id=%s""",(user_id,))
-        u=cursor.fetchone()
-        if not u:return None
-        custom,uname,balance,is_creat,coins,ref_count=u
-        name=custom or uname or fallback
-        medals=get_user_medals(cursor,user_id)
-    return (user_id,f"{name} {medals}" if medals else name,balance,ref_count,is_creat,coins)
+async def get_card(uid,fallback,toggle=False):
+    return await winter_router.winter_run_db(tg_profile.profile,get_db,uid,fallback,toggle)
 
 async def new_profile_text(user_id,fallback,private=True):
-    core=await winter_router.winter_run_db(profile_core,user_id,fallback)
-    if not core:
-        return "Откройте /start в личке бота.",None
-    text=format_profile(core)
-    buttons=[[InlineKeyboardButton(text="🏅 Достижения",callback_data="achievements_menu")]]
+    return tg_profile.caption(await get_card(user_id,fallback),private)
+
+async def replace_screen(m,text,markup,mode=None):
     try:
-        profile,_=await winter_router.winter_run_db(winter_router.winter_profile,user_id)
-        st=profile["style"]
-        frame=st["frame_icon"]
-        title=f"\n🏅 {profile['title']}" if profile["title"] else ""
-        text=(f"{st['theme_icon']} {frame} {core[1]} {frame}"+(" 🎬" if core[4]==1 else "")+
-              title+f"\n🆔 {user_id}\n\n"+text.split("\n\n",1)[1]+
-              f"\n\n💎 КОЛЛЕКЦИЯ\nNFT: {profile['nft_count']} • Уникальных: {profile['unique_count']}/{profile['catalog_count']}"+
-              f"\nСтоимость по каталогу: {profile['nft_value']:,} ¢").replace(","," ")
-        favorite=profile["favorite"]
-        text+=f"\n⭐ Любимый NFT: {favorite['name']} #{favorite['serial']}" if favorite else "\n⭐ Любимый NFT не выбран"
-        if private:
-            buttons.extend([[InlineKeyboardButton(text="🎨 Оформление профиля",callback_data="fp:style")],
-                            [InlineKeyboardButton(text="📚 Коллекции", callback_data="fp:album"),InlineKeyboardButton(text="🛒 NFT-маркет",callback_data="fp:market:all:0")],
-                            [InlineKeyboardButton(text="🎒 Инвентарь / выбрать любимый NFT", callback_data="fp:inv")]])
-            if favorite:buttons.append([InlineKeyboardButton(text="Убрать любимый NFT",callback_data="fp:favorite:0")])
-    except Exception:
-        logging.exception("Collectible profile unavailable uid=%s",user_id)
-        text+="\n\nКоллекционная статистика временно недоступна."
-    return text,InlineKeyboardMarkup(inline_keyboard=buttons)
+        if m.photo:return await m.edit_caption(caption=text,reply_markup=markup,parse_mode=mode)
+        return await m.edit_text(text,reply_markup=markup,parse_mode=mode)
+    except TelegramAPIError as exc:
+        if "not modified" in str(exc).lower():return
+        return await m.answer(text,reply_markup=markup,parse_mode=mode)
 
 @router.callback_query(F.data=="profile_open",F.message.chat.type=="private")
 async def cb_profile_open(q:CallbackQuery):
-    if not await winter_router.winter_run_db(winter_allowed,q.from_user.id):
-        return await q.answer("Профиль недоступен",show_alert=True)
     await q.answer()
-    text,markup=await new_profile_text(q.from_user.id,q.from_user.first_name,True)
-    try:
-        await q.message.edit_text(text,reply_markup=markup)
-    except Exception:
-        await q.message.answer(text,reply_markup=markup)
+    p=await get_card(q.from_user.id,q.from_user.first_name)
+    if p and bool(p["card"])!=bool(q.message.photo):
+        if await tg_profile.send(q.message,p):
+            try:await q.message.delete()
+            except TelegramAPIError:pass
+    else:
+        text,markup=tg_profile.caption(p)
+        await replace_screen(q.message,text,markup,"HTML")
 
-@router.message(F.text.casefold().in_(["👤 профиль", "я"]))
+@router.callback_query(F.data.in_(["me:stats","me:settings","me:card"]),F.message.chat.type=="private")
+async def profile_details(q:CallbackQuery):
+    await q.answer()
+    p=await get_card(q.from_user.id,q.from_user.first_name,q.data=="me:card")
+    if not p:return
+    if q.data=="me:stats":
+        text=f"📊 FLIPE • СТАТИСТИКА\n\nБаланс · {tg.fmt(p['bal'])} ¢\nКоллекция · {tg.fmt(p['value'])} ¢\nПриглашено · {p['refs']}\n\nСобрано · {p['unique']}/{p['total']}"
+        rows=[[("🧾 История переводов","pay:history"),("🏅 Достижения","achievements_menu")]]
+    else:
+        text="⚙️ FLIPE • НАСТРОЙКИ\n\nПерсональная обложка показывается в личном профиле."
+        rows=[[("⚙️ Меню и уведомления","opt:open")],[("Обложка · "+("вкл" if p['card'] else "выкл"),"me:card")],[("🎨 Тема и рамка","fp:style")]]
+        if p['fav']!="не выбран":rows.append([("Убрать любимый NFT","fp:favorite:0")])
+    await replace_screen(q.message,text,tg.kb(rows+[[("‹ Профиль","profile_open")]]))
+
+@router.message(F.text.casefold().in_(["👤 профиль","профиль","я"]))
 async def msg_profile(message: Message):
-    if not await check_ban_and_register(message): return
-    text,kb=await new_profile_text(message.from_user.id,message.from_user.first_name,message.chat.type=="private")
-    await message.answer(text,reply_markup=kb)
-
+    if not await check_ban_and_register(message):return
+    p=await get_card(message.from_user.id,message.from_user.first_name)
+    if message.chat.type=="private":return await tg_profile.send(message,p)
+    await message.answer(tg_profile.caption(p,False)[0],parse_mode="HTML")
 
 def build_achievements_menu(user_id):
     conn = get_db()
@@ -1508,9 +1449,9 @@ def build_achievements_menu(user_id):
 
 @router.callback_query(F.data == "achievements_menu")
 async def cb_achievements_menu(callback: CallbackQuery):
-    text, kb = build_achievements_menu(callback.from_user.id)
+    text, kb = await asyncio.to_thread(build_achievements_menu,callback.from_user.id)
     try:
-        await callback.message.edit_text(text, reply_markup=kb)
+        await replace_screen(callback.message,text,kb)
     except Exception:
         try:
             await callback.message.answer(text, reply_markup=kb)
@@ -1540,9 +1481,9 @@ async def cb_ach_claim(callback: CallbackQuery):
     conn.commit()
     conn.close()
     await callback.answer(f"🎉 «{a['name']}» получено! +{a['reward']:,} ¢".replace(",", " "), show_alert=True)
-    text, kb = build_achievements_menu(user_id)
+    text, kb = await asyncio.to_thread(build_achievements_menu,user_id)
     try:
-        await callback.message.edit_text(text, reply_markup=kb)
+        await replace_screen(callback.message,text,kb)
     except Exception:
         pass
 
@@ -1551,8 +1492,8 @@ async def cb_ach_claim(callback: CallbackQuery):
 async def cb_ach_back(callback: CallbackQuery):
     text,kb=await new_profile_text(callback.from_user.id,callback.from_user.first_name,callback.message.chat.type=="private")
     try:
-        await callback.message.edit_text(text,reply_markup=kb)
-    except Exception:
+        await replace_screen(callback.message,text,kb,"HTML")
+    except TelegramAPIError:
         pass
     await callback.answer()
 
@@ -1564,7 +1505,7 @@ async def msg_check_profile(message: Message):
         return
     target_id = message.reply_to_message.from_user.id
     text,_=await new_profile_text(target_id,message.reply_to_message.from_user.first_name,False)
-    await message.answer(text)
+    await message.answer(text,parse_mode="HTML")
 
 @router.message(F.text.regexp(r"(?i)^\+ник\s+.+$"))
 async def set_custom_nickname(message: Message):
@@ -1578,6 +1519,7 @@ async def set_custom_nickname(message: Message):
         return
     user_id = message.from_user.id
     conn = get_db(); cursor = conn.cursor()
+    cursor.execute("INSERT INTO nick_log(uid,old_name,name) SELECT user_id,custom_name,%s FROM users WHERE user_id=%s AND custom_name IS DISTINCT FROM %s FOR UPDATE",(new_name,user_id,new_name))
     cursor.execute("UPDATE users SET custom_name = %s WHERE user_id = %s", (new_name, user_id))
     conn.commit(); conn.close()
     log_user_action(user_id, message.from_user.username or message.from_user.first_name, "Профиль", f"Установил ник: {new_name}")
@@ -1597,7 +1539,7 @@ async def text_top(message: Message):
     top_list = cursor.fetchall()
     conn.close()
     
-    text = "🏆 Топ-10 богатейших игроков:\n\n"
+    text = "🏆 FLIPE • ТОП ИГРОКОВ\n\n"
     if not top_list:
         text += "Пока нет игроков для отображения."
     for idx, (custom_name, uname, total, is_creat) in enumerate(top_list, 1):
@@ -1644,10 +1586,11 @@ async def text_work(message: Message):
     cursor = conn.cursor()
     cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
     u = cursor.fetchone()
-    conn.close()
+    title,_=district.career(cursor,user_id)
+    conn.commit();conn.close()
     balance, bottles, metal, stolen = (u[0], u[1], u[2], u[3] or 0) if u else (10000, 0, 0, 0)
 
-    text = (f"👷 Центр сбора ресурсов:\n\n"
+    text = (f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n"
             f"🍾 Бутылок: {bottles} шт.\n"
             f"⚙️ Металла: {metal} шт.\n"
             f"🥷 Украдено: {stolen} шт.\n"
@@ -1672,6 +1615,7 @@ async def work_bottles(callback: CallbackQuery):
     conn = get_db()
     cursor = conn.cursor()
     cursor.execute("UPDATE users SET bottles = bottles + 1 WHERE user_id = %s", (user_id,))
+    title,_=district.career(cursor,user_id,1)
     cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
     bal, b, m, st = cursor.fetchone()
     conn.commit(); conn.close()
@@ -1683,7 +1627,7 @@ async def work_bottles(callback: CallbackQuery):
         [InlineKeyboardButton(text="🥷 Воровать (КД 6с)", callback_data="work_steal")],
         [InlineKeyboardButton(text="💰 Продать ресурсы", callback_data="sell_resources")]
     ])
-    try: await callback.message.edit_text(f"👷 Центр сбора ресурсов:\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢".replace(",", " "), reply_markup=keyboard)
+    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢".replace(",", " "), reply_markup=keyboard)
     except: pass
     await callback.answer("🍾 Вы нашли бутылку!")
 
@@ -1698,6 +1642,7 @@ async def work_metal(callback: CallbackQuery):
     work_cooldowns[f"m_{user_id}"] = now
     conn = get_db(); cursor = conn.cursor()
     cursor.execute("UPDATE users SET metal = metal + 1 WHERE user_id = %s", (user_id,))
+    title,_=district.career(cursor,user_id,2)
     cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
     bal, b, m, st = cursor.fetchone()
     conn.commit(); conn.close()
@@ -1709,7 +1654,7 @@ async def work_metal(callback: CallbackQuery):
         [InlineKeyboardButton(text="🥷 Воровать (КД 6с)", callback_data="work_steal")],
         [InlineKeyboardButton(text="💰 Продать ресурсы", callback_data="sell_resources")]
     ])
-    try: await callback.message.edit_text(f"👷 Центр сбора ресурсов:\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢".replace(",", " "), reply_markup=keyboard)
+    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢".replace(",", " "), reply_markup=keyboard)
     except: pass
     await callback.answer("⚙️ Металл найден!")
 
@@ -1724,6 +1669,7 @@ async def work_steal(callback: CallbackQuery):
     work_cooldowns[f"s_{user_id}"] = now
     conn = get_db(); cursor = conn.cursor()
     cursor.execute("UPDATE users SET stolen = COALESCE(stolen, 0) + 1 WHERE user_id = %s", (user_id,))
+    title,_=district.career(cursor,user_id,3)
     cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
     bal, b, m, st = cursor.fetchone()
     conn.commit(); conn.close()
@@ -1734,7 +1680,7 @@ async def work_steal(callback: CallbackQuery):
         [InlineKeyboardButton(text="🥷 Воровать (КД 6с)", callback_data="work_steal")],
         [InlineKeyboardButton(text="💰 Продать ресурсы", callback_data="sell_resources")]
     ])
-    try: await callback.message.edit_text(f"👷 Центр сбора ресурсов:\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢", reply_markup=keyboard)
+    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢", reply_markup=keyboard)
     except: pass
     await callback.answer("🥷 Вы украли 1 предмет! Его стоимость: 10 000 ¢")
 
@@ -1749,8 +1695,7 @@ async def sell_resources(callback: CallbackQuery):
     bal, b, m, st = row[0], row[1], row[2], row[3]
     if b == 0 and m == 0 and st == 0:
         conn.close(); await callback.answer("❌ Нет ресурсов для продажи!", show_alert=True); return
-    payout = (b * 1000) + (m * 5000) + (st * 10000)
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s, bottles = 0, metal = 0, stolen = 0 WHERE user_id = %s", (payout, user_id))
+    payout,title=district.sell(cursor,user_id,(b,m,st))
     cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
     new_bal, nb, nm, ns = cursor.fetchone()
     conn.commit(); conn.close()
@@ -1761,17 +1706,35 @@ async def sell_resources(callback: CallbackQuery):
         [InlineKeyboardButton(text="🥷 Воровать (КД 6с)", callback_data="work_steal")],
         [InlineKeyboardButton(text="💰 Продать ресурсы", callback_data="sell_resources")]
     ])
-    try: await callback.message.edit_text(f"👷 Центр сбора ресурсов:\n\n🍾 Бутылок: {nb} шт.\n⚙️ Металла: {nm} шт.\n🥷 Украдено: {ns} шт.\n💰 Наличные: {new_bal:,} ¢".replace(",", " "), reply_markup=keyboard)
+    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {nb} шт.\n⚙️ Металла: {nm} шт.\n🥷 Украдено: {ns} шт.\n💰 Наличные: {new_bal:,} ¢".replace(",", " "), reply_markup=keyboard)
     except: pass
     await callback.answer(f"💰 Продано на {payout:,} ¢!".replace(",", " "), show_alert=True)
 
-COMPANY_LEVELS = {
-    1: {"name": "Стартовое агентство", "cost": 100_000_000, "income": 2_500_000, "next_cost": 250_000_000, "next_income": 10_000_000},
-    2: {"name": "Районная сеть филиалов", "cost": 250_000_000, "income": 10_000_000, "next_cost": 500_000_000, "next_income": 25_000_000},
-    3: {"name": "Корпорация недвижимости", "cost": 500_000_000, "income": 25_000_000, "next_cost": 1_000_000_000, "next_income": 50_000_000},
-    4: {"name": "Империя застройки города", "cost": 1_000_000_000, "income": 50_000_000, "next_cost": 2_500_000_000, "next_income": 125_000_000},
-    5: {"name": "Международный холдинг", "cost": 2_500_000_000, "income": 125_000_000, "next_cost": 0, "next_income": 0}
-}
+COMPANY_LEVELS = {1: {'cost': 5000000000,
+     'income': 100000000,
+     'name': 'Стартовое агентство',
+     'next_cost': 10000000000,
+     'next_income': 300000000},
+ 2: {'cost': 10000000000,
+     'income': 300000000,
+     'name': 'Районная сеть филиалов',
+     'next_cost': 25000000000,
+     'next_income': 800000000},
+ 3: {'cost': 25000000000,
+     'income': 800000000,
+     'name': 'Корпорация недвижимости',
+     'next_cost': 50000000000,
+     'next_income': 2000000000},
+ 4: {'cost': 50000000000,
+     'income': 2000000000,
+     'name': 'Империя застройки города',
+     'next_cost': 100000000000,
+     'next_income': 5000000000},
+ 5: {'cost': 100000000000,
+     'income': 5000000000,
+     'name': 'Международный холдинг',
+     'next_cost': 0,
+     'next_income': 0}}
 
 def get_company_data_and_keyboard(user_id):
     """Показывает накопления с посекундным расчётом без потери остатка времени."""
@@ -1786,18 +1749,20 @@ def get_company_data_and_keyboard(user_id):
         comp = cursor.fetchone()
         if not comp:
             text = (
-                "🏢 Компания по флипингу 💸\n\n"
+                "🏢 FLIPE • КОМПАНИЯ\n\n"
                 "У вас еще нет собственной компании.\n"
-                "💰 Стоимость покупки: 100 000 000 ¢\n"
-                "📈 Начальный доход: 2 500 000 ¢ в час (до 24 часов накопительно)."
+                "💰 Стоимость покупки: 5 000 000 000 ¢\n"
+                "📈 Начальный доход: 100 000 000 ¢ в час (до 24 часов накопительно)."
             )
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🛒 Купить компанию (100 млн)", callback_data="buy_company")]
+                [InlineKeyboardButton(text="🛒 Купить компанию (5 млрд)", callback_data="buy_company")]
             ])
             return text, keyboard
 
         level, last_claim, earned_bal = comp
-        hourly_income = COMPANY_LEVELS[level]["income"]
+        cursor.execute("SELECT staff,collected FROM district WHERE uid=%s",(user_id,))
+        staff,collected=cursor.fetchone() or (0,0)
+        hourly_income = COMPANY_LEVELS[level]["income"]*(100+5*staff)//100
         total_available = int(earned_bal or 0)
 
         lvl_info = COMPANY_LEVELS[level]
@@ -1805,18 +1770,18 @@ def get_company_data_and_keyboard(user_id):
         if level < 5:
             next_lvl_data = COMPANY_LEVELS[level + 1]
             upgrade_cost_str = f"{next_lvl_data['cost']:,}".replace(",", " ")
-            next_upgrade_text = f"📈 Прокачать до {level+1} ур. за {upgrade_cost_str} ¢ (будет давать {next_lvl_data['income']:,} ¢/ч)".replace(",", " ")
+            next_upgrade_text = f"📈 Прокачать до {level+1} ур. за {upgrade_cost_str} ¢ (будет давать {next_lvl_data['income']*(100+5*staff)//100:,} ¢/ч)".replace(",", " ")
             upgrade_btn = InlineKeyboardButton(text=f"📈 Прокачать компанию (нужно {upgrade_cost_str} ¢)", callback_data="upgrade_company")
         else:
             next_upgrade_text = "⭐️ У вас максимальный 5 уровень компании!"
 
         per_second_text = f"{hourly_income / 3600:.2f}"
         text = (
-            f"🏢 Компания по флипингу 💸\n\n"
-            f"• Статус: {lvl_info['name']} (Уровень {level}/5)\n"
+            f"🏢 FLIPE • КОМПАНИЯ\n\n"
+            f"• Сотрудники {staff}/5 · +{staff*5}% · нанять\n• Собрано {collected:,} ¢\n• Статус: {lvl_info['name']} (Уровень {level}/5)\n"
             f"• Доход: {hourly_income:,} ¢ в час (~{per_second_text} ¢/сек)\n"
             f"• Накоплено прибыли: {total_available:,} ¢ (начисляется каждую секунду, лимит 24ч)\n"
-            f"• Забор забирает всю сумму до нуля, дальше копится с 0 по секундной ставке\n\n"
+            f"После сбора прибыль снова копится с нуля.\n\n"
             f"{next_upgrade_text}"
         ).replace(",", " ")
         kb_rows = [[InlineKeyboardButton(text=f"💶 Забрать: {total_available:,} ¢".replace(",", " "), callback_data="company_get_profit")]]
@@ -1830,7 +1795,7 @@ async def refresh_company_view(callback: CallbackQuery, user_id: int):
     """Обновляет сообщение компании ТОЛЬКО правкой текста.
     Никаких повторных отправок: если правка не удалась (устаревшее сообщение и т.п.) —
     просто молча пропускаем, чтобы не спамить новыми сообщениями."""
-    text, keyboard = get_company_data_and_keyboard(user_id)
+    text, keyboard = await asyncio.to_thread(get_company_data_and_keyboard,user_id)
     try:
         await callback.message.edit_text(text, reply_markup=keyboard)
     except Exception:
@@ -1839,7 +1804,7 @@ async def refresh_company_view(callback: CallbackQuery, user_id: int):
 @router.message(F.text.casefold().in_(["компания", "компания по флипингу", "🏢 компания по флипингу 💸"]))
 async def text_company_menu(message: Message):
     if not await check_ban_and_register(message): return
-    text, keyboard = get_company_data_and_keyboard(message.from_user.id)
+    text, keyboard = await asyncio.to_thread(get_company_data_and_keyboard,message.from_user.id)
     await message.answer(text, reply_markup=keyboard, parse_mode="MARKDOWN")
 
 @router.callback_query(F.data == "buy_company")
@@ -1861,10 +1826,10 @@ async def callback_buy_company(callback: CallbackQuery):
             conn.rollback()
             await callback.answer("⚠️ У вас уже есть компания!", show_alert=True)
             return
-        cost = 100_000_000
+        cost = COMPANY_LEVELS[1]["cost"]
         if bal < cost:
             conn.rollback()
-            await callback.answer("❌ У вас недостаточно наличных для покупки компании (нужно 100 млн ¢)!", show_alert=True)
+            await callback.answer("❌ У вас недостаточно наличных для покупки компании (нужно 5 млрд ¢)!", show_alert=True)
             return
         cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (cost, user_id, cost))
         if cursor.rowcount == 0:
@@ -1911,6 +1876,8 @@ async def callback_claim_company(callback: CallbackQuery):
             conn.rollback()
             await callback.answer("❌ Не удалось найти ваш баланс.", show_alert=True)
             return
+        district.row(cursor,user_id)
+        cursor.execute("UPDATE district SET collected=collected+%s WHERE uid=%s",(earned_bal,user_id))
         # Сбрасываем накопления и ставим отметку времени, чтобы посекундный счет шел с нуля
         cursor.execute(
             "UPDATE user_companies SET last_claim = %s, earned_balance = 0 WHERE user_id = %s",
@@ -1993,7 +1960,7 @@ async def callback_upgrade_company(callback: CallbackQuery):
 async def text_casino(message: Message):
     if not await check_ban_and_register(message): return
     text = (
-        "🎰 Казино — точный синтаксис ставок:\n\n"
+        "🎰 FLIPE • КАЗИНО\n\n"
         "• рул кра [ставка] (х2)\n"
         "• рул чер [ставка] (х2)\n"
         "• рул чет [ставка] (х2)\n"
@@ -2130,31 +2097,20 @@ async def game_darts(message: Message):
     if not amount or amount <= 0:
         await message.answer("❌ Неверная ставка.")
         return
-    with get_db() as conn:
-        cursor=conn.cursor()
-        cursor.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s AND balance>=%s RETURNING balance",(amount,user_id,amount))
-        reserved=cursor.fetchone()
-        conn.commit()
-    if not reserved:
-        await message.answer("❌ Неверная ставка.")
-        return
+    ref=f"roll:{message.chat.id}:{message.message_id}"
+    if not await asyncio.to_thread(tg.reserve,get_db,user_id,ref,amount):
+        return await message.answer("Недостаточно средств или ставка уже принята.")
     try:
         msg_dice=await message.answer_dice(emoji="🎯")
     except Exception:
-        with get_db() as conn:
-            cursor=conn.cursor()
-            cursor.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(amount,user_id))
-            conn.commit()
+        await asyncio.to_thread(tg.settle_roll,get_db,user_id,ref,None)
         raise
     dice_val=msg_dice.dice.value
     won=(mode=="центр" and dice_val==6) or (mode=="мимо" and dice_val==1)
     mult=2 if mode=="центр" else 3
     net=amount*(mult-1) if won else -amount
-    with get_db() as conn:
-        cursor=conn.cursor()
-        cursor.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s RETURNING balance",(amount*mult if won else 0,user_id))
-        new_bal=cursor.fetchone()[0]
-        conn.commit()
+    new_bal=await asyncio.to_thread(tg.settle_roll,get_db,user_id,ref,mult if won else 0)
+    if new_bal is None:return
     await asyncio.sleep(3)
     update_quest_progress(user_id, 2, amount if get_current_quest_day() == 2 else 0)
     if won: await message.answer(f"🎯 Дартс успех! Выигрыш: +{net:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
@@ -2169,51 +2125,36 @@ async def game_basketball(message: Message):
         await message.answer("❌ Формат: баскет [ставка]")
         return
     user_id = message.from_user.id
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s AND balance >= %s RETURNING balance", (amount,user_id,amount))
-        reserved = cursor.fetchone()
-        conn.commit()
-    if not reserved:
-        await message.answer("❌ Недостаточно средств.")
-        return
+    ref=f"roll:{message.chat.id}:{message.message_id}"
+    if not await asyncio.to_thread(tg.reserve,get_db,user_id,ref,amount):
+        return await message.answer("Недостаточно средств или ставка уже принята.")
     try:
-        msg_dice = await message.answer_dice(emoji="🏀")
+        msg_dice=await message.answer_dice(emoji="🏀")
     except Exception:
-        with get_db() as conn:
-            cursor = conn.cursor()
-            cursor.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(amount,user_id))
-            conn.commit()
+        await asyncio.to_thread(tg.settle_roll,get_db,user_id,ref,None)
         raise
-    won = msg_dice.dice.value in [4,5]
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s RETURNING balance",(2*amount if won else 0,user_id))
-        new_bal=cursor.fetchone()[0]
-        conn.commit()
+    won=msg_dice.dice.value in (4,5)
+    new_bal=await asyncio.to_thread(tg.settle_roll,get_db,user_id,ref,2 if won else 0)
+    if new_bal is None:return
     await asyncio.sleep(3)
     update_quest_progress(user_id,2,amount if get_current_quest_day()==1 else 0)
     result = "🏀 Гол! +" if won else "🏀 Мимо! -"
     await message.answer(f"{result}{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
 
 
-@router.message(F.text.casefold().in_(["🏦 банк", "баланс"]))
+@router.message(F.text.casefold().in_(["🏦 банк", "банк", "баланс"]))
 async def text_bank(message: Message):
-    if not await check_ban_and_register(message): return
-    user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance, bank_balance FROM users WHERE user_id = %s", (user_id,))
-    u = cursor.fetchone()
-    conn.close()
-    balance, bank_balance = (u[0], u[1]) if u else (10000, 0)
-    await message.answer(f"🏦 Банк:\n💰 Наличные: {balance:,} ¢\n🏛 В банке: {bank_balance:,} ¢\n\n• вложить [сумма]\n• снять [сумма]".replace(",", " "))
+    wallet=await check_ban_and_register(message,wallet=True)
+    if not wallet:return
+    balance,bank_balance=wallet
+    await message.answer(f"🏦 FLIPE • БАНК\n\n💵 Баланс · {tg.fmt(balance)} ¢\n🏛 В банке · {tg.fmt(bank_balance)} ¢\n\nВложить 1кк  ·  Снять 1кк\nСрочные вклады · «вклады»",
+        reply_markup=tg.history_buttons() if message.chat.type=="private" else None)
 
 @router.message(F.text.regexp(r"(?i)^(вложить|вл)\s+.+"))
 async def bank_deposit(message: Message):
     if not await check_ban_and_register(message): return
-    amount = parse_sum(message.text.split()[1])
-    if not amount or amount <= 0: return
+    amount = parse_sum(message.text.split(maxsplit=1)[1])
+    if not amount or amount <= 0: return await message.answer("Проверьте сумму. Например, 1кк.")
     user_id = message.from_user.id
     conn = get_db()
     cursor = conn.cursor()
@@ -2222,18 +2163,21 @@ async def bank_deposit(message: Message):
         conn.close()
         await message.answer("❌ Недостаточно налички.")
         return
+    if not tg.once(cursor,user_id,f"bank:{message.chat.id}:{message.message_id}"):
+        conn.close()
+        return await message.answer("Вклад уже обработан.")
     cursor.execute("UPDATE users SET balance = balance - %s, bank_balance = bank_balance + %s WHERE user_id = %s", (amount, amount, user_id))
     from flippy_chat import record_progress
     record_progress(cursor,user_id,"bank",amount)
     conn.commit()
     conn.close()
-    await message.answer(f"✅ Вложено в банк: {amount:,} ¢".replace(",", " "))
+    await message.answer(f"✅ Вложено в банк: {amount:,} ¢".replace(",", " "),reply_markup=tg.kb([[("📜 Задания","fp:quests"),("👤 Профиль","profile_open")]]) if message.chat.type=="private" else None)
 
 @router.message(F.text.regexp(r"(?i)^снять\s+.+"))
 async def bank_withdraw(message: Message):
     if not await check_ban_and_register(message): return
-    amount = parse_sum(message.text.split()[1])
-    if not amount or amount <= 0: return
+    amount = parse_sum(message.text.split(maxsplit=1)[1])
+    if not amount or amount <= 0: return await message.answer("Проверьте сумму. Например, 1кк.")
     user_id = message.from_user.id
     conn = get_db()
     cursor = conn.cursor()
@@ -2242,6 +2186,9 @@ async def bank_withdraw(message: Message):
         conn.close()
         await message.answer("❌ В банке нет столько.")
         return
+    if not tg.once(cursor,user_id,f"bank:{message.chat.id}:{message.message_id}"):
+        conn.close()
+        return await message.answer("Снятие уже обработано.")
     cursor.execute("UPDATE users SET bank_balance = bank_balance - %s, balance = balance + %s WHERE user_id = %s", (amount, amount, user_id))
     conn.commit()
     conn.close()
@@ -2258,76 +2205,58 @@ def transfer_recipient_label(uid,name,username):
 
 @router.message(F.text.regexp(r"(?i)^пер\s+.+"))
 async def transfer_money(message: Message):
-    if message.from_user.id not in ADMIN_IDS and not operations.allowed("transfers"):
-        await message.answer(operations.feature_notice("transfers"))
-        return
-    if not await check_ban_and_register(message): return
-    args = message.text.split()
-    sender_id = message.from_user.id
-    if message.reply_to_message and message.reply_to_message.from_user:
-        recipient=message.reply_to_message.from_user
-        target_id=recipient.id
-        target_name=recipient.full_name
-        target_username=recipient.username
-        raw=args[1]
-    elif len(args)>=3:
-        with get_db() as conn:
-            cursor=conn.cursor()
-            cursor.execute("SELECT user_id,custom_name,username FROM users WHERE LOWER(username)=%s",(args[1].lstrip("@").lower(),))
-            t=cursor.fetchone()
-        if not t:
-            await message.answer("❌ Игрок не найден.")
-            return
-        target_id,target_name,target_username=t[0],t[1] or t[2],t[2]
-        raw=args[2]
-    else:
-        await message.answer("❌ Формат: пер @юз сумма ИЛИ пер вб (в ответ)")
-        return
-    if not operations.ready:
-        await asyncio.to_thread(operations.initialize)
-    with get_db() as conn:
-        cursor=conn.cursor()
-        cursor.execute("SELECT user_id,COALESCE(balance,0) FROM users WHERE user_id IN (%s,%s) ORDER BY user_id FOR UPDATE",(sender_id,target_id))
-        balances=dict(cursor.fetchall())
-        sender_bal=balances.get(sender_id,0)
-        amount=sender_bal if raw.lower() in ("вб","все","all") else parse_sum(raw)
-        error=None
-        if target_id==sender_id: error="❌ Нельзя перевести деньги себе."
-        elif target_id not in balances: error="❌ Игрок не найден."
-        else: error=restricted_transfer(cursor,sender_id,target_id)
-        if not error and (not amount or amount<=0 or sender_bal<amount): error="❌ Недостаточно средств."
-        if not error:
-            cursor.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s",(amount,sender_id))
-            cursor.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(amount,target_id))
-            if target_id!=sender_id:
-                from flippy_chat import record_progress
-                record_progress(cursor,sender_id,"transfer",amount)
-                if dashboard.ready:
-                    record_transfer(cursor,sender_id,target_id,amount,sender_bal)
-            conn.commit()
-    if error:
-        await message.answer(error)
-        return
-    sender_name = message.from_user.full_name
-    sender_username = message.from_user.username or "нет"
-    formatted_amount = f"{amount:,}".replace(",", " ")
-    target_label=transfer_recipient_label(target_id,target_name,target_username)
-    sender_label=transfer_recipient_label(sender_id,sender_name,message.from_user.username)
-    log_user_action(sender_id, sender_username, "Перевод", f"Перевёл {formatted_amount} ¢ игроку {target_label}")
-    log_user_action(target_id, target_username or "нет", "Перевод", f"Получил {formatted_amount} ¢ от {sender_label}")
-    if amount >= BIG_TRANSFER_THRESHOLD:
-        for admin_id in ADMIN_IDS:
-            try:
-                await bot.send_message(admin_id,
-                    f"🚨 БОЛЬШОЙ ПЕРЕВОД\n\n"
-                    f"💰 Сумма: {formatted_amount} ¢\n"
-                    f"👤 Кто перевёл: {sender_label}\n"
-                    f"➡️ Кому: {target_label}\n"
-                    f"🆔 Отправитель: {sender_id}\n"
-                    f"🆔 Получатель: {target_id}")
-            except Exception as e:
-                print(f"BIG TRANSFER NOTIFY ERROR: {e}")
-    await message.answer(f"✅ Успешно переведено {formatted_amount} ¢ игроку {target_label}!")
+    if not await check_ban_and_register(message):return
+    args=message.text.split()
+    reply=message.reply_to_message
+    if len(args)==2 and reply and reply.from_user:
+        target=reply.from_user.id
+    elif len(args)==3 and args[1].startswith("@"):
+        target=args[1]
+    elif len(args)==3 and not reply:
+        target=args[1]
+    else:return await message.answer("Пер @username 1кк или «пер 1кк» ответом на сообщение.")
+    amount="all" if args[-1].lower() in ("вб","все","all") else parse_sum(args[-1])
+    if not amount:return await message.answer("Проверьте сумму. Например, 1кк или 1,5т.")
+    ref=f"{message.chat.id}:{message.message_id}"
+    text,markup=await asyncio.to_thread(tg.transfer,get_db,message.from_user.id,ref,target,amount,reply=reply.from_user if reply and len(args)==2 else None)
+    if message.chat.type!="private" and text.startswith("✅"):
+        text=text.split("\n💰")[0]+"\n\n🧾"+text.split("🧾")[-1]
+        markup=None
+    if message.chat.type!="private" and text.startswith("💸"):
+        text="\n".join(line for line in text.splitlines() if not line.startswith("Останется"))
+    await message.answer(text,reply_markup=markup)
+
+@router.message(F.text.casefold().in_(["история переводов","переводы","повторить перевод"]),F.chat.type=="private")
+async def pay_history(message:Message):
+    if not await check_ban_and_register(message):return
+    uid=message.from_user.id
+    if message.text.lower()=="повторить перевод":
+        text,markup=await asyncio.to_thread(tg.transfer,get_db,uid,f"{uid}:{message.message_id}",None,None,None,True)
+    else:text,markup=await asyncio.to_thread(tg.history,get_db,uid),tg.history_buttons()
+    await message.answer(text,reply_markup=markup)
+
+@router.callback_query(F.data.startswith("pay:"))
+async def pay_action(q:CallbackQuery):
+    uid=q.from_user.id
+    a=q.data.split(":")
+    if q.message.chat.type!="private" and a[1] not in ("yes","no"):return await q.answer("Откройте личку.")
+    await q.answer()
+    if not await winter_router.winter_run_db(winter_allowed,uid):return
+    ref=f"{q.message.chat.id}:{q.message.message_id}"
+    if a[1]=="history":text,markup=await asyncio.to_thread(tg.history,get_db,uid),tg.history_buttons()
+    elif a[1]=="no":
+        def cancel():
+            with tg.transaction(get_db) as c:return tg.take(c,uid,"pay",a[2])
+        text,markup=("Перевод отменён." if await asyncio.to_thread(cancel) else "Запрос устарел."),None
+    elif a[1] in ("yes","repeat"):
+        text,markup=await asyncio.to_thread(tg.transfer,get_db,uid,"confirm:"+a[2] if a[1]=="yes" else "repeat:"+q.id,
+            None,None,a[2] if a[1]=="yes" else None,a[1]=="repeat")
+    else:return
+    if q.message.chat.type!="private":
+        if text.startswith("Подтверждение"):return await q.bot.send_message(uid,text)
+        markup=None
+        if text.startswith("✅"):text=text.split("\n💰")[0]+"\n\n🧾"+text.split("🧾")[-1]
+    await replace_screen(q.message,text,markup)
 
 # --- ФЛИПИНГ И КВАРТИРЫ ---
 @router.message(F.text.casefold().in_(["💸 флипинг", "флипинг"]))
@@ -2340,12 +2269,12 @@ async def text_flipping(message: Message):
     apt_count = cursor.fetchone()[0]
     conn.close()
     
-    price = random.randint(1_000_000, 100_000_000)
+    price = random.randint(5000,50000)*10**6
     apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
     apt_name = APARTMENT_NAMES[apt_index]
 
     text = (
-        f"🏢 Рынок недвижимости (Флипинг):\n\n"
+        f"🏢 FLIPE • ФЛИПИНГ\nРынок меняется каждый час · от −3% до +3%\n\n"
         f"• {apt_name}\n"
         f"💰 Цена покупки: {price:,} ¢\n\n"
         f"📊 У вас недвижимости: {apt_count}/10 шт."
@@ -2359,7 +2288,7 @@ async def text_flipping(message: Message):
 
 @router.callback_query(F.data == "refresh_flip")
 async def refresh_flipping(callback: CallbackQuery):
-    price = random.randint(1_000_000, 100_000_000)
+    price = random.randint(5000,50000)*10**6
     apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
     apt_name = APARTMENT_NAMES[apt_index]
     
@@ -2371,7 +2300,7 @@ async def refresh_flipping(callback: CallbackQuery):
     conn.close()
 
     text = (
-        f"🏢 Рынок недвижимости (Флипинг):\n\n"
+        f"🏢 FLIPE • ФЛИПИНГ\nРынок меняется каждый час · от −3% до +3%\n\n"
         f"• {apt_name}\n"
         f"💰 Цена покупки: {price:,} ¢\n\n"
         f"📊 У вас недвижимости: {apt_count}/10 шт."
@@ -2392,7 +2321,8 @@ async def buy_apartment(callback: CallbackQuery):
     # Безопасно достаем индекс и цену из коротких числовых параметров
     apt_index = int(parts[2])
     price = int(parts[3])
-    apt_name = APARTMENT_NAMES[apt_index] if 0 <= apt_index < len(APARTMENT_NAMES) else "Квартира"
+    if not 0<=apt_index<len(APARTMENT_NAMES) or not 5*10**9<=price<=50*10**9:return await callback.answer("Предложение устарело.")
+    apt_name = APARTMENT_NAMES[apt_index]
 
     conn = get_db()
     cursor = conn.cursor()
@@ -2411,12 +2341,15 @@ async def buy_apartment(callback: CallbackQuery):
         await callback.answer("❌ Лимит недвижимости (максимум 10)!", show_alert=True)
         return
 
+    if not tg.once(cursor,user_id,f"apt:{callback.message.chat.id}:{callback.message.message_id}:{price}:{apt_index}"):
+        conn.close()
+        return await callback.answer("Предложение уже использовано.")
     cursor.execute("UPDATE users SET balance = balance - %s, invested = invested + %s WHERE user_id = %s", (price, price, user_id))
     cursor.execute("INSERT INTO user_apartments (user_id, apartment_name, price, buy_time) VALUES (%s, %s, %s, %s)", 
                    (user_id, apt_name, price, time.time()))
     conn.commit()
 
-    new_price = random.randint(1_000_000, 100_000_000)
+    new_price = random.randint(5000,50000)*10**6
     new_apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
     new_apt_name = APARTMENT_NAMES[new_apt_index]
     
@@ -2425,7 +2358,7 @@ async def buy_apartment(callback: CallbackQuery):
     conn.close()
 
     text = (
-        f"🏢 Рынок недвижимости (Флипинг):\n\n"
+        f"🏢 FLIPE • ФЛИПИНГ\nРынок меняется каждый час · от −3% до +3%\n\n"
         f"• {new_apt_name}\n"
         f"💰 Цена покупки: {new_price:,} ¢\n\n"
         f"📊 У вас недвижимости: {new_apt_count}/10 шт."
@@ -2445,16 +2378,16 @@ async def text_my_apartments(message: Message):
     user_id = message.from_user.id
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT id, apartment_name, price FROM user_apartments WHERE user_id = %s", (user_id,))
+    cursor.execute("SELECT a.id,a.apartment_name,a.price,coalesce(d.fixed,false),d.ask,d.rent_until FROM user_apartments a LEFT JOIN property_detail d ON d.id=a.id WHERE a.user_id=%s", (user_id,))
     apartments = cursor.fetchall()
     conn.close()
     if not apartments:
         await message.answer("📦 У вас пока нет купленной недвижимости.")
         return
-    text = f"📦 Ваша недвижимость ({len(apartments)}/10):\n\n"
+    text = f"🏠 FLIPE • КВАРТИРЫ · {len(apartments)}/10\nРемонт № · Аренда № · Выставить № цена · Убрать № · Рынок квартир\n\n"
     keyboard = []
-    for apt_id, name, price in apartments:
-        text += f"• {name} | Куплена за: {price:,} ¢\n"
+    for apt_id, name, price,fixed,ask,rent in apartments:
+        text += f"№{apt_id} {name} · база {price:,} ¢ · оценка {district.quote(apt_id,price,fixed):,} ¢ {district.status(fixed,ask,rent)}\n"
         keyboard.append([InlineKeyboardButton(text=f"💰 Продать «{name[:10]}»", callback_data=f"sell_apt_{apt_id}")])
 
     await message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard), parse_mode="MARKDOWN")
@@ -2466,7 +2399,7 @@ async def sell_apartment(callback: CallbackQuery):
 
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT price FROM user_apartments WHERE id = %s AND user_id = %s", (apt_id, user_id))
+    cursor.execute("SELECT price FROM user_apartments WHERE id = %s AND user_id = %s FOR UPDATE", (apt_id, user_id))
     apt = cursor.fetchone()
     if not apt:
         conn.close()
@@ -2474,15 +2407,18 @@ async def sell_apartment(callback: CallbackQuery):
         return
 
     price = apt[0]
-    percent = random.uniform(-0.05, 0.05)
-    sell_price = int(price * (1 + percent))
-    if sell_price < 1: sell_price = 1
-
+    cursor.execute("SELECT fixed,ask,rent_until FROM property_detail WHERE id=%s FOR UPDATE",(apt_id,))
+    fixed,ask,rent=cursor.fetchone() or (False,None,None)
+    if ask or rent:
+        conn.close()
+        return await callback.answer("Снимите объявление или завершите аренду.")
+    sell_price=district.quote(apt_id,price,fixed)
+    cursor.execute("DELETE FROM property_detail WHERE id=%s",(apt_id,))
     cursor.execute("DELETE FROM user_apartments WHERE id = %s", (apt_id,))
     cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s, invested = invested - %s WHERE user_id = %s", (sell_price, price, user_id))
     conn.commit()
 
-    cursor.execute("SELECT id, apartment_name, price FROM user_apartments WHERE user_id = %s", (user_id,))
+    cursor.execute("SELECT a.id,a.apartment_name,a.price,coalesce(d.fixed,false),d.ask,d.rent_until FROM user_apartments a LEFT JOIN property_detail d ON d.id=a.id WHERE a.user_id=%s", (user_id,))
     apartments = cursor.fetchall()
     conn.close()
 
@@ -2492,10 +2428,10 @@ async def sell_apartment(callback: CallbackQuery):
     if not apartments:
         await callback.message.edit_text("📦 У вас больше нет купленной недвижимости.", reply_markup=None)
     else:
-        text = f"📦 Ваша недвижимость ({len(apartments)}/10):\n\n"
+        text = f"🏠 FLIPE • КВАРТИРЫ · {len(apartments)}/10\nРемонт № · Аренда № · Выставить № цена · Убрать № · Рынок квартир\n\n"
         keyboard = []
-        for a_id, name, p in apartments:
-            text += f"• {name} | Куплена за: {p:,} ¢\n"
+        for a_id, name, p,fixed,ask,rent in apartments:
+            text += f"№{a_id} {name} · база {p:,} ¢ · оценка {district.quote(a_id,p,fixed):,} ¢ {district.status(fixed,ask,rent)}\n"
             keyboard.append([InlineKeyboardButton(text=f"💰 Продать «{name[:10]}»", callback_data=f"sell_apt_{a_id}")])
         try:
             await callback.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard), parse_mode="MARKDOWN")
@@ -2507,19 +2443,9 @@ async def sell_apartment(callback: CallbackQuery):
 async def text_bonus(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT last_bonus FROM users WHERE user_id = %s", (user_id,))
-    last_bonus = cursor.fetchone()[0] or 0.0
-    if time.time() - last_bonus < 86400:
-        conn.close()
-        await message.answer("⏳ Бонус доступен раз в 24 часа!")
-        return
-    
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + 500000, last_bonus = %s WHERE user_id = %s", (time.time(), user_id))
-    conn.commit()
-    conn.close()
-    await message.answer("🎉 Бонус получен: +500 000 ¢!")
+    def take_bonus():
+        with tg.transaction(get_db) as c:return district.bonus(c,user_id)
+    await message.answer(await asyncio.to_thread(take_bonus),reply_markup=tg.kb([[("📅 Календарь","fp:calendar"),("❄️ Пасс","fp:current")]]))
 
 @router.message(F.text.casefold().in_(["👥 рефералы", "реф", "рефералы"]))
 async def text_referral(message: Message):
@@ -2530,19 +2456,20 @@ async def text_referral(message: Message):
     cursor.execute("SELECT ref_count FROM users WHERE user_id = %s", (user_id,))
     row = cursor.fetchone()
     ref_count = row[0] if row and row[0] is not None else 0
+    cursor.execute("SELECT refs,active_refs FROM district WHERE uid=%s",(user_id,))
+    ref_earned,active=cursor.fetchone() or (0,0)
     conn.close()
-    ref_earned = ref_count * 1_000_000
     ref_link = f"https://t.me/Flippincv_bot?start=ref_{user_id}"
     share_text = (f"Заходи в крутого бота! Приглашено: {ref_count}. "
-                  f"Всего собрано за рефералов: {ref_earned:,} ¢").replace(",", " ")
+                  f"С обновления за рефералов: {ref_earned:,} ¢").replace(",", " ")
     share_url = f"https://t.me/share/url?url={quote(ref_link, safe='')}&text={quote(share_text)}"
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📤 Поделиться", url=share_url)]])
     await message.answer(
-        f"👥 Реферальная система:\n\n"
+        f"👥 FLIPE • ПРИГЛАШЕНИЯ\n\n"
         f"🔗 Твоя ссылка:\n{ref_link}\n\n"
         f"👤 Приглашено: {ref_count}\n"
-        f"💰 Всего собрано: {ref_earned:,} ¢\n"
-        f"🎁 За каждого нового игрока: 1 000 000 ¢".replace(",", " "),
+        f"🌟 Активных {active} · ур. {1+int(active>=5)+int(active>=15)}\n💰 С обновления: {ref_earned:,} ¢\n"
+        f"🎁 За каждого нового игрока: 1 000 000 000 ¢\n3 бонуса подряд у друга · ещё 100/200/300 млн при 0/5/15 активных".replace(",", " "),
         reply_markup=kb
     )
 
@@ -2560,7 +2487,7 @@ async def activate_promo_code(message: Message):
         await message.answer("❌ Вы уже вводили этот промокод.")
         return
 
-    cursor.execute("SELECT reward, activations_left FROM promo_codes WHERE code = %s", (code,))
+    cursor.execute("SELECT reward, activations_left FROM promo_codes WHERE code = %s FOR UPDATE", (code,))
     promo = cursor.fetchone()
     if not promo or promo[1] <= 0:
         conn.close()
@@ -2568,7 +2495,10 @@ async def activate_promo_code(message: Message):
         return
         
     reward = promo[0]
-    cursor.execute("INSERT INTO user_promo (user_id, code) VALUES (%s, %s)", (user_id, code))
+    cursor.execute("INSERT INTO user_promo (user_id, code) VALUES (%s, %s) ON CONFLICT DO NOTHING", (user_id, code))
+    if not cursor.rowcount:
+        conn.close()
+        return await message.answer("Этот промокод уже использован.")
     cursor.execute("UPDATE promo_codes SET activations_left = activations_left - 1 WHERE code = %s", (code,))
     cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
     conn.commit()
@@ -2582,7 +2512,7 @@ CREATOR_SITE_URL = "https://telegram-bot-tg9i.onrender.com/creator"
 def get_creator_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎟 Промокод", callback_data="creator_new_promo")],
-        [InlineKeyboardButton(text="💼 ЗП (500кк)", callback_data="creator_claim_salary")],
+        [InlineKeyboardButton(text="💼 ЗП (15ккк)", callback_data="creator_claim_salary")],
         [InlineKeyboardButton(text="🌐 Сайт", web_app=WebAppInfo(url=f"{CREATOR_SITE_URL}?v={int(time.time())}"))],
         [InlineKeyboardButton(text="🚫 Бан-лист", callback_data="creator_banlist")],
     ])
@@ -2766,17 +2696,15 @@ async def create_promo_message_cmd(message: Message):
 async def callback_creator_salary(callback: CallbackQuery):
     user_id = callback.from_user.id
     if not await is_creator(user_id): return
-    now = time.time()
-    if now - creator_salary_cooldowns.get(user_id, 0.0) < 86400:
-        await callback.answer("⏳ ЗП доступна раз в сутки!", show_alert=True)
-        return
-    creator_salary_cooldowns[user_id] = now
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + 500000000 WHERE user_id = %s", (user_id,))
-    conn.commit()
-    conn.close()
-    await callback.answer("💼 ЗП получена: +500кк ¢!", show_alert=True)
+    def pay():
+        with tg.transaction(get_db) as c:
+            c.execute("""INSERT INTO staff_pay VALUES(%s,now()) ON CONFLICT(uid) DO UPDATE SET paid=now()
+            WHERE staff_pay.paid<=now()-interval '24 hours' RETURNING uid""",(user_id,))
+            if not c.fetchone():return False
+            c.execute("UPDATE users SET balance=coalesce(balance,0)+15000000000 WHERE user_id=%s AND (is_creator=1 OR %s)",(user_id,user_id in ADMIN_IDS))
+            if not c.rowcount:raise ValueError()
+            return True
+    await callback.answer("💼 ЗП получена · +15ккк ¢" if await asyncio.to_thread(pay) else "⏳ ЗП доступна раз в сутки!",show_alert=True)
 
 @router.callback_query(F.data == "creator_banlist")
 async def callback_creator_banlist(callback: CallbackQuery):
@@ -2831,7 +2759,7 @@ async def create_promo_universal(message: Message):
 @router.message(F.text.casefold().in_(["админ", "/admin"]))
 async def cmd_admin_panel(message: Message):
     if message.from_user.id not in ADMIN_IDS: return
-    await message.answer("🛠 Панель администратора:", reply_markup=get_admin_keyboard(message.chat.type=="private",str(message.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")))
+    await message.answer("🛠 FLIPE • АДМИН-ПАНЕЛЬ", reply_markup=get_admin_keyboard(message.chat.type=="private",str(message.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")))
 
 @router.callback_query(F.data == "admin_history_help")
 async def admin_history_help_callback(callback: CallbackQuery):
@@ -2839,24 +2767,26 @@ async def admin_history_help_callback(callback: CallbackQuery):
     await callback.message.answer("📋 История игрока\n\nНапиши: история @username\nНапример: история @chapa")
     await callback.answer()
 
-@router.message(F.text.regexp(r"(?i)^(история|действия)\s+@?\w+$"))
+@router.message(F.text.regexp(r"(?i)^(история|действия)\s+[@#]?\w+$"))
 async def admin_history(message: Message):
     if message.from_user.id not in ADMIN_IDS: return
-    username = message.text.split()[1].lstrip("@").lower()
-    conn = get_db(); cursor = conn.cursor()
-    cursor.execute("SELECT user_id, custom_name, username FROM users WHERE LOWER(username) = %s", (username,))
-    user = cursor.fetchone()
-    if not user:
-        conn.close(); await message.answer("❌ Игрок с таким username не найден."); return
-    cursor.execute("SELECT action_type, action_details, timestamp FROM user_logs WHERE user_id = %s ORDER BY id DESC LIMIT 20", (user[0],))
-    logs = cursor.fetchall(); conn.close()
-    name = user[1] or ("@" + user[2] if user[2] else str(user[0]))
-    if not logs:
-        await message.answer(f"📋 История {name}: действий пока нет."); return
-    lines = [f"📋 Последние действия: {name}", ""]
-    for action_type, details, timestamp in logs:
-        lines.append(f"• {timestamp} — {action_type}: {details}")
-    await message.answer("\n".join(lines))
+    def history():
+        with tg.transaction(get_db) as c:
+            uid,name=pass_admin.resolve_player(c,message.text.split()[1])
+            c.execute("SELECT action_type,action_details,timestamp FROM user_logs WHERE user_id=%s ORDER BY id DESC LIMIT 20",(uid,))
+            return uid,name,c.fetchall()
+    try:uid,name,logs=await asyncio.to_thread(history)
+    except ValueError as exc:return await message.answer(str(exc))
+    title=f"📋 История · {name or 'Игрок'} · ID {uid}"
+    lines=[title]
+    for kind,details,stamp in logs:
+        line=f"• {stamp} — {kind}: {details}"[:1500]
+        if len("\n".join(lines))+len(line)>1950:
+            await message.answer("\n".join(lines),parse_mode=None)
+            lines=[title]
+        lines.append(line)
+    if not logs:lines.append("Действий пока нет.")
+    await message.answer("\n".join(lines),parse_mode=None)
 
 def admin_economy():
     with get_db() as conn:
@@ -2930,9 +2860,11 @@ async def admin_stats_callback(callback:CallbackQuery):
             await callback.message.answer("⚠️ Статистика временно недоступна.",reply_markup=kb)
 
 @router.callback_query(F.data == "admin_back")
-async def admin_back_callback(callback: CallbackQuery):
+async def admin_back_callback(callback: CallbackQuery,state:FSMContext):
+    await state.clear()
+    await callback.answer()
     if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.edit_text("🛠 Панель администратора:", reply_markup=get_admin_keyboard(callback.message.chat.type=="private",str(callback.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")))
+    await callback.message.edit_text("🛠 FLIPE • АДМИН-ПАНЕЛЬ", reply_markup=get_admin_keyboard(callback.message.chat.type=="private",str(callback.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")))
 
 @router.callback_query(F.data == "admin_broadcast")
 async def admin_broadcast_start(callback: CallbackQuery, state: FSMContext):
@@ -2944,10 +2876,8 @@ async def admin_broadcast_start(callback: CallbackQuery, state: FSMContext):
 @router.message(AdminStates.waiting_for_broadcast)
 async def admin_broadcast_process(message: Message, state: FSMContext):
     if message.from_user.id not in ADMIN_IDS: return
-    if message.text.casefold() == "/cancel":
-        await state.clear()
-        await message.answer("❌ Отменено.")
-        return
+    if not message.text or not message.text.strip():
+        return await message.answer("Для рассылки нужен текст. Для отмены — /cancel.")
     text = message.text
     await state.clear()
     conn = get_db()
@@ -2974,32 +2904,24 @@ async def admin_balance_start(callback: CallbackQuery, state: FSMContext):
 @router.message(AdminStates.waiting_for_balance_change)
 async def admin_balance_process(message: Message, state: FSMContext):
     if message.from_user.id not in ADMIN_IDS: return
-    if message.text.casefold() == "/cancel":
-        await state.clear()
-        await message.answer("❌ Отменено.")
-        return
-    try:
-        parts = message.text.split(maxsplit=1)
-        target_raw, amount = parts[0].strip(), parse_sum(parts[1])
-        conn = get_db()
-        cursor = conn.cursor()
-        uid = int(target_raw) if target_raw.isdigit() else None
-        if not uid:
-            cursor.execute("SELECT user_id FROM users WHERE username = %s", (target_raw.replace("@", ""),))
-            res = cursor.fetchone()
-            if res: uid = res[0]
-        if not uid:
-            conn.close()
-            await message.answer("❌ Игрок не найден.")
-            return
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (amount, uid))
-        if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_balance_process",f"ID {uid}; изменение {amount} ¢")
-        conn.commit()
-        conn.close()
-        await state.clear()
-        await message.answer(f"✅ Баланс игроку {target_raw} успешно изменен на {amount:,} ¢!".replace(",", " "))
-    except:
-        await message.answer("❌ Ошибка формата! Пример: `@user 1кк`")
+    parts=(message.text or "").split(maxsplit=1)
+    if len(parts)!=2:return await message.answer("Пример: @user 1кк")
+    raw=parts[1]
+    amount=parse_sum(raw.removeprefix("-"))
+    if not amount or amount<0:return await message.answer("Укажите корректную сумму.")
+    if raw.startswith("-"):amount=-amount
+    def adjust():
+        with tg.transaction(get_db) as c:
+            uid,_=pass_admin.resolve_player(c,parts[0])
+            c.execute("UPDATE users SET balance=coalesce(balance,0)+%s WHERE user_id=%s AND coalesce(balance,0)+%s>=0 RETURNING balance",(amount,uid,amount))
+            if not c.fetchone():raise ValueError("Игрок не найден или недостаточно средств.")
+            if amount>0:control.record(c,message.from_user.id,uid,"balance",amount,"")
+            admin_tx_audit(c,message.from_user.id,"tg_balance",f"ID {uid}; изменение {amount} ¢")
+            return uid
+    try:uid=await asyncio.to_thread(adjust)
+    except ValueError as exc:return await message.answer(str(exc))
+    await state.clear()
+    await message.answer(f"✅ Баланс игрока {uid} изменён на {amount:,} ¢".replace(","," "))
 
 @dp.callback_query(F.data.in_(["admin_donate_pass","admin_flippy_pass"]))
 async def admin_flippy_pass_start(callback: CallbackQuery,state: FSMContext):
@@ -3021,6 +2943,7 @@ def run_pass_admin(fn,*args):
     dashboard.initialize()
     with get_db() as conn:
         result=fn(conn.cursor(),*args)
+        if fn is pass_admin.grant_premium and not result["already"]:control.record(conn.cursor(),args[0],int(result["uid"]),"pass",1,"")
         conn.commit()
         return result
 
@@ -3107,168 +3030,58 @@ async def admin_donate_pass_process(message: Message, state: FSMContext):
 @router.callback_query(F.data == "admin_ban_menu")
 async def admin_ban_menu_callback(callback: CallbackQuery):
     if callback.from_user.id not in ADMIN_IDS: return
-    text = "Команды в чате:\n• бан @юз\n• разбан @юз\n• выдавать креатора @юз\n• забрать креатора @юз\n• обнулить @юз"
+    text = "Команды в чате:\n• бан @юз\n• разбан @юз или разбан 123456\n• Можно ответить на сообщение игрока словом «разбан»\n• выдавать креатора @юз\n• забрать креатора @юз\n• обнулить @юз"
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 Назад", callback_data="admin_back")]])
     await callback.message.edit_text(text, reply_markup=kb)
 
-@router.message(F.text.lower().startswith("бан "))
-async def admin_ban_user(message: Message):
-    if message.from_user.id not in ADMIN_IDS: return
-    uname = message.text.split(maxsplit=1)[1].strip().replace("@", "")
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET banned = 1 WHERE username = %s", (uname,))
-    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_ban_user",f"@{uname}")
-    conn.commit()
-    conn.close()
-    await message.answer(f"🚫 Игрок @{uname} забанен.")
+@router.message(F.text.regexp(r"(?i)^\s*(?:разбан|бан|/unban|/ban|(?:выдавать|забрать)\s+креатора)(?:\s|$)"))
+async def moderate_player(message: Message):
+    actor=message.from_user.id
+    if actor not in ADMIN_IDS:
+        return await message.answer("Эта команда доступна администраторам.")
+    parts=message.text.split()
+    verb=parts[0].casefold()
+    target=" ".join(parts[2 if verb in ("выдавать","забрать") else 1:])
+    if not target:
+        reply=message.reply_to_message
+        if not reply or reply.sender_chat or not reply.from_user or reply.from_user.is_bot:
+            return await message.answer("Укажите @username, Telegram ID, #FlipeID или ответьте на сообщение игрока.")
+        target=str(reply.from_user.id)
+    def change():
+        with tg.transaction(get_db) as c:
+            uid,name=pass_admin.resolve_player(c,target)
+            return tg_admin.change_status(c,actor,uid,verb)
+    try:
+        result=await asyncio.to_thread(change)
+    except ValueError as exc:
+        result=str(exc)
+    except Exception:
+        logging.exception("Moderation failed")
+        result="Не удалось подтвердить изменение. Проверьте статус в карточке игрока."
+    await message.answer(result,parse_mode=None)
 
-@router.message(F.text.lower().startswith("разбан "))
-async def admin_unban_user(message: Message):
-    if message.from_user.id not in ADMIN_IDS: return
-    uname = message.text.split(maxsplit=1)[1].strip().replace("@", "")
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET banned = 0 WHERE username = %s", (uname,))
-    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_unban_user",f"@{uname}")
-    conn.commit()
-    conn.close()
-    await message.answer(f"✅ Игрок @{uname} разбанен.")
-
-@router.message(F.text.casefold().regexp(r"^выдавать\s+креатора\s+"))
-async def admin_give_creator(message: Message):
-    if message.from_user.id not in ADMIN_IDS: return
-    uname = message.text.split(maxsplit=2)[2].strip().replace("@", "")
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET is_creator = 1 WHERE username = %s", (uname,))
-    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_give_creator",f"@{uname}")
-    conn.commit()
-    conn.close()
-    await message.answer(f"🎬 @{uname} назначен креатором.")
-
-@router.message(F.text.casefold().regexp(r"^забрать\s+креатора\s+"))
-async def admin_take_creator(message: Message):
-    if message.from_user.id not in ADMIN_IDS: return
-    uname = message.text.split(maxsplit=2)[2].strip().replace("@", "")
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET is_creator = 0 WHERE username = %s", (uname,))
-    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_take_creator",f"@{uname}")
-    conn.commit()
-    conn.close()
-    await message.answer(f"❌ У @{uname} забран креатор.")
-
-def reset_all_players_progress(cursor):
-    """Полный сброс прогресса ВСЕХ игроков.
-    Аккаунты в users сохраняются (количество людей не меняется),
-    но прогресс, балансы, инвентарь, пасс, квесты, компании, симки и т.д. — обнуляются.
-    Возвращает (кол-во пользователей, список очищенных таблиц)."""
-    cursor.execute("""
-        SELECT table_name FROM information_schema.tables
-        WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-        ORDER BY table_name
-    """)
-    tables = [r[0] for r in cursor.fetchall()]
-    cleared = []
-    for t in tables:
-        if t == 'users':
-            continue
-        cursor.execute("""
-            SELECT 1 FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = %s AND column_name = 'user_id'
-        """, (t,))
-        has_user_id = cursor.fetchone() is not None
-        # market_sims — чужие лоты на рынке (без user_id в некоторых версиях)
-        if has_user_id or t == 'market_sims':
-            cursor.execute('DELETE FROM "%s"' % t)
-            cleared.append(t)
-
-    # Сбрасываем только игровые поля users; username/custom_name/banned/is_creator не трогаем
-    cursor.execute("""
-        SELECT column_name FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'users'
-    """)
-    user_cols = {r[0] for r in cursor.fetchall()}
-    resets = {
-        'balance': 10000,
-        'bank_balance': 0,
-        'nyachka': 0,
-        'invested': 0,
-        'bottles': 0,
-        'metal': 0,
-        'coins': 0,
-        'cases_opened': 0,
-        'last_case_open_ts': 0,
-        'last_bank_calc': 0,
-        'last_bonus': 0,
-        'last_salary': 0,
-        'referrer_id': 0,
-        'ref_count': 0,
-        'stolen': 0,
-        'has_pet': 0,
-        'has_connections': 0,
-        'has_phone': 0,
-        'gang_name': None,
-        # на случай, если в актуальной базе есть общий уровень/XP пользователя
-        'level': 1,
-        'xp': 0,
-    }
-    present = {k: v for k, v in resets.items() if k in user_cols}
-    if present:
-        set_clause = ", ".join('"%s" = %%s' % k for k in present)
-        cursor.execute("UPDATE users SET " + set_clause, list(present.values()))
-
-    cursor.execute("SELECT COUNT(*) FROM users")
-    users_count = cursor.fetchone()[0]
-    return users_count, cleared
+def run_owner_reset(actor):
+    with tg.transaction(get_db) as c:
+        count, schema, tables = progress_reset.reset(c)
+        c.execute("INSERT INTO public.game_admin_audit(actor,action,detail) VALUES(%s,%s,%s)",
+                  (actor,"admin_reset_all_players",f"Сохранено аккаунтов: {count} · копия {schema}"))
+        return count, schema
 
 
-# A global reset is a private, owner-only operation, not an ordinary admin command.
-# Match it before conversation-state handlers can consume it as other input.
 @dp.message(F.text.casefold().startswith("обнулить всех"))
 async def admin_reset_all_players(message: Message):
-    user=message.from_user
-    owner_id=os.getenv("FLIPPY_OWNER_ID","")
-    if not user or user.id not in ADMIN_IDS or str(user.id)!=owner_id or message.chat.type!="private":
+    user = message.from_user
+    if not user or user.id not in ADMIN_IDS or str(user.id)!=os.getenv("FLIPPY_OWNER_ID","") or message.chat.type!="private":
         return
-    parts = message.text.split(maxsplit=2)
-    confirm = parts[2].strip().upper() if len(parts) > 2 else ""
-    if confirm != "ОБНУЛИТЬ ВСЕХ":
-        await message.answer(
-            "⚠️ <b>ВНИМАНИЕ!</b>\n\n"
-            "Эта команда обнулит прогресс <b>ВСЕХ</b> игроков:\n"
-            "балансы, инвентарь, кейсы, квесты, достижения, батл-пасс, "
-            "компании, квартиры, симки, рынок, промо-активации и логи.\n\n"
-            "Аккаунты и их количество останутся прежними.\n\n"
-            "Если точно уверен, отправь:\n"
-            "<code>обнулить всех ОБНУЛИТЬ ВСЕХ</code>",
-            parse_mode="HTML"
-        )
-        return
-
-    conn = get_db()
-    cursor = conn.cursor()
+    prompt = progress_reset.confirmation(user.id, message.text.strip().casefold())
+    if prompt:
+        return await message.answer(prompt,parse_mode="HTML")
     try:
-        users_count, cleared = reset_all_players_progress(cursor)
-        admin_tx_audit(cursor,message.from_user.id,"admin_reset_all_players",f"Сброшено аккаунтов: {users_count}")
-        conn.commit()
-    except Exception as e:
-        conn.rollback()
-        await message.answer(f"❌ Ошибка при обнулении, изменения отменены:\n{e}")
-        return
-    finally:
-        conn.close()
-
-    await message.answer(
-        "✅ <b>Все игроки обнулены!</b>\n\n"
-        f"👥 Сохранено аккаунтов: <b>{users_count}</b>\n"
-        f"🧹 Очищено таблиц: {len(cleared)}\n"
-        f"({', '.join(cleared) if cleared else '—'})\n\n"
-        "У всех снова стартовые значения: баланс 10 000 ¢, 0 коинов, "
-        "0 кейсов, пустой инвентарь, 0 XP в батл-пассе, квесты и достижения не пройдены.",
-        parse_mode="HTML"
-    )
+        count, schema = await asyncio.to_thread(run_owner_reset,user.id)
+    except Exception:
+        logging.exception("Owner reset could not be confirmed")
+        return await message.answer("Не удалось подтвердить сброс. Проверь журнал и статистику перед повтором.")
+    await message.answer(f"✅ Игровой прогресс сброшен.\nИгроков до и после · {count} → {count}\nРезервная копия · {schema}",parse_mode=None)
 
 
 @router.message(F.text.casefold().startswith("обнулить "))
@@ -3277,14 +3090,17 @@ async def admin_reset_user(message: Message):
     parts = message.text.split(maxsplit=1)
     if len(parts) > 1 and parts[1].strip().casefold().startswith("всех"):
         return  # «обнулить всех» обрабатывается отдельной командой
-    uname = parts[1].strip().replace("@", "")
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET balance = 10000, bank_balance = 0, nyachka = 0, invested = 0, bottles = 0, metal = 0 WHERE username = %s", (uname,))
-    if cursor.rowcount:admin_tx_audit(cursor,message.from_user.id,"admin_reset_user",f"@{uname}")
-    conn.commit()
-    conn.close()
-    await message.answer(f"🔄 Игрок @{uname} обнулен.")
+    if len(parts)<2:return await message.answer("Укажите @username.")
+    def reset_one():
+        with tg.transaction(get_db) as c:
+            uid,_=pass_admin.resolve_player(c,parts[1])
+            c.execute("UPDATE users SET balance=10000,bank_balance=0,nyachka=0,invested=0,bottles=0,metal=0 WHERE user_id=%s RETURNING user_id",(uid,))
+            if not c.fetchone():raise ValueError("Игрок не найден.")
+            admin_tx_audit(c,message.from_user.id,"admin_reset_user",f"ID {uid}")
+            return uid
+    try:uid=await asyncio.to_thread(reset_one)
+    except ValueError as exc:return await message.answer(str(exc))
+    await message.answer(f"🔄 Сброшены ресурсы игрока · ID {uid}")
 
 
 # --- СЕРВЕР И API ДЛЯ WEB APP КЕЙСОВ И РЫНКА ---
@@ -3327,6 +3143,8 @@ async def telegram_auth_middleware(request, handler):
     if maintenance_active() and uid not in ADMIN_IDS:
         return web.json_response({"error": "Ведутся технические работы"},status=503,headers={"X-Game-Paused":"1"})
     feature=WEB_FEATURES.get(request.path)
+    if request.path in ("/api/save_sim","/api/sell_sim","/api/exchange_sim_coins") and getattr(operations,"personal_block",lambda *_:False)(uid,"sim"):return web.json_response({"error":"SIM временно недоступны"},status=403)
+    if feature and uid not in ADMIN_IDS and getattr(operations,"personal_block",lambda *_:False)(uid,feature):return web.json_response({"error":"Механика временно недоступна"},status=403)
     if feature and uid not in ADMIN_IDS and not operations.allowed(feature):
         return web.json_response({"error": operations.feature_notice(feature)},status=503,headers={"X-Game-Paused":"1"})
     # Background music polling is not evidence that the player is active.
@@ -3379,6 +3197,9 @@ async def winter_api(request):
     u=api_uid(request)
     if not await winter_router.winter_run_db(winter_allowed,u):
         return web.json_response({"error":"Откройте бота или проверьте доступ"},status=403)
+    if request.method=="GET" and request.query.get("feed")=="1":
+        drops=await winter_router.winter_run_db(winter_router.latest_drops)
+        return web.json_response({"drops":drops},headers={"Cache-Control":"no-store"})
     result=""
     winner=None
     if request.method=="POST":
@@ -3387,6 +3208,8 @@ async def winter_api(request):
             if not isinstance(d,dict): raise ValueError()
             op=d.get("op")
             feature=FP_FEATURES.get(op) if isinstance(op,str) else None
+            if op=="redeem" and u not in ADMIN_IDS and (control.blocked(u,"pass") or not operations.allowed("pass")):return web.json_response({"error":"Пасс временно недоступен"},status=403)
+            if feature and u not in ADMIN_IDS and control.blocked(u,feature):return web.json_response({"error":"Механика временно недоступна"},status=403)
             if feature and u not in ADMIN_IDS and not operations.allowed(feature):
                 return web.json_response({"error":operations.feature_notice(feature)},status=503,headers={"X-Game-Paused":"1"})
             if op=="open": a=["fp",op,str(d["tier"])]
@@ -3395,10 +3218,18 @@ async def winter_api(request):
                 if not 0<=i<2**63 or (not i and op!="favorite"): raise ValueError()
                 a=["fp",op,str(i)]
                 if op in ("list","buy"): a.append(str(d["price"]))
+            elif op=="roll_id":
+                tier=d.get("tier")
+                expected=str(d.get("expected",""))
+                if tier not in ("rare","epic","legendary") or not re.fullmatch(r"[1-9][0-9]{4,17}",expected):
+                    raise ValueError()
+                a=["fp",op,tier,expected]
             elif op=="sell_all":
                 token=d.get("token")
                 if not isinstance(token,str) or not re.fullmatch(r"[0-9a-f]{32}",token):raise ValueError()
                 a=["fp",op,token]
+            elif op=="takeall":a=["fp",op]
+            elif op=="redeem":a=["fp",op,str(d["tier"]),str(int(d["remaining"]))]
             elif op=="claim": a=["fp",op,str(int(d["level"])),str(int(bool(d.get("premium"))))]
             elif op=="quest": a=["fp",op,str(d["kind"])]
             elif op=="album_claim": a=["fp",op,str(d["tier"])]
@@ -3406,7 +3237,9 @@ async def winter_api(request):
             elif op=="style": a=["fp",op,str(d["kind"]),str(d["value"])]
             else: return web.json_response({"error":"Неизвестная операция"},status=400)
             tag=operation_context.set((u,"winter:"+op))
-            try:result,_,winner,_=await winter_router.winter_run_db(winter_router.winter_mutate,u,a)
+            try:
+                result,_,winner,photo=await winter_router.winter_run_db(winter_router.winter_mutate,u,a)
+                if op in ("takeall","claim","redeem") and photo:winner=photo
             finally:operation_context.reset(tag)
         except (ValueError,KeyError,TypeError,OverflowError):
             return web.json_response({"error":"Некорректный запрос"},status=400)
@@ -3537,6 +3370,10 @@ async def api_admin_operations(request):
         if mode=="performance" and request.method=="GET":
             return web.json_response(ops_monitor.performance())
         await run(dashboard.initialize)
+        if mode=="luck":
+            data=await request.json() if request.method=="POST" else None
+            if request.method=="POST" and not isinstance(data,dict):raise ValueError("Некорректный запрос")
+            return web.json_response(await run(winter_router.case_luck,uid,data))
         if mode=="cases":
             if request.method=="GET":return web.json_response(await run(winter_router.case_admin_read))
             # Only this authenticated administrator endpoint accepts compressed artwork uploads.
@@ -3641,9 +3478,9 @@ async def api_player_tools(request):
         elif mode=="notifications":
             await run(dashboard.initialize)
             await run(hub.initialize)
-            main,extra,read=await asyncio.gather(run(winter_router.winter_notifications,u),run(operations.extra_notices,u),run(operations.read_notices,u))
+            (main,luck),extra,read=await asyncio.gather(run(winter_router.winter_notifications,u,True),run(operations.extra_notices,u),run(operations.read_notices,u))
             feed=sorted(main+extra,key=lambda i:(i["at"] is None,i["at"] or 0),reverse=True)[:60]
-            return web.json_response({"notifications":feed,"read":read})
+            return web.json_response({"notifications":feed,"read":read,"luck":luck})
     except (ValueError,TypeError,OverflowError) as exc:
         return web.json_response({"error":str(exc)[:160] or "Некорректный запрос"},status=400)
     return web.json_response({"error":"Неизвестная операция"},status=400)
@@ -4658,7 +4495,7 @@ async def api_exchange_sim_coins(request):
 
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT category FROM user_sims WHERE id = %s AND user_id = %s", (sim_id, user_id))
+    cursor.execute("SELECT category FROM user_sims WHERE id = %s AND user_id = %s FOR UPDATE", (sim_id, user_id))
     sim = cursor.fetchone()
     
     if not sim:
@@ -4723,7 +4560,7 @@ async def api_market_list_sim(request):
 
     conn = get_db()
     cursor = conn.cursor()
-    cursor.execute("SELECT number, price, category FROM user_sims WHERE id = %s AND user_id = %s", (sim_id, user_id))
+    cursor.execute("SELECT number, price, category FROM user_sims WHERE id = %s AND user_id = %s FOR UPDATE", (sim_id, user_id))
     sim = cursor.fetchone()
     if not sim:
         conn.close()
@@ -5308,17 +5145,52 @@ async def api_battle_state(request):
         "user_id": api_uid(request)
     })
 
+db_ready=asyncio.Event()
+
+def account_blocked(uid):
+    with get_db() as db:
+        c=db.cursor()
+        c.execute("SELECT 1 FROM users WHERE user_id=%s AND banned=1",(uid,))
+        return bool(c.fetchone())
+
+
+@router.callback_query.middleware()
+async def legacy_access(handler,event,data):
+    uid=event.from_user.id
+    if uid not in ADMIN_IDS and await asyncio.to_thread(account_blocked,uid):
+        return await event.answer("🔒 Доступ к игре ограничен.",show_alert=True)
+    return await handler(event,data)
+
+
+@web.middleware
+async def legacy_web_access(request,handler):
+    # New NFT and community routes already call winter_allowed.
+    if request.path.startswith("/api/") and request.path not in (
+        "/api/winter","/api/nft-market","/api/community","/api/hub","/api/music_state"
+    ):
+        uid=operation_context.get()[0]
+        if uid not in ADMIN_IDS and await asyncio.to_thread(account_blocked,uid):
+            return web.json_response({"error":"Доступ к игре ограничен."},status=403)
+    return await handler(request)
+
+
 async def web_server():
-    app = web.Application(middlewares=[monitor_web_errors,telegram_auth_middleware])
+    @web.middleware
+    async def ready(request,handler):
+        if request.path=="/healthz":
+            return web.Response(text="ready" if db_ready.is_set() else "starting",status=200 if db_ready.is_set() else 503)
+        if not db_ready.is_set():raise web.HTTPServiceUnavailable(text="Идёт запуск. Повторите через несколько секунд.")
+        return await handler(request)
+    app = web.Application(middlewares=[ready,monitor_web_errors,telegram_auth_middleware,legacy_web_access])
     app.router.add_get("/", index_handler)
     app.router.add_get("/creator", creator_index_handler)
     app.router.add_get("/creator.html", creator_index_handler)
     # 3D-кейсы (SVG с прозрачным фоном)
     cases_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cases")
-    app.router.add_static("/cases/", path=cases_dir, name="cases")
+    if os.path.isdir(cases_dir):app.router.add_static("/cases/", path=cases_dir, name="cases")
     # Фоновая музыка WebApp
     music_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "music")
-    app.router.add_static("/music/", path=music_dir, name="music")
+    if os.path.isdir(music_dir):app.router.add_static("/music/", path=music_dir, name="music")
     app.router.add_get("/winter-image/{slug}", winter_image)
     app.router.add_get("/api/winter", winter_api)
     app.router.add_post("/api/winter", winter_api)
@@ -5397,11 +5269,11 @@ def accrue_companies():
         c=conn.cursor()
         c.execute(f"""WITH rates(level,income) AS (VALUES {values}),
         locked AS (
-            SELECT c.user_id,r.income,COALESCE(c.earned_balance,0) AS earned,
+            SELECT c.user_id,r.income*(100+5*coalesce(d.staff,0))/100 AS income,COALESCE(c.earned_balance,0) AS earned,
                    COALESCE(c.accrual_remainder,0) AS remainder,
                    LEAST(86400000,GREATEST(0,FLOOR((%s-COALESCE(c.last_claim,%s))*1000)))::bigint AS elapsed
-            FROM user_companies c JOIN rates r ON r.level=c.level
-            WHERE COALESCE(c.earned_balance,0)<24*r.income
+            FROM user_companies c JOIN rates r ON r.level=c.level LEFT JOIN district d ON d.uid=c.user_id
+            WHERE COALESCE(c.earned_balance,0)<24*r.income*(100+5*coalesce(d.staff,0))/100
             FOR UPDATE OF c SKIP LOCKED
         ), amounts AS (
             SELECT user_id,income,earned,remainder+income*elapsed AS total
@@ -5409,7 +5281,7 @@ def accrue_companies():
         )
         UPDATE user_companies c
         SET earned_balance=LEAST(24*a.income,a.earned+a.total/3600000),
-            last_claim=%s,accrual_remainder=a.total%%3600000
+            last_claim=%s,accrual_remainder=mod(a.total,3600000)
         FROM amounts a WHERE c.user_id=a.user_id
         """,(*params,now,now,now))
         conn.commit()
@@ -5505,33 +5377,22 @@ async def database_health_loop():
 
 async def main():
     logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
-    try:
-        await asyncio.to_thread(init_db)
-    except (psycopg2.errors.QueryCanceled,psycopg2.errors.LockNotAvailable):
-        logging.exception("Core migration timed out; continuing with existing schema")
-    try:
-        await asyncio.to_thread(winter_router.winter_initialize)
-    except Exception:
-        logging.exception("Collectible migration failed; retry on next collectible request")
-    try:
-        await asyncio.to_thread(dashboard.initialize)
-    except Exception:
-        logging.exception("Dashboard migration deferred; retrying in background")
-    try:
-        await asyncio.to_thread(hub.initialize)
-    except Exception:
-        logging.exception("Community migration deferred; retrying in background")
-    try:
-        await asyncio.to_thread(operations.refresh)
-    except Exception:
-        logging.exception("Operations settings migration deferred; retrying")
+    await web_server()
+    await tg.startup(init_db)
+    await tg.startup(winter_router.winter_initialize)
+    await tg.startup(dashboard.initialize)
+    await tg.startup(operations.refresh)
+    await tg.startup(hub.initialize)
+    operations.personal_block=control.blocked
+    await tg.startup(lambda:control.init(get_db))
+    db_ready.set()
     async def maintenance_guard(handler,event,data):
         u=getattr(event,"from_user",None)
         if maintenance_active() and u and u.id not in ADMIN_IDS:
             if isinstance(event,CallbackQuery):
-                await event.answer("Ведутся технические работы.",show_alert=True)
+                await event.answer("Ведутся технические работы."+control.remaining(),show_alert=True)
             else:
-                await event.answer("🛠 Ведутся технические работы. Попробуйте позже.")
+                await event.answer("🛠 Ведутся технические работы."+control.remaining())
             return
         return await handler(event,data)
 
@@ -5541,6 +5402,14 @@ async def main():
         ops_monitor.touch(u.id,"bot")
         name=getattr(getattr(data.get("handler"),"callback",None),"__name__","telegram")
         feature=bot_feature(name,event.data if isinstance(event,CallbackQuery) else None)
+        if isinstance(event,CallbackQuery) and (event.data or "").startswith("fp:redeem:") and (control.blocked(u.id,"pass") or not operations.allowed("pass")):feature="pass"
+        feature=feature or control.handlers.get(name)
+        if feature and u.id not in ADMIN_IDS and control.blocked(u.id,feature):
+            def log_attempt():
+                with tg.transaction(get_db) as c:
+                    c.execute("INSERT INTO incidents(uid,description) VALUES(%s,%s)",(u.id,"Попытка во время ограничения · "+feature))
+            await asyncio.to_thread(log_attempt)
+            return await event.answer("Действует персональное ограничение.")
         # Permit existing flow cancellation and market unlisting during feature pauses.
         cancelling=(isinstance(event,CallbackQuery) and (event.data or "").startswith(("gift:no:","fp:unlist:"))) or (isinstance(event,Message) and (event.text or "").strip().casefold() in ("отмена","/cancel","/start","я","профиль"))
         if feature and u.id not in ADMIN_IDS and not operations.allowed(feature) and not cancelling:
@@ -5551,10 +5420,11 @@ async def main():
         tag=name
         if name=="action" and isinstance(event,CallbackQuery):
             parts=(event.data or "").split(":")
-            if len(parts)>1 and parts[1] in {"open","sell","buy","claim","daily","quest","album_claim","favorite","list","unlist","admin_keys"}:
+            if len(parts)>1 and parts[1] in {"open","sell","buy","claim","takeall","daily","quest","album_claim","favorite","list","unlist","admin_keys","inv","item","page","calendar","cases","quests"}:
                 tag="winter:"+parts[1]
             elif len(parts)>1 and parts[1]=="sell_all_confirm":
                 tag="winter:sell_all"
+        started=time.monotonic()
         token=operation_context.set((u.id,tag))
         try:
             res=await handler(event,data)
@@ -5567,7 +5437,9 @@ async def main():
                     if 2<=len(raw)<=4 and all(len(x)<=70 for x in raw):detail+=" · "+" ".join(raw[1:])
                 await safe_audit(u.id,tag,detail)
             return res
-        finally:operation_context.reset(token)
+        finally:
+            tg.command_times.append((time.monotonic(),tag,(time.monotonic()-started)*1000))
+            operation_context.reset(token)
 
     async def performance_guard(handler,event,data):
         started=time.monotonic();ok=False
@@ -5582,8 +5454,15 @@ async def main():
     dp.callback_query.outer_middleware(performance_guard)
     dp.message.outer_middleware(maintenance_guard)
     dp.callback_query.outer_middleware(maintenance_guard)
+    gate=tg.InputGate()
+    bot.session.middleware(gate.capture)
+    bot.session.middleware(control.display)
+    control.install(dp,get_db,winter_router.winter_run_db,ADMIN_IDS,is_flippy_owner,operations)
+    dp.message.middleware(gate)
+    dp.callback_query.middleware(gate)
     dp.message.middleware(activity_guard)
     dp.callback_query.middleware(activity_guard)
+    tg_admin.install(dp,get_db,winter_router.winter_run_db,ADMIN_IDS,is_flippy_owner,ops_monitor,operations)
     dp.include_router(install_hub(hub,ADMIN_IDS,winter_router.winter_run_db,winter_allowed,safe_audit))
     dp.include_router(winter_router)
     dp.include_router(router)
@@ -5591,15 +5470,14 @@ async def main():
     from aiogram.types import MenuButtonWebApp, WebAppInfo
     # Меняем версию URL, чтобы Telegram принудительно перекачивал WebApp при деплое
     web_app_url = "https://telegram-bot-tg9i.onrender.com?v=" + str(int(time.time()))
-    try:
-        await asyncio.wait_for(bot.set_chat_menu_button(
-            menu_button=MenuButtonWebApp(text="🎰 Кейсы",web_app=WebAppInfo(url=web_app_url))
-        ),timeout=8)
-    except Exception:
-        logging.exception("Could not update menu button; starting bot anyway")
-    
+    async def menu_update():
+        try:
+            await asyncio.wait_for(bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🎰 Кейсы",web_app=WebAppInfo(url=web_app_url))),timeout=8)
+        except Exception:logging.exception("Could not update menu button")
     await asyncio.gather(
-        web_server(),
+        menu_update(),
+        tg.delivery(get_db,bot),
+        control.monitor(get_db,operations,ADMIN_IDS),
         dp.start_polling(bot),
         company_accrual_loop(),
         dashboard_sample_loop(),

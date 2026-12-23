@@ -1,0 +1,631 @@
+# Use only the bundled PGlite test database and an intercepted Telegram session.
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ.update(BOT_TOKEN="100000:abc", DATABASE_URL="invalid")
+import bot
+import flippy_chat
+import tg_admin
+import tg_core as tg
+import tg_market
+import tg_profile as profile
+
+p = subprocess.Popen(
+    ["node", str(Path(__file__).with_name("db.mjs"))],
+    stdin=subprocess.PIPE,
+    stdout=subprocess.PIPE,
+    text=True,
+)
+lock = threading.Lock()
+
+
+class DB:
+    def __init__(self):
+        lock.acquire()
+        self.execute("BEGIN")
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, args=()):
+        for i in range(len(args)):
+            sql = sql.replace("%s", "$" + str(i + 1), 1)
+        p.stdin.write(json.dumps([sql, args], default=str) + "\n")
+        p.stdin.flush()
+        result = json.loads(p.stdout.readline())
+        if isinstance(result, dict):
+            raise Exception(result, sql)
+        self.rows, self.rowcount = result
+        self.rowcount = self.rowcount or len(self.rows)
+
+    def fetchone(self):
+        return self.fetchall(1)[0] if self.rows else None
+
+    def fetchall(self, n=100000):
+        rows, self.rows = self.rows[:n], self.rows[n:]
+
+        def val(x):
+            if isinstance(x, str) and len(x) == 24 and x[10] == "T" and x[-1] == "Z":
+                return dt.datetime.fromisoformat(x)
+            return x
+
+        return [tuple(map(val, r)) for r in rows]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+    def rollback(self):
+        self.execute("ROLLBACK")
+
+    def commit(self):
+        self.execute("COMMIT")
+
+    def close(self):
+        self.rollback()
+        lock.release()
+
+
+bot.get_db = DB
+bot.init_db()
+bot.init_db()
+r = flippy_chat.install(DB, [1])
+r.winter_initialize()
+bot.dashboard.get_db = DB
+bot.dashboard.initialize()
+bot.operations.get_db = DB
+bot.operations.refresh()
+bot.control.init(DB)
+print("schema OK")
+
+
+def sql(query, args=()):
+    with tg.transaction(DB) as c:
+        c.execute(query, args)
+        return c.fetchall()
+
+
+sql(
+    "INSERT INTO users(user_id,username,balance) VALUES(1,'one',5000000000000),(2,'two',100000),(3,'three',400000)"
+)
+a = tg.transfer(DB, 1, "1", "@two", 10**12)
+print(a[0])
+k = a[1].inline_keyboard[0][0].callback_data.split(":")[-1]
+assert tg.transfer(DB, 3, "3", token=k)[1] is None
+print(tg.transfer(DB, 1, "2", token=k)[0])
+assert tg.transfer(DB, 1, "4", token=k)[1] is None
+assert sql("SELECT balance FROM users WHERE user_id=1") == [(4000000000000,)]
+print(tg.history(DB, 1))
+print(r.winter_mutate(1, ["fp", "open", "dailyfree"], "open:1")[0])
+print(r.winter_mutate(1, ["fp", "open", "dailyfree"], "open:1")[0])
+assert r.inventory_page(1, 0)[1] == 1
+assert r.inventory_page(2, 0)[1] == 0
+print(profile.caption(profile.profile(DB, 1, "Test"))[0])
+print(r.pass_data(1))
+print(r.winter_mutate(1, ["fp", "daily"])[0])
+sql("UPDATE fp_chat_players SET premium=true,xp=5000 WHERE uid=1")
+print(r.winter_mutate(1, ["fp", "takeall"])[0])
+print(r.winter_mutate(1, ["fp", "takeall"])[0])
+assert sql("SELECT count(*) FROM fp_chat_claims") == [(100,)]
+i = sql("SELECT id FROM fp_chat_items")[0][0]
+print(r.winter_mutate(1, ["fp", "list", i, 100])[0])
+v = sql("SELECT listed_at::text FROM fp_chat_items")[0][0]
+with tg.transaction(DB) as c:
+    k = tg.intent(c, 2, "lot", [i, 100, 1, v, "mine", 0, "new", 1000000100000])
+    k2 = tg.intent(c, 3, "lot", [i, 100, 1, v, "mine", 0, "new", 400000])
+with tg.transaction(DB) as c:
+    print(tg_market.settle(c, 2, k, True))
+with tg.transaction(DB) as c:
+    print(tg_market.settle(c, 3, k2, True))
+assert sql("SELECT uid FROM fp_chat_items") == [(2,)]
+with tg.transaction(DB) as c:
+    k = tg.intent(c, 1, "grant", [2, "coins", 3, ""])
+    print(tg_admin.award(c, 1, k, False))
+    print(tg_admin.award(c, 1, k, False))
+assert sql("SELECT coins FROM users WHERE user_id=2") == [(3,)]
+id = tg.drop_create(DB, 1, 9, 4, 2, 20)
+assert tg.drop_claim(DB, 2, 9, id)[1] == False
+assert tg.drop_claim(DB, 2, 9, id)[1] == False
+assert tg.drop_claim(DB, 3, 9, id)[1] == True
+print("PASS")
+
+
+import asyncio
+import time
+
+from aiogram import Dispatcher
+from aiogram.methods import (
+    AnswerCallbackQuery,
+    DeleteMessage,
+    EditMessageCaption,
+    EditMessageText,
+    GetUserProfilePhotos,
+    SendMessage,
+    SendPhoto,
+)
+from aiogram.types import CallbackQuery, Message, Update, UserProfilePhotos
+
+
+async def run():
+    dp = bot.dp
+    bot.ADMIN_IDS[:] = [1]
+    os.environ["FLIPPY_OWNER_ID"]="1"
+    bot.owner_nft_service.get_db=DB
+    bot.owner_nft_service.init_cases=r.winter_initialize
+    bot.hub.get_db=DB
+    bot.hub.initialize()
+    gate = tg.InputGate()
+    dp.callback_query.middleware(gate)
+    dp.message.middleware(gate)
+    bot.control.install(dp, DB, r.winter_run_db, [1], lambda u: u == 1, bot.operations)
+    tg_admin.install(
+        dp, DB, r.winter_run_db, [1], lambda u: u == 1, bot.ops_monitor, bot.operations
+    )
+    bot.ADMIN_IDS = [1]
+    bot.winter_router = r
+    dp.include_router(bot.install_hub(bot.hub,[1],r.winter_run_db,bot.winter_allowed,bot.safe_audit))
+    dp.include_router(r)
+    dp.include_router(bot.router)
+    b = bot.bot
+    b.session.middleware(gate.capture)
+    user = dict(id=1, is_bot=False, first_name="Муслим", username="one")
+    chat = dict(id=1, type="private")
+    replies = []
+    acks = []
+
+    async def fake(make_request, bot, method):
+        if isinstance(method, AnswerCallbackQuery):
+            acks.append(method.callback_query_id)
+            return True
+        if isinstance(method, GetUserProfilePhotos):
+            return UserProfilePhotos(total_count=0, photos=[])
+        if isinstance(method, DeleteMessage):
+            return True
+        assert isinstance(
+            method, (SendMessage, EditMessageText, SendPhoto, EditMessageCaption)
+        ), type(method)
+        reply = Message(
+            message_id=len(replies) + 100,
+            chat=chat,
+            date=int(time.time()),
+            text=getattr(method, "text", None),
+            caption=getattr(method, "caption", None),
+            reply_markup=method.reply_markup if hasattr(method.reply_markup,"inline_keyboard") else None,
+        )
+        replies.append(reply)
+        print("screen", (reply.text or reply.caption)[:32])
+        return reply
+
+    b.session.middleware(fake)
+
+    async def dispatch(key, expect=None, button=False, reply=None):
+        mid = len(replies) + 1000
+        gate.recent.clear()
+        before = len(replies)
+        if button:
+            msg = replies[-1]
+            items = [
+                btn.callback_data
+                for row in msg.reply_markup.inline_keyboard
+                for btn in row
+                if btn.callback_data
+            ]
+            assert all(len(i.encode()) <= 64 for i in items)
+            data = next((i for i in items if i.startswith(key)), None)
+            assert data, (key, items)
+            update = Update(
+                update_id=mid,
+                callback_query=CallbackQuery(
+                    id=str(mid),
+                    from_user=user,
+                    message=msg,
+                    chat_instance="1",
+                    data=data,
+                ),
+            )
+        else:
+            update = Update(
+                update_id=mid,
+                message=Message(
+                    message_id=mid,
+                    chat=chat,
+                    from_user=user,
+                    text=key, reply_to_message=reply,
+                    date=int(time.time()),
+                ),
+            )
+        await dp.feed_update(b, update)
+        assert len(replies) > before, (key, before)
+        if expect:
+            assert expect in (replies[-1].text or replies[-1].caption), key
+
+    await dispatch("я", "ПРОФИЛЬ")
+    await dispatch("me:stats", "СТАТИСТИКА", True)
+    await dispatch("pay:history", "ПЕРЕВОДЫ", True)
+    await dispatch("пасс", "50/100")
+    await dispatch("fp:quests", "ЗАДАНИЯ", True)
+    await dispatch("fp:current", "50/100", True)
+    await dispatch("fp:calendar", "КАЛЕНДАРЬ", True)
+    await dispatch("инвентарь", "пуст")
+    await dispatch("fp:market", "МАРКЕТ", True)
+    r.winter_mutate(2, ["fp", "list", i, 150])
+    await dispatch("fp:find", "Название", True)
+    await dispatch("#1", "150")
+    await dispatch("fp:lot", "После покупки", True)
+    await dispatch("fp:purchase", "Куплен", True)
+    assert sql("SELECT uid FROM fp_chat_items") == [(1,)]
+    r.winter_mutate(1, ["fp", "list", i, 150])
+    await dispatch("нфт маркет")
+    await dispatch("fp:market:mine", "Мои объявления", True)
+    await dispatch("fp:lot", "Продавец", True)
+    await dispatch("fp:change", "цену", True)
+    await dispatch("1т", "Новая цена")
+    assert sql("SELECT market_price FROM fp_chat_items") == [(10**12,)]
+    await dispatch("баланс", "БАНК")
+    await dispatch("админ", "АДМИН")
+    await dispatch("mg:search", "Telegram ID", True)
+    await dispatch("@two", "Пасс")
+    await dispatch("mg:coins", "Введите", True)
+    await dispatch("22", "Подтвердить")
+    await dispatch("mg:ok", "Выдано", True)
+    assert sql("SELECT coins FROM users WHERE user_id=2") == [(25,)]
+    await dispatch("админ")
+    await dispatch("mg:health", "Медленные", True)
+    await dispatch("админ")
+    await dispatch("mg:audit", "ВЫДАЧИ", True)
+    await dispatch("админ")
+    await dispatch("mg:features", "ФУНКЦИИ", True)
+    await dispatch("админ")
+    await dispatch("mg:search", "Telegram ID", True)
+    await dispatch("2", "Пасс")
+    await dispatch("mg:keys", "коллекцию", True)
+    await dispatch("mg:key:2:common", "Введите", True)
+    await dispatch("4", "Подтвердить")
+    await dispatch("mg:ok", "Выдано", True)
+    assert sql("SELECT n FROM fp_chat_keys WHERE uid=2 AND tier='common'") == [(4,)]
+    await dispatch("настройки", "Меню")
+    await dispatch("opt:short", "Меню", True)
+    await dispatch("профил", "ПРОФИЛЬ")
+    await dispatch("админ")
+    await dispatch("mg:search", "Telegram ID", True)
+    await dispatch("работа", "XP")
+    await dispatch("вклад 1ккк 3", "Вклад")
+    await dispatch("eco:ok", "открыт", True)
+    await dispatch("вклады", "Получено")
+    await dispatch("команда", "КОМАНДА")
+    await dispatch("лимит 2 bank 60", "мин.")
+    assert bot.control.blocked(2, "bank")
+    await dispatch("пасс")
+    await dispatch("fp:tickets", "Открытия", True)
+    await dispatch("компания", "5 000 000 000")
+    await dispatch("нычка", "улучшить")
+    await dispatch("бонус", "Серия")
+    await dispatch("рефералы", "1 000 000 000")
+    await dispatch("+ник Муслим", "Муслим")
+    await dispatch("ники 1", "Муслим")
+    await dispatch("должность помощник ники предметы", "сохранена")
+    await dispatch("роль 2 помощник", "помощник")
+    with tg.transaction(DB) as c:
+        assert (
+            "ники"
+            in bot.control.staff(c, 2, ["команда"], False, False, bot.operations)[0]
+        )
+        try:
+            bot.control.staff(
+                c, 2, ["лимит", "1", "work", "1"], False, False, bot.operations
+            )
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unauthorized team role")
+    await dispatch("инциденты", "Подозрительные")
+    await dispatch("предметы 1", "Игрок 1")
+    await dispatch("сим", "красота")
+    await dispatch("бан @TwO", "заблокирован")
+    assert sql("SELECT banned FROM users WHERE user_id=2")==[(1,)]
+    from types import SimpleNamespace
+    async def granted(*args):
+        return True
+    async def denied(*args,**kwargs):
+        return False
+    old_button=SimpleNamespace(from_user=SimpleNamespace(id=2),answer=denied)
+    web_request=SimpleNamespace(path="/api/get_data")
+    assert not await bot.legacy_access(granted,old_button,{})
+    token=bot.operation_context.set((2,"get_data"))
+    assert (await bot.legacy_web_access(web_request,granted)).status==403
+    assert not bot.winter_allowed(2)
+    await dispatch("разбан @unknown_name", "не найден")
+    await dispatch("разбан @TWO", "разбанен")
+    assert await bot.legacy_access(granted,old_button,{})
+    assert await bot.legacy_web_access(web_request,granted)
+    assert bot.winter_allowed(2)
+    bot.operation_context.reset(token)
+    await dispatch("разбан 2", "не заблокирован")
+    await dispatch("БАН 2", "заблокирован")
+    await dispatch("админ")
+    await dispatch("mg:search", "Telegram ID", True)
+    await dispatch("2", "Заблокирован")
+    card=replies[-1]
+    await dispatch("mg:unlock:", "разбанен", True)
+    replies.append(card)
+    await dispatch("mg:unlock:", "уже использована", True)
+    await dispatch("бан 2","заблокирован")
+    await dispatch("админ")
+    await dispatch("mg:search","Telegram ID",True)
+    await dispatch("2","Заблокирован")
+    sql("UPDATE users SET username='Two' WHERE user_id=2")
+    await dispatch("mg:unlock:","устарела",True)
+    assert not bot.winter_allowed(2)
+    await dispatch("/unban 2","разбанен")
+    assert sql("SELECT banned FROM users WHERE user_id=2")==[(0,)]
+    await dispatch("/ban 2", "заблокирован")
+    await dispatch("админ")
+    await dispatch("mg:search", "Telegram ID", True)
+    await dispatch("/unban 2", "разбанен")
+    await dispatch("разбан", "ответьте")
+    reply = Message(message_id=71,chat=chat,date=int(time.time()),from_user=dict(id=2,is_bot=False,first_name="Two"))
+    await dispatch("бан", "заблокирован", reply=reply)
+    game_id = r.identity_number(2)
+    await dispatch(f"  РАЗБАН  #{game_id} ", "разбанен")
+    await dispatch("выдавать креатора @TWO", "назначен")
+    await dispatch("забрать креатора 2", "лишён")
+    await dispatch("история 2", "История")
+    sql("UPDATE users SET username='Two' WHERE user_id=3")
+    await dispatch("бан @two", "несколько")
+    assert sql("SELECT sum(banned) FROM users")==[(0,)]
+    sql("UPDATE users SET username='three' WHERE user_id=3")
+    user['id']=2
+    await dispatch("бан 1", "администраторам")
+    user['id']=1
+    await dispatch("/monitor", "МОНИТОРИНГ")
+    await dispatch("/test_on cases","админам")
+    await dispatch("/test_status","Режимы")
+    await dispatch("/test_off cases","завершено")
+    await dispatch("/transfer_block @two 60", "заблокированы")
+    await dispatch("/transfer_blocks", "блокировки")
+    await dispatch("/transfer_unblock @two", "снята")
+    await dispatch("/tech_on", "ВКЛЮЧЕН")
+    await dispatch("/tech_off", "ВЫКЛЮЧЕН")
+    await dispatch("помочь админу", "ПОМОЩЬ")
+    await dispatch("/admin_help", "ПОМОЩЬ")
+    await dispatch("/nftme", "Выдать NFT себе")
+    await dispatch("/team", "КОМАНДА")
+    await dispatch("/myid","Flipe ID")
+    await dispatch("/cancel","отменён")
+    await dispatch("/fpkeys @TWO common 2", "Ключи выданы")
+    await dispatch("/keydrop legendary 3", "РАЗДАЧА")
+    sql("INSERT INTO users(user_id,username,balance) VALUES(26,'qa26',10000)")
+    await dispatch("/flippypass_grant 26", "выдан")
+    await dispatch("/flippypass_status 26", "активен")
+    await dispatch("/flippypass_history", "операции")
+    await dispatch("/flippypass_grant 26", "уже активен")
+    tid=bot.hub.user_message(2, "Проверка работы поддержки")["id"]
+    await dispatch("/support_admin")
+    await dispatch(f"/support_reply {tid} Проверено", "Ответ сохранён")
+    await dispatch("/admin")
+    await dispatch("admin_stats", "СТАТИСТИКА", True)
+    await dispatch("admin_back","АДМИН-ПАНЕЛЬ",True)
+    await dispatch("admin_balance", "Введите", True)
+    await dispatch("@QA26 1кк", "изменён")
+    assert sql("SELECT balance FROM users WHERE user_id=26")==[(1010000,)]
+    await dispatch("админ")
+    await dispatch("admin_broadcast", "Введите", True)
+    await dispatch("разбан 26", "не заблокирован")
+    assert sql("SELECT count(*) FROM users WHERE user_id=26 AND banned=0")==[(1,)]
+    await dispatch("админ")
+    await dispatch("admin_ban_menu","разбан",True)
+    await dispatch("admin_back","АДМИН-ПАНЕЛЬ",True)
+    await dispatch("/publish_news Тест | Тестовая новость для проверки")
+    await dispatch("/poll Тестовый опрос? | Да | Нет")
+    await dispatch("/poll_close 1")
+    await dispatch("/daily_admin")
+    await dispatch("промокод BONUS26 1ккк 100")
+    await dispatch("промо BONUS27 1ккк 100")
+    await dispatch("промокод для кр BONUS28 1ккк 10")
+    await dispatch("обнулить @Three", "Сброшены")
+    assert len(acks) == len(set(acks))
+    print("DISPATCH PASS")
+
+
+asyncio.run(run())
+
+
+r.photo_file(123, "test", "tg_111")
+r2 = flippy_chat.install(DB)
+r2.winter_initialize()
+assert r2.photo_file(123, "test") == "tg_111"
+assert not r2.photo_file(456, "test")
+with tg.transaction(DB) as c:
+    k = tg.intent(c, 1, "gift", dict(item=i, target=2, target_name="two"))
+assert r2.finish_gift(1, k, True)[1] is None  # listed
+r2.winter_mutate(1, ["fp", "unlist", i])
+with tg.transaction(DB) as c:
+    k = tg.intent(c, 1, "gift", dict(item=i, target=2, target_name="two"))
+assert r.finish_gift(3, k, True) == (None, None)
+assert r2.finish_gift(1, k, True)[1]
+assert r2.finish_gift(1, k, True) == (None, None)
+assert not r.winter_mutate(1, ["fp", "sell", i])[0].startswith("Продано")
+with tg.transaction(DB) as c:
+    k = tg.intent(c, 1, "grant", [3, "pass", 1, ""])
+    assert "владельцу" in tg_admin.award(c, 1, k, False)
+    k = tg.intent(c, 1, "grant", [3, "pass", 1, ""])
+    assert "Выдано" in tg_admin.award(c, 1, k, True)
+assert sql("SELECT premium FROM fp_chat_players WHERE uid=3") == [(True,)]
+initial = sql("SELECT balance FROM users WHERE user_id=2")
+assert tg.reserve(DB, 2, "roll:2:500", 1000)
+assert not tg.reserve(DB, 2, "roll:2:500", 1000)
+unpublished = tg.drop_create(DB, 2, 2, 501, 4, 20)
+sql("UPDATE tg_holds SET started=now()-interval '5 minutes'")
+assert tg.recover(DB) == 2
+assert tg.recover(DB) == 0
+assert not tg.settle_roll(DB, 2, "roll:2:500", 2)
+assert not sql("SELECT id FROM tg_drops WHERE id=%s", (unpublished,))
+assert sql("SELECT balance FROM users WHERE user_id=2") == initial
+assert tg.reserve(DB, 2, "roll:2:502", 50)
+assert tg.settle_roll(DB, 2, "roll:2:502", 2) == initial[0][0] + 50
+assert tg.settle_roll(DB, 2, "roll:2:502", 2) is None
+print("REFUNDS PASS")
+import season, district, control
+from collections import Counter
+from nft_art import preview_for
+
+assert Counter(map(season.final, range(100))) == dict(watch=60, skull=30, pepe=10)
+for k in season.PRIZES:
+    assert preview_for("winter" + k).startswith(b"RIFF")
+for items in season.CASES.values():
+    assert len(items) == 10 and round(sum(i["weight"] for i in items), 5) == 100
+    for item in items:
+        assert preview_for(item["slug"]).startswith(b"RIFF")
+sql("UPDATE fp_chat_players SET xp=10000 WHERE uid=1")
+a = r.winter_mutate(1, ["fp", "takeall"])
+assert len(a[3]) == 4
+assert len(r.winter_state(1)["rewards"]) == 100
+assert not r.winter_mutate(1, ["fp", "claim", "100", "1"])[3]
+assert not r.winter_mutate(1, ["fp", "takeall"])[3]
+assert sql("SELECT count(*) FROM fp_chat_claims WHERE uid=1") == [(200,)]
+for k, n in (("cats", 15), ("peaches", 9), ("dogs", 9)):
+    assert sql("SELECT n FROM fp_chat_keys WHERE uid=1 AND tier=%s", (k,)) == [(n,)]
+    assert r.winter_mutate(1, ["fp", "redeem", k, n])[3]
+    assert not r.winter_mutate(1, ["fp", "redeem", k, n])[3]
+assert len(r.winter_state(1)["items"]) >= 7
+sql("INSERT INTO fp_chat_players(uid,xp) VALUES(4,10000)")
+sql("INSERT INTO users(user_id,balance,invested) VALUES(4,100000000000,10000000000)")
+assert not r.winter_mutate(4, ["fp", "claim", "100", "1"])[3]
+assert len(r.winter_mutate(4, ["fp", "takeall"])[3]) == 2
+assert sql("SELECT count(*) FROM fp_chat_claims WHERE uid=4") == [(100,)]
+print("SEASON PASS")
+with tg.transaction(DB) as c:
+    assert "Серия" in district.bonus(c, 4)
+    assert "уже" in district.bonus(c, 4)
+    district.career(c, 4, 1)
+    c.execute("UPDATE users SET bottles=75 WHERE user_id=4")
+    assert district.sell(c, 4, [75, 0, 0])[0] == 500000000
+    c.execute("SELECT bottles FROM users WHERE user_id=4")
+    assert c.fetchone()[0] == 25
+    c.execute(
+        "INSERT INTO user_companies(user_id,level,last_claim) VALUES(4,1,extract(epoch FROM now())-3600)"
+    )
+    district.execute(c, 4, ["нанять", 0])
+    district.execute(c, 4, ["нычка", 1])
+    assert district.capacity(c, 4)[0] == 2
+    c.execute("UPDATE savings SET due=now()")
+    assert "1 008 000 000" in district.collect(c, 1)
+    assert "Получено · 0" in district.collect(c, 1)
+    c.execute(
+        "INSERT INTO user_apartments(user_id,apartment_name,price) VALUES(4,'Test',10000000000) RETURNING id"
+    )
+    apt = c.fetchone()[0]
+    for k in ["ремонт", "аренда"]:
+        district.property_action(c, 4, k, apt)
+    c.execute("UPDATE property_detail SET rent_until=now()")
+    district.property_action(c, 4, "аренда", apt)
+    district.property_action(c, 4, "выставить", apt, 10**10)
+    c.execute("SELECT offer FROM property_detail WHERE id=%s", (apt,))
+    offer = c.fetchone()[0]
+    district.property_action(c, 1, "купить", apt, None, offer)
+    c.execute(
+        "INSERT INTO user_sims(user_id,number) VALUES(1,'11111111'),(4,'88888888') RETURNING id"
+    )
+    mine, theirs = [a for (a,) in c.fetchall()]
+    district.simtrade(c, 1, 4, mine, theirs, True)
+    c.execute("SELECT user_id FROM user_sims WHERE id=%s", (mine,))
+    assert c.fetchone()[0] == 4
+bot.accrue_companies()
+assert (
+    sql("SELECT earned_balance FROM user_companies WHERE user_id=4")[0][0] >= 105000000
+)
+with tg.transaction(DB) as c:
+    token = tg.intent(c, 1, "grant", [4, "balance", 500, ""])
+    tg_admin.award(c, 1, token, True)
+    c.execute("SELECT max(id) FROM staff_grants")
+    grant = c.fetchone()[0]
+with tg.transaction(DB) as c:
+    assert "отменена" in control.revoke(c, grant, 1)
+    _, buttons = control.staff(
+        c, 1, ["техработы", "1", "1ккк"], True, True, bot.operations
+    )
+    control.staff(c, 1, buttons[0][0][1].split(":")[1:], True, True, bot.operations)
+sql("UPDATE service_window SET ends=now()-interval '1 minute'")
+before = sql("SELECT balance FROM users WHERE user_id=4")[0][0]
+for _ in range(2):
+    control.tick(DB, bot.operations, 1)
+assert sql("SELECT balance FROM users WHERE user_id=4")[0][0] == before + 10**9
+assert not bot.operations.refresh()["maintenance"]
+with tg.transaction(DB) as c:
+    i = tg.intent(c, 1, "grant", [4, "balance", 500, ""])
+    tg_admin.award(c, 1, i, True)
+    c.execute("SELECT max(id) FROM staff_grants")
+    grant_id = c.fetchone()[0]
+sql("UPDATE users SET balance=balance-1 WHERE user_id=4")
+with tg.transaction(DB) as c:
+    try:
+        control.revoke(c, grant_id, 1)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("state changed")
+    district.reward_ref(c, 4, 10**9)
+    c.execute("SELECT refs FROM district WHERE uid=4")
+    assert c.fetchone()[0] == 10**9
+    c.execute("SELECT game_id FROM fp_identity WHERE uid=1")
+    assert bot.pass_admin.resolve_player(c, "#" + str(c.fetchone()[0]))[0] == 1
+print("DISTRICT AND ADMIN PASS")
+import progress_reset
+sql("UPDATE users SET is_creator=1,banned=1,custom_name='Test' WHERE user_id=2")
+sql("CREATE TABLE unrelated(user_id bigint)")
+sql("INSERT INTO unrelated VALUES (5)")
+sql("INSERT INTO game_metric_samples VALUES(123,1,1,1,5,1400,20)")
+people = sql("SELECT user_id,username,custom_name,banned,is_creator FROM users ORDER BY user_id")
+stats = bot.admin_economy()["players"]
+assert len(people) == stats
+assert sql("SELECT count(*) FROM fp_chat_items")[0][0]
+def verify_reset():
+    assert bot.admin_economy()["players"] == stats
+    assert sql("SELECT user_id,username,custom_name,banned,is_creator FROM users ORDER BY user_id")==people
+    assert sql("SELECT * FROM unrelated")==[(5,)]
+    assert sql("SELECT players FROM game_metric_samples WHERE bucket=123")==[(5,)]
+    assert sql("SELECT count(*) FROM users WHERE balance=10000 AND coins=0")==[(stats,)]
+    for t in progress_reset.CLEAR:
+        if sql("SELECT to_regclass(%s)",(t,))[0][0]:
+            assert not sql("SELECT 1 FROM "+t+" LIMIT 1"),t
+# Verify recovery after a committed reset in this isolated, in-memory database.
+with tg.transaction(DB) as c:
+    count, snapshot, tables=progress_reset.reset(c)
+verify_reset()
+with tg.transaction(DB) as c:
+    for t in tables:
+        if t=="users":
+            names=','.join(f'{k}=b.{k}' for k in progress_reset.DEFAULTS if k not in ('level','xp'))
+            c.execute(f"UPDATE users u SET {names} FROM {snapshot}.users b WHERE b.user_id=u.user_id")
+        else:
+            c.execute('DELETE FROM '+t)
+    for t in reversed(tables):
+        if t!='users':
+            c.execute(f'INSERT INTO {t} SELECT * FROM {snapshot}.{t}')
+        c.execute(f'SELECT EXISTS((TABLE {t} EXCEPT ALL TABLE {snapshot}.{t}) UNION ALL (TABLE {snapshot}.{t} EXCEPT ALL TABLE {t}))')
+        assert not c.fetchone()[0], t
+print("RESTORE PASS",len(tables))
+# Verify forced rollback including the snapshot schema.
+try:
+    with tg.transaction(DB) as c:
+        _, failed_copy, _=progress_reset.reset(c)
+        raise RuntimeError("rollback test")
+except RuntimeError as exc:
+    assert str(exc)=="rollback test"
+assert sql("SELECT to_regnamespace(%s)",(failed_copy,))==[(None,)]
+assert sql("SELECT 1 FROM fp_chat_items LIMIT 1")
+assert bot.run_owner_reset(1)[0]==stats
+verify_reset()
+print("RESET PASS", stats, bot.admin_economy()["players"])
+
+p.stdin.close()
+assert p.wait(timeout=40)==0
+print("RESTART AND ROLES PASS")

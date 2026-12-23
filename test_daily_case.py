@@ -89,7 +89,7 @@ class FreeCaseTests(unittest.TestCase):
     def test_actual_mint_path_uses_no_keys_and_rolls_back_reservation(self):
         with sqlite3.connect(":memory:") as db:
             db.executescript(dc.SCHEMA+"""
-                CREATE TABLE fp_case_settings(id INTEGER PRIMARY KEY,revision INTEGER,definitions TEXT);
+                CREATE TABLE fp_case_luck(id INTEGER PRIMARY KEY,multiplier INTEGER,expires INTEGER); CREATE TABLE fp_case_settings(id INTEGER PRIMARY KEY,revision INTEGER,definitions TEXT);
                 INSERT INTO fp_case_settings VALUES(1,0,'{}');
                 CREATE TABLE users(user_id BIGINT PRIMARY KEY,banned INTEGER);
                 INSERT INTO users VALUES(1,0),(2,1);

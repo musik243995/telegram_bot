@@ -101,17 +101,11 @@ class AdminHelpTests(unittest.TestCase):
 
     def test_global_reset_is_owner_only_private_and_fail_closed(self):
         accesses=[]
-        class DB:
-            def cursor(self):return object()
-            def commit(self):pass
-            def rollback(self):pass
-            def close(self):pass
-        def db():
+        import progress_reset
+        def fake_reset(actor):
             accesses.append("db")
-            return DB()
-        # Mock the destructive function; no database or real player can be touched.
-        self.env.update(get_db=db,reset_all_players_progress=lambda cursor:(0,[]),
-                        admin_tx_audit=lambda *args:None)
+            return 7, "test_backup"
+        self.env.update(progress_reset=progress_reset,asyncio=asyncio,run_owner_reset=fake_reset)
         async def run():
             action=self.env["admin_reset_all_players"]
             with patch.dict(os.environ,{"FLIPPY_OWNER_ID":"10"}):
@@ -126,6 +120,15 @@ class AdminHelpTests(unittest.TestCase):
                 self.assertIn("Если точно уверен",owner.answers[0][0])
                 self.assertEqual(accesses,[])
                 owner.text="обнулить всех ОБНУЛИТЬ ВСЕХ"
+                await action(owner)
+                self.assertEqual(accesses,[])
+                owner.text="обнулить всех"
+                await action(owner)
+                for _ in range(2):
+                    owner.text=re.search(r"<code>([^<]+)</code>",owner.answers[-1][0]).group(1)
+                    self.assertEqual(accesses,[])
+                    await action(owner)
+                self.assertIn("7 → 7",owner.answers[-1][0])
                 await action(owner)
                 self.assertEqual(accesses,["db"])
             with patch.dict(os.environ,{"FLIPPY_OWNER_ID":""}):

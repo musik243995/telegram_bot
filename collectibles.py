@@ -14,11 +14,11 @@ ALBUM_XP = dict(zip(("common", "rare", "epic", "legendary", "secret", "winter", 
 def parse_price(value):
     """Accept integer amounts and familiar game shorthand, without floats."""
     raw = str(value).strip().lower().replace(" ", "").replace(",", ".")
-    m = re.fullmatch(r"([0-9]{1,16}(?:\.[0-9]{1,6})?)(кккк|ккк|кк|к|tr|b|m|k|м)?", raw)
+    m = re.fullmatch(r"([0-9]{1,16}(?:\.[0-9]{1,6})?)(кккк|ккк|кк|к|tr|т|t|b|m|k|м)?", raw)
     if not m:
         return None
     scales = {"к": 1000, "k": 1000, "кк": 10**6, "m": 10**6, "м": 10**6,
-              "ккк": 10**9, "b": 10**9, "кккк": 10**12, "tr": 10**12}
+              "ккк": 10**9, "b": 10**9, "кккк": 10**12, "tr": 10**12, "т": 10**12,"t":10**12}
     try:
         n = Decimal(m[1]) * scales.get(m[2], 1)
         return int(n) if 1 <= n <= MAX_PRICE and n == n.to_integral_value() else None

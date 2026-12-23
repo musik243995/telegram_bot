@@ -31,6 +31,7 @@ class Message:
     def __init__(self,uid=10,username="admin_one",name="Админ",text=""):
         self.from_user=SimpleNamespace(id=uid,username=username,full_name=name)
         self.bot=FakeBot();self.answers=[];self.text=text;self.reply_to_message=None
+        self.chat=SimpleNamespace(id=uid,type="private");self.message_id=1
     async def answer(self,text,**kwargs):self.answers.append((text,kwargs))
 
 
@@ -88,37 +89,47 @@ class TransferTests(unittest.TestCase):
         self.assertEqual(label(7,"Игрок",None),"Игрок (ID 7)")
 
     def test_real_transfer_handler_formats_direct_and_reply_success_and_admin_alert(self):
+        import datetime
+        import tg_core as tg
+        messages=[];logs=[]
         class Cursor:
-            def execute(self,sql,args=()):pass
-            def fetchone(self):return (2,"Получатель","target_user")
-            def fetchall(self):return [(1,10000),(2,0)]
+            def execute(self,sql,args=()):
+                self.sql=sql
+                if "INSERT INTO tg_mail" in sql:messages.append(args)
+                if "INSERT INTO user_logs" in sql:logs.append(args)
+            def fetchone(self):
+                if "SELECT id FROM game_transfer_log" in self.sql:return None
+                if "SELECT id,at" in self.sql:return (1,datetime.datetime.now(datetime.timezone.utc))
+                return (9900,)
+            def fetchall(self):
+                if "game_ops_transfer_blocks" in self.sql:return []
+                if "LOWER(username)" in self.sql:return [(2,"target_user")]
+                return [(1,10000,"sender",None,0),(2,0,"target_user","Получатель",0)]
         class DB:
             def __enter__(self):return self
             def __exit__(self,*args):pass
             def cursor(self):return Cursor()
             def commit(self):pass
+            def rollback(self):pass
         async def allowed(*args):return True
-        fake_bot=FakeBot();logs=[]
-        env=extract("bot.py",{"transfer_recipient_label","transfer_money"},
-            dict(ADMIN_IDS=[99],operations=SimpleNamespace(allowed=lambda *args:True,ready=True),check_ban_and_register=allowed,
-                 restricted_transfer=lambda *args:None,
-                 get_db=DB,parse_sum=int,dashboard=SimpleNamespace(ready=False),log_user_action=lambda *args:logs.append(args),
-                 BIG_TRANSFER_THRESHOLD=1,bot=fake_bot))
+        env=extract("bot.py",{"transfer_money"},dict(tg=tg,asyncio=asyncio,get_db=DB,parse_sum=int,check_ban_and_register=allowed))
         async def run():
             direct=Message(1,"sender","Sender","пер @target_user 100")
             await env["transfer_money"](direct)
             self.assertIn("Получатель (@target_user)",direct.answers[0][0])
-            self.assertIn("Получатель (@target_user)",fake_bot.sent[-1][1])
+            self.assertIn("Получатель (@target_user)",messages[-1][1])
+            self.assertEqual(messages[-1][0],99)
+            self.assertIn("9 900",direct.answers[0][0])
             reply=Message(1,"sender","Sender","пер 100")
             reply.reply_to_message=SimpleNamespace(from_user=SimpleNamespace(id=2,username="reply_target",full_name="Получатель"))
             await env["transfer_money"](reply)
             self.assertIn("@reply_target",reply.answers[0][0])
-            self.assertIn("@reply_target",fake_bot.sent[-1][1])
-            self.assertEqual(logs[-1][1],"reply_target")
+            self.assertIn("@reply_target",messages[-1][1])
+            self.assertEqual(logs[-1][4],"reply_target")
             reply.reply_to_message.from_user.username=None
             await env["transfer_money"](reply)
             self.assertIn("ID 2",reply.answers[-1][0])
-        with patch.dict(sys.modules,{"flippy_chat":SimpleNamespace(record_progress=lambda *args:None)}):
+        with patch.object(tg,"ALERT_LIMIT",1),patch.object(tg,"ALERT_ADMINS",[99]),patch.object(tg,"record_transfer"):
             asyncio.run(run())
 
 
