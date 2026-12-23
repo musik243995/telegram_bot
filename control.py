@@ -491,8 +491,50 @@ def check(u, key, ops):
         raise ValueError("Механика временно недоступна.")
 
 
+def install_maintenance(dp, admins, active):
+    # Use the real command filters. Ignore free-form FSM replies and keep the
+    # stored state intact for when the game reopens.
+    notices = {}
+    next_cleanup = 0.0
+
+    @dp.message.outer_middleware()
+    async def paused_message(handler, event, data):
+        if not active():
+            notices.clear()
+        elif not event.from_user or event.from_user.id not in admins:
+            if not event.text or not event.from_user or event.from_user.is_bot:
+                return
+            data["game_paused"] = True
+            data["raw_state"] = None
+        return await handler(event, data)
+
+    @dp.message.middleware()
+    async def matched_command(handler, event, data):
+        nonlocal next_cleanup
+        if not data.get("game_paused"):
+            return await handler(event, data)
+        now = time.monotonic()
+        if now >= next_cleanup:
+            for chat_id in [k for k, end in notices.items() if end <= now]:
+                del notices[chat_id]
+            next_cleanup = now + 60
+        chat_id = event.chat.id
+        if notices.get(chat_id, 0) <= now:
+            notices[chat_id] = now + (10 if event.chat.type == "private" else 30)
+            await event.answer("🛠 Ведутся технические работы." + remaining())
+        return
+
+    @dp.callback_query.outer_middleware()
+    async def paused_button(handler, event, data):
+        if active() and event.from_user.id not in admins:
+            return await event.answer("Ведутся технические работы." + remaining(), show_alert=True)
+        return await handler(event, data)
+
+
 def install(dp, db, run, admins, owner, ops):
     async def correct(handler, event, data):
+        if data.get("game_paused"):
+            return await handler(event, data)
         text = (event.text or "").strip().casefold()
         if not text:
             return await handler(event, data)

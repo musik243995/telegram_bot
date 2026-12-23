@@ -5409,16 +5409,6 @@ async def main():
     operations.personal_block=control.blocked
     await tg.startup(lambda:control.init(get_db))
     db_ready.set()
-    async def maintenance_guard(handler,event,data):
-        u=getattr(event,"from_user",None)
-        if maintenance_active() and u and u.id not in ADMIN_IDS:
-            if isinstance(event,CallbackQuery):
-                await event.answer("Ведутся технические работы."+control.remaining(),show_alert=True)
-            else:
-                await event.answer("🛠 Ведутся технические работы."+control.remaining())
-            return
-        return await handler(event,data)
-
     async def activity_guard(handler,event,data):
         u=getattr(event,"from_user",None)
         if not u or u.is_bot:return await handler(event,data)
@@ -5475,8 +5465,7 @@ async def main():
 
     dp.message.outer_middleware(performance_guard)
     dp.callback_query.outer_middleware(performance_guard)
-    dp.message.outer_middleware(maintenance_guard)
-    dp.callback_query.outer_middleware(maintenance_guard)
+    control.install_maintenance(dp, ADMIN_IDS, maintenance_active)
     gate=tg.InputGate()
     bot.session.middleware(gate.capture)
     bot.session.middleware(control.display)

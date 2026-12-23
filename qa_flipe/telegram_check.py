@@ -3,12 +3,14 @@ import datetime as dt
 import json
 import os
 import subprocess
+import secrets
 import sys
 import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-os.environ.update(BOT_TOKEN="100000:abc", DATABASE_URL="invalid")
+# Always use a disposable, locally generated placeholder for the mocked session.
+os.environ.update(BOT_TOKEN=f"0:{secrets.token_hex(8)}", DATABASE_URL="invalid", FLIPE_ADMIN_IDS="1")
 import bot
 import flippy_chat
 import tg_admin
@@ -162,6 +164,7 @@ async def run():
     bot.owner_nft_service.init_cases=r.winter_initialize
     bot.hub.get_db=DB
     bot.hub.initialize()
+    bot.control.install_maintenance(dp, bot.ADMIN_IDS, bot.maintenance_active)
     gate = tg.InputGate()
     dp.callback_query.middleware(gate)
     dp.message.middleware(gate)
@@ -401,7 +404,36 @@ async def run():
     await dispatch("/transfer_blocks", "блокировки")
     await dispatch("/transfer_unblock @two", "снята")
     await dispatch("/tech_on", "ВКЛЮЧЕН")
+    async def paused(text, uid, cid, expected=False):
+        before = len(replies)
+        mid = 9000 + before
+        message = Message(message_id=mid, chat=dict(id=cid,type="supergroup" if cid<0 else "private"),
+                          from_user=dict(id=uid,is_bot=False,first_name="QA"),text=text,date=int(time.time()))
+        await dp.feed_update(b,Update(update_id=mid,message=message))
+        assert len(replies)==before+int(expected), (text, len(replies)-before)
+        if expected:
+            assert "технические работы" in replies[-1].text
+        return message
+
+    assert bot.maintenance_active()
+    for cid in (-55,2):
+        for text in ("привет","я сегодня дома","баланс сил","профил","/unknown",None):
+            await paused(text,2,cid)
+        msg=await paused("я",2,cid,True)
+        await paused("баланс",2,cid)
+    await paused("я",3,-55)
+    await paused("топ койн",3,-56,True)
+    await paused("/start",3,3,True)
+    await paused("🎒 Инвентарь",4,4,True)
+    old_acks=len(acks)
+    before=len(replies)
+    await dp.feed_update(b,Update(update_id=9900,callback_query=CallbackQuery(
+        id="maintenance",from_user=msg.from_user,message=msg,chat_instance="1",data="fp:daily")))
+    assert len(acks)==old_acks+1 and len(replies)==before
+    await dispatch("я", "ПРОФИЛЬ")
     await dispatch("/tech_off", "ВЫКЛЮЧЕН")
+    assert not bot.maintenance_active()
+    print("MAINTENANCE FILTER PASS")
     await dispatch("помочь админу", "ПОМОЩЬ")
     await dispatch("/admin_help", "ПОМОЩЬ")
     await dispatch("/nftme", "Выдать NFT себе")
@@ -617,7 +649,6 @@ print("BALANCE CASES AND TICKETS PASS")
 
 import winter_plus as wp
 from unittest.mock import patch
-import secrets
 def play31(op, **opts):
     sql("UPDATE tg_once SET at=now()-interval '3 seconds' WHERE uid=77")
     return r.plus(77,dict(op=op,**opts))
