@@ -35,11 +35,13 @@ THEMES = {
     "night": ("Космос", "🌙"), "emerald": ("Изумрудный", "💚"),
 }
 FRAMES = {
+    "frost": ("Полярная корона", "❄️"),
     "classic": ("Классическая", "◈"), "ice": ("Кристальная", "❄️"),
     "gold": ("Золотая", "👑"), "aurora": ("Неоновая", "✨"),
     "ruby": ("Рубиновая", "💎"), "night": ("Звёздная", "🌙"),
 }
 TITLES = {
+    "champion": ("Чемпион зимы", 0),
     "auto": ("Автоматический", 0), "none": ("Без титула", 0),
     "novice": ("Начинающий коллекционер", 0), "explorer": ("Исследователь", 0),
     "winter": ("Зимний путешественник", 0), "collector": ("Коллекционер", 1),
@@ -74,23 +76,23 @@ def trait_text(traits):
             f"🎨 Оттенок: {traits['shade']}\nID: {traits['code']}"+rarity_text(traits))
 
 
-def style_options(completed):
+def style_options(completed, finished=False):
     return {
         "theme":[dict(id=k,label=v[0],icon=v[1],unlocked=True) for k,v in THEMES.items()],
-        "frame":[dict(id=k,label=v[0],icon=v[1],unlocked=True) for k,v in FRAMES.items()],
-        "title":[dict(id=k,label=v[0],required=v[1],unlocked=completed>=v[1]) for k,v in TITLES.items()],
+        "frame":[dict(id=k,label=v[0],icon=v[1],unlocked=True) for k,v in FRAMES.items() if finished or k!="frost"],
+        "title":[dict(id=k,label=v[0],required=v[1],unlocked=completed>=v[1]) for k,v in TITLES.items() if finished or k!="champion"],
     }
 
 
-def style_state(row, completed, automatic_title):
+def style_state(row, completed, automatic_title, finished=False):
     theme,frame,title = row or DEFAULT_STYLE
     theme = theme if theme in THEMES else DEFAULT_STYLE[0]
-    frame = frame if frame in FRAMES else DEFAULT_STYLE[1]
-    title = title if title in TITLES and completed>=TITLES[title][1] else "auto"
+    frame = frame if frame in FRAMES and (finished or frame!="frost") else DEFAULT_STYLE[1]
+    title = title if title in TITLES and (finished or title!="champion") and completed>=TITLES[title][1] else "auto"
     return dict(theme=theme,frame=frame,title=title,theme_name=THEMES[theme][0],
                 theme_icon=THEMES[theme][1],frame_name=FRAMES[frame][0],frame_icon=FRAMES[frame][1],
                 display_title=automatic_title if title=="auto" else "" if title=="none" else TITLES[title][0],
-                options=style_options(completed))
+                options=style_options(completed,finished))
 
 
 def change_style(c,u,kind,value):
@@ -101,7 +103,12 @@ def change_style(c,u,kind,value):
         completed=c.fetchone()[0]
     else:
         completed=0
-    choices=style_options(completed)[kind]
+    finished=False
+    if (kind,value) in (("frame","frost"),("title","champion")):
+        c.execute("SELECT 1 FROM fp_chat_players WHERE uid=%s AND xp>=10000",(u,))
+        finished=bool(c.fetchone())
+        if not finished:return "Достигните 100-го уровня Флипи-пасса."
+    choices=style_options(completed,finished)[kind]
     choice=next((o for o in choices if o["id"]==value),None)
     if not choice or not choice["unlocked"]:
         return "Оформление недоступно или титул ещё не открыт."

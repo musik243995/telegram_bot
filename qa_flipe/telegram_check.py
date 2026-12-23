@@ -175,6 +175,8 @@ async def run():
     dp.include_router(r)
     dp.include_router(bot.router)
     b = bot.bot
+    from types import SimpleNamespace
+    b._me = SimpleNamespace(id=b.id,username="FlipeTestBot",active_usernames=[])
     b.session.middleware(gate.capture)
     user = dict(id=1, is_bot=False, first_name="Муслим", username="one")
     chat = dict(id=1, type="private")
@@ -251,6 +253,9 @@ async def run():
     await dispatch("me:stats", "СТАТИСТИКА", True)
     await dispatch("pay:history", "ПЕРЕВОДЫ", True)
     await dispatch("пасс", "50/100")
+    for page in range(10,20):
+        await dispatch(f"fp:page:{page}",f"Награды {page*5+1}–{page*5+5}",True)
+    assert "Сюрприз" in replies[-1].text and "Spectrum" not in replies[-1].text
     await dispatch("fp:quests", "ЗАДАНИЯ", True)
     await dispatch("fp:current", "50/100", True)
     await dispatch("fp:calendar", "КАЛЕНДАРЬ", True)
@@ -370,6 +375,9 @@ async def run():
     await dispatch("админ")
     await dispatch("mg:search", "Telegram ID", True)
     await dispatch("/unban 2", "разбанен")
+    await dispatch("/ban@FlipeTestBot 2","заблокирован")
+    await dispatch("/unban@FlipeTestBot @two","разбанен")
+    assert sql("SELECT banned FROM users WHERE user_id=2")==[(0,)]
     await dispatch("разбан", "ответьте")
     reply = Message(message_id=71,chat=chat,date=int(time.time()),from_user=dict(id=2,is_bot=False,first_name="Two"))
     await dispatch("бан", "заблокирован", reply=reply)
@@ -484,7 +492,16 @@ for items in season.CASES.values():
     assert len(items) == 10 and round(sum(i["weight"] for i in items), 5) == 100
     for item in items:
         assert preview_for(item["slug"]).startswith(b"RIFF")
-sql("UPDATE fp_chat_players SET xp=10000 WHERE uid=1")
+from cosmetic_style import change_style
+for xp in (9999,10000):
+    sql(f"UPDATE fp_chat_players SET xp={xp} WHERE uid=1")
+    with tg.transaction(DB) as c:
+        for kind,value in (("title","champion"),("frame","frost")):
+            result=change_style(c,1,kind,value)
+            assert ("Сохранено" if xp==10000 else "Достигните") in result
+style=r.winter_state(1)["profile"]["style"]
+assert style["display_title"]=="Чемпион зимы" and style["frame"]=="frost"
+print("LEVEL 100 COSMETICS PASS")
 a = r.winter_mutate(1, ["fp", "takeall"])
 assert len(a[3]) == 4
 assert len(r.winter_state(1)["rewards"]) == 100

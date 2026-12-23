@@ -1,6 +1,7 @@
 """Role-checked private administration."""
 
 from aiogram import F
+from aiogram.filters import Command
 from aiogram.fsm.state import State, StatesGroup
 
 import case_catalog as cc
@@ -82,6 +83,23 @@ def award(c, actor, k, owner):
 
 
 def install(router, db, run, admins, owner, monitor, operations):
+    moderation = Command("ban", "unban", ignore_case=True)
+
+    @router.message.outer_middleware()
+    async def addressed_moderation(handler, event, data):
+        # Let the existing permission checks, target resolver and audit handler
+        # process group commands addressed to this bot only.
+        if (event.text or "").lower().startswith(("/ban@", "/unban@")):
+            parsed = await moderation(event, data["bot"])
+            if parsed:
+                command = parsed["command"]
+                text = "/" + command.command.lower()
+                if command.args:
+                    text += " " + command.args
+                event = event.model_copy(update={"text": text})
+        return await handler(event, data)
+
+
     back = [[("‹ Админ-панель", "admin_back")]]
 
     def read(actor, op, *args):

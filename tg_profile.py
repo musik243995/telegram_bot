@@ -25,7 +25,8 @@ def profile(db, u, fallback, toggle=False):
             """SELECT coalesce(nullif(custom_name,''),nullif(username,''),%s),coalesce(balance,0),
           coalesce(coins,0),s.theme,s.frame,s.title,f.name,f.serial,g.game_id,
           (now() AT TIME ZONE 'UTC')::date-h.joined+1,h.exact,h.card,coalesce(ref_count,0),is_creator,
-          ARRAY(SELECT tier FROM fp_album_claims WHERE uid=u.user_id)
+          ARRAY(SELECT tier FROM fp_album_claims WHERE uid=u.user_id),
+          EXISTS(SELECT 1 FROM fp_chat_players WHERE uid=u.user_id AND xp>=10000)
           FROM users u LEFT JOIN fp_profile_style s ON s.uid=u.user_id
           LEFT JOIN fp_profiles p ON p.uid=u.user_id
           LEFT JOIN fp_chat_items f ON f.id=p.favorite_id AND f.uid=u.user_id AND NOT f.sold
@@ -52,6 +53,7 @@ def profile(db, u, fallback, toggle=False):
             refs,
             creator,
             claimed,
+            finished,
         ) = row
         if days is None:
             c.execute(
@@ -76,7 +78,7 @@ def profile(db, u, fallback, toggle=False):
             cc.album_catalog(defs, [i["tier"] for i in items], claimed), items, claimed, cc.xp_for(defs)
         )
         style = style_state(
-            (theme, frame, title) if theme else None, len(claimed), profile_title(albums)
+            (theme, frame, title) if theme else None, len(claimed), profile_title(albums), finished
         )
         return dict(
             name=name[:48],
@@ -142,6 +144,7 @@ COLORS = dict(
     emerald="#4be294",
     gold="#ffc367",
     classic="#edf6ff",
+    frost="#7dfbff",
 )
 
 

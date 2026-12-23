@@ -1,5 +1,19 @@
 const vm=require('vm'),fs=require('fs'),assert=require('assert/strict');
 const html=fs.readFileSync('index.html','utf8'),script=html.slice(html.indexOf('// Collectibles use the same inventory'),html.indexOf('// Initialize once, after the collectible UI functions are installed.'));
+{
+ const body={}, sandbox={nftEsc:String,requestAnimationFrame:()=>{}};
+ vm.runInNewContext(html.slice(html.indexOf('function seasonView('),html.indexOf('function seasonPrize(')),sandbox);
+ const pass={xp:9900,season_end:0,claims:[],premium:true,ticket_names:{},rewards:Array.from({length:100},()=>['1 000 000 000 ¢','2 000 000 000 ¢']),final_odds:'Spectrum'};
+ pass.rewards[99]=['Bronze','Автокейс'];
+ for(const [xp,claimed,label] of [[9900,false,'Сюрприз'],[10000,false,'Забрать'],[10000,true,'Получено']]){
+  sandbox.seasonView({...pass,xp,claims:claimed?[[100,true]]:[]},body);
+  assert.equal((body.innerHTML.match(/class="track-tile /g)||[]).length,100);
+  assert.doesNotMatch(body.innerHTML,/Автокейс|автоматическое открытие|Spectrum|winterpepe/);
+  assert.ok(body.innerHTML.endsWith(label+'</button></section></div>'));
+  assert.match(body.innerHTML,/1 млрд ¢/);
+  assert.equal(body.innerHTML.includes('<button  onclick="winterAct({op:\'claim\',level:100,premium:true})'),xp===10000&&!claimed);
+ }
+}
 const base={id:1,slug:'star',name:'Звезда',tier:'common',serial:1,price:1000,background:'Золотой',traits:{colors:['#aa2211','#332211'],accent:'#aa2211',effect_id:'halo',pattern_id:'stars',background:'Золотой',effect:'Ореол',pattern:'Звёзды',shade:'Золото',code:'AABBCC'}};
 const state={items:[base],labels:{common:'Обычный'},catalog:{common:[base]},keys:{common:1},profile:{title:'Игрок',style:{theme:'ice',frame:'gold',theme_icon:'❄️'},display_name:'Игрок',balance:1200,coins:3,nft_count:1,nft_value:1000,unique_count:1,catalog_count:10,referrals:0,favorite:base},notifications:[]};
 const publicProfile={id:'123',display_name:'<Игрок>',title:'Титул',style:state.profile.style,nft_count:1,unique_count:1,catalog_count:10,nft_value:'1000',favorite:base};

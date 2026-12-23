@@ -495,12 +495,13 @@
 .free-case-summary{display:grid;gap:8px;margin:8px 0 16px;padding:18px;border:1px solid #e9c87570;border-radius:20px;background:linear-gradient(145deg,#493921,#1a2737);color:#fff}.free-case-summary>span{font-size:14px;color:#f9d99a}.free-case-summary>strong{font-size:36px;line-height:1.1}.free-case-summary>small{color:#d5c8b4;font-size:12px}.free-case-summary .nft-progress span{background:linear-gradient(90deg,#dba34a,#fff0a6)}.winter-main-card.free-case-tile{border-color:#efca746e;background:radial-gradient(ellipse at top,#59422b75,transparent 70%),linear-gradient(145deg,#283548,#161e30)}.wc.free-jackpot{border:1px solid #e6bf6d;background:radial-gradient(ellipse at top,#65523177,#1a172b)}.nft-rarity.nft-dailyfree{background:#a97f353b;color:#ffe1a1;border-color:#e6bf6d75}
 </style>
 <style>
-#seasonTrack{display:flex;position:relative;gap:8px;padding:14px 6px;overflow-x:auto;scroll-snap-type:x proximity}
-.track-tile{flex:0 0 132px;display:grid;grid-template-rows:114px 32px 114px;text-align:center;align-items:stretch;scroll-snap-align:center}
-.track-tile b{background:#123556;color:#cdfcff;line-height:32px}
-#seasonTrack button,.season-prize button{border-radius:16px;background:linear-gradient(140deg,#24659b,#132544);border:1px solid #79deff;color:white;white-space:normal;font-weight:700;padding:8px}
-#seasonTrack button:last-child{background:linear-gradient(145deg,#743f79,#31204c);border-color:#e9abff}
-.track-art{width:48px!important;height:48px!important;display:block;margin:0 auto 4px;object-fit:contain}#seasonTrack .prize button{font-size:13px;padding:4px;border:2px solid #ffd57f}
+#seasonTrack{display:flex;position:relative;gap:6px;padding:10px 4px;overflow-x:auto;scroll-snap-type:x proximity}
+.track-tile{flex:0 0 clamp(94px,26vw,108px);min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(84px,auto) 26px minmax(84px,auto);text-align:center;align-items:stretch;scroll-snap-align:center}
+.track-tile b{background:#123556;color:#cdfcff;line-height:26px;font-size:13px}
+#winter-panel #seasonTrack button,.season-prize button{border-radius:16px;background:linear-gradient(140deg,#24659b,#132544);border:1px solid #79deff;color:white;white-space:normal;font-weight:700;padding:8px}
+#winter-panel #seasonTrack button:last-child{background:linear-gradient(145deg,#743f79,#31204c);border-color:#e9abff}
+#winter-panel #seasonTrack button{min-width:0;width:100%;padding:5px 3px;font-size:12px;line-height:1.2;border-radius:12px;overflow-wrap:anywhere}
+.track-art{width:32px!important;height:32px!important;display:block;margin:0 auto 4px;object-fit:contain}#winter-panel #seasonTrack .prize button{padding:4px 2px;border:2px solid #ffd57f}
 #seasonTrack button:disabled{opacity:.66}
 .season-prize{background:#101936;border:1px solid #cbeaff;border-radius:24px;color:white;width:min(86vw,360px);white-space:pre-line;text-align:center}
 .season-prize::backdrop{background:#061126d9}
@@ -2931,15 +2932,14 @@ function seasonView(s,b){
         const n=i+1;
         const cells=r.map((v,p)=>{
             const done=s.claims.some(c=>c[0]===n&&c[1]===!!p);
-            const img=n===90?(p?'wintercap':'winterring'):n===100?(p?'winterpepe':'wintercup'):null;
+            const img=n===90?(p?'wintercap':'winterring'):n===100&&!p?'wintercup':null;
             const art=img?'<img alt="" class="track-art" src="/winter-image/'+img+'">':'';
-            return '<button '+(done||lv<n||p&&!s.premium?'disabled':'')+' onclick="winterAct({op:\'claim\',level:'+n+',premium:'+!!p+'})">'+art+(img?'':p?'👑 ':'❄️ ')+(done?'✓ ':'')+nftEsc(v)+'</button>';
+            return '<button '+(done||lv<n||p&&!s.premium?'disabled':'')+' onclick="winterAct({op:\'claim\',level:'+n+',premium:'+!!p+'})">'+art+(img?'':p?'👑 ':'❄️ ')+(done?'✓ ':'')+(n===100&&p?(done?'Получено':lv===100&&s.premium?'Забрать':'Сюрприз'):nftEsc(v).replace(/(\d+) 000 000 000 ¢$/,'$1 млрд ¢'))+'</button>';
         });
         return '<section class="track-tile '+(n%10?'':'prize')+'">'+cells[0]+'<b>'+n+'</b>'+cells[1]+'</section>';
     });
     b.innerHTML='<div class="wc">❄️ Зима · '+days+' дн. · '+(lv===100?'Финиш':(100-s.xp%100)+' XP до уровня')+'<p><button onclick="winterAct({op:\'takeall\'})">Забрать всё</button></p></div><div id="seasonTrack">'+tiles.join('')+'</div>'+
-        Object.entries(s.ticket_names).filter(([k])=>s.keys[k]>0).map(([k,name])=>'<button onclick="winterAct({op:\'redeem\',tier:\''+k+'\',remaining:'+s.keys[k]+'})">🎟 '+nftEsc(name)+' · открыть 1 из '+s.keys[k]+'</button>').join('')+
-        '<div class="wc" style="white-space:pre-line">👑 Уровень 100 · автоматическое открытие<div style="display:flex;justify-content:center;gap:6px;margin:12px 0">'+['watch','skull','pepe'].map(k=>'<img width="68" height="68" style="border-radius:18px" class="rainbow-gift" src="/winter-image/winter'+k+'" alt="">').join('')+'</div>'+nftEsc(s.final_odds)+'</div>';
+        Object.entries(s.ticket_names).filter(([k])=>s.keys[k]>0).map(([k,name])=>'<button onclick="winterAct({op:\'redeem\',tier:\''+k+'\',remaining:'+s.keys[k]+'})">🎟 '+nftEsc(name)+' · открыть 1 из '+s.keys[k]+'</button>').join('');
     requestAnimationFrame(()=>{const el=we('seasonTrack');if(el)el.scrollLeft=el.children[Math.max(0,lv-1)].offsetLeft-12});
 }
 function seasonPrize(j){
@@ -4338,6 +4338,9 @@ document.addEventListener('visibilitychange',()=>{document.body.classList.toggle
 #section-profile[data-profile-theme] .nft-profile-stats>div{background:var(--profile-b);border-color:var(--profile-a)}
 [data-profile-frame]{border:3px solid #acd1e6!important;box-shadow:0 0 0 2px #09294255}
 [data-profile-frame="ice"]{border-color:#b4f3ff!important;box-shadow:0 0 9px #a4e6ff,0 0 0 3px #407f9b}
+[data-profile-frame="frost"]{border:2px solid #acffff!important;box-shadow:0 0 0 3px #317bb6,0 0 14px #49dfff}
+@media(prefers-reduced-motion:no-preference){[data-profile-frame="frost"]{animation:frostCrown 2.8s ease-in-out infinite alternate}}
+@keyframes frostCrown{to{box-shadow:0 0 0 3px #967cff,0 0 20px #c598ff,inset 0 0 8px #c1fcff}}
 [data-profile-frame="gold"]{border-color:#ffe194!important;box-shadow:0 0 9px #ffcc5c,0 0 0 3px #936f29}
 [data-profile-frame="aurora"]{border-color:#8effdb!important;box-shadow:0 0 12px #51ffd8,0 0 0 3px #4b6c98}
 [data-profile-frame="ruby"]{border-color:#ff9bce!important;box-shadow:0 0 10px #e35eac,0 0 0 3px #9b3d7c}

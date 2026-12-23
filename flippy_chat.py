@@ -283,6 +283,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     def key_count(l,paid):
         return (7 if paid else 3) if l==50 else (3 if paid else 1)
     def reward(l,p):
+        if l==100 and p:return "🎁 Сюрприз"
         if l>=60 and not l%10:return season.special(l,p)
         return (LABELS[TIERS[l//10-1]]+" ×"+str(key_count(l,p))) if l%10==0 else money(cash(l,p))+" ¢"
     def pass_data(u):
@@ -310,7 +311,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             for l in levels:
                 status="✅" if (l,paid) in claimed else "🔒" if l>lv or (paid and not p) else "🎁"
                 value=("🔑×"+str(key_count(l,paid))) if l%10==0 else str(cash(l,paid)//1000000000)+"ккк"
-                if l>=60 and not l%10:value=season.special(l,paid).split()[0]
+                if l>=60 and not l%10:value=reward(l,paid).split()[0]
                 row.append((f"{status}{str(l)+'·' if l%10==0 else ''}{value}",f"fp:claim:{l}:{int(paid)}"))
             rows.append(row)
         rows.append([("◀",f"fp:page:{max(0,page-1)}"),(f"{page+1}/20","fp:info"),("▶",f"fp:page:{min(19,page+1)}")])
@@ -329,7 +330,6 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         if levels[-1]>=60:
             l=levels[-1]
             msg+=f"\n\n{l} · 🆓 {reward(l,False)}\n👑 {reward(l,True)}"
-            if l==100:msg+="\n"+season.ODDS
         if notice:msg+="\n\n"+html_escape(notice)
         await market_replace(m,msg,rows,edit)
     @r.message(F.text.casefold().in_(["❄️ флипи-пасс","флипи-пасс","флипи пасс","пасс"]),F.chat.type=="private")
@@ -628,7 +628,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         row=c.fetchone()
         favorite=next((i for i in items if row and i["id"]==row[0]),None)
         complete=sum(a["claimed"] for a in album)
-        style=style_state(row[1:] if row and row[1] else None,complete,profile_title(album))
+        style=style_state(row[1:] if row and row[1] else None,complete,profile_title(album),xp>=10000)
         c.execute("SELECT COALESCE(balance,0),COALESCE(coins,0),custom_name,username,COALESCE(ref_count,0) FROM users WHERE user_id=%s",(u,))
         balance,coins,custom,username,refs=c.fetchone() or (0,0,None,None,0)
         profile=dict(game_id=identity.current(c,u),telegram_id=u,title=style["display_title"],style=style,favorite=favorite,
@@ -649,7 +649,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         # Read-only public projection. Never creates another player's pass row
         # or selects their financial fields, private inventory, or activity.
         with tx() as c:
-            c.execute("""SELECT u.custom_name,u.username,s.theme,s.frame,s.title
+            c.execute("""SELECT u.custom_name,u.username,s.theme,s.frame,s.title,
+                EXISTS(SELECT 1 FROM fp_chat_players WHERE uid=u.user_id AND xp>=10000)
                 FROM users u LEFT JOIN fp_profile_style s ON s.uid=u.user_id
                 WHERE u.user_id=%s AND COALESCE(u.banned,0)=0""",(u,))
             row=c.fetchone()
@@ -661,7 +662,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             definitions=cc.snapshot(c)[1]
             c.execute("SELECT DISTINCT tier FROM fp_chat_items WHERE uid=%s AND NOT sold",(u,))
             collection_catalog=cc.album_catalog(definitions,(x[0] for x in c.fetchall()),claimed)
-            st=style_state(row[2:] if row[2] else None,len(claimed),profile_title([{"claimed":True} for _ in claimed]))
+            st=style_state(row[2:5] if row[2] else None,len(claimed),profile_title([{"claimed":True} for _ in claimed]),row[5])
             c.execute("""SELECT i.slug,i.name,i.serial,i.tier,i.background FROM fp_profiles p
                 JOIN fp_chat_items i ON i.id=p.favorite_id AND i.uid=p.uid
                 WHERE p.uid=%s AND NOT i.sold""",(u,))
@@ -822,7 +823,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         else:
             text=(f"<b>{st['theme_icon']} ОФОРМЛЕНИЕ ПРОФИЛЯ</b>\n\n"
                   f"🎨 Тема: {st['theme_name']}\n🖼 Рамка: {st['frame_name']}\n"
-                  f"🏅 Титул: {st['display_title'] or 'Не выбран'}\n\nВсе темы и рамки доступны бесплатно.")
+                  f"🏅 Титул: {st['display_title'] or 'Не выбран'}\n\nНа 100-м уровне доступны титул «Чемпион зимы» и рамка «Полярная корона».")
             rows=[[("🎨 Тема","fp:style:theme"),("🖼 Рамка","fp:style:frame")],
                   [("🏅 Титулы","fp:style:title")],[("← Профиль","profile_open")]]
         if notice:text+="\n\n"+html_escape(notice)
@@ -1147,7 +1148,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         quote=bulk_sale_quote(u,((i["id"],i["price"],i["market_price"]) for i in items))
         web_catalog={**cc.active_catalog(definitions),**season.CASES}
         web_labels={**cc.labels(definitions),**{t:n+" кейс" for t,n in season.NAMES.items()}}
-        return dict(cash_costs=season.COSTS,bulk_sale=quote,free_case=free,profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,luck=luck,catalog={t:cc.boosted(items,1 if t in season.COSTS and keys.get(t,0)>0 else luck["x"]) for t,items in web_catalog.items()},labels=web_labels,case_events={t:{"start":d["start"],"end":d["end"],"active":cc.is_open(d)} for t,d in definitions.items() if d["start"] is not None},quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,101)],ticket_names=season.NAMES,final_odds=season.ODDS,season_end=season_end)
+        return dict(cash_costs=season.COSTS,bulk_sale=quote,free_case=free,profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,luck=luck,catalog={t:cc.boosted(items,1 if t in season.COSTS and keys.get(t,0)>0 else luck["x"]) for t,items in web_catalog.items()},labels=web_labels,case_events={t:{"start":d["start"],"end":d["end"],"active":cc.is_open(d)} for t,d in definitions.items() if d["start"] is not None},quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,101)],ticket_names=season.NAMES,season_end=season_end)
     r.case_luck=case_luck
     r.case_admin_read=case_admin_read
     r.case_admin_save=case_admin_save
