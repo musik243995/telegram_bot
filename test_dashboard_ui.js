@@ -152,6 +152,10 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  run("winterState.free_case.remaining=0;winterCase('dailyfree')");
  assert.match(we('winter-body').innerHTML,/disabled.*Лимит исчерпан/);
  assert.match(we('winter-body').innerHTML,/0 \/ 10/);
+ run("winterState={...winterState,cash_costs:{cats:500000000000},profile:{balance:600000000000},keys:{cats:0},catalog:{...winterState.catalog,cats:[{name:'Misty Ash',slug:'catsmistyash',price:350000000000,weight:1}]},labels:{cats:'Кошара кейс'}};winterCase('cats')");
+ assert.match(we('winter-body').innerHTML,/Открыть за 500 млрд/);
+ run("winterState.keys.cats=2;winterCase('cats')");
+ assert.match(we('winter-body').innerHTML,/Открыть бесплатно · осталось 2/);
  // Confirm/cancel flow for bulk collectible sales, not the old item inventory.
  state.items=[base,{...base,id:15,market_price:3000}];
  state.bulk_sale={count:1,total:'1000',listed:1,token:'a'.repeat(32)};

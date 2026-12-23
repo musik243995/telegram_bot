@@ -3212,7 +3212,14 @@ async def winter_api(request):
             if feature and u not in ADMIN_IDS and control.blocked(u,feature):return web.json_response({"error":"Механика временно недоступна"},status=403)
             if feature and u not in ADMIN_IDS and not operations.allowed(feature):
                 return web.json_response({"error":operations.feature_notice(feature)},status=503,headers={"X-Game-Paused":"1"})
-            if op=="open": a=["fp",op,str(d["tier"])]
+            if op=="open":
+                tier=str(d["tier"])
+                a=["fp",op,tier]
+                if tier in winter_router.cash_costs:
+                    nonce=str(d.get("nonce",""))
+                    if not re.fullmatch("[0-9a-f]{32}",nonce) or d.get("cost")!=winter_router.cash_costs[tier]:
+                        raise ValueError()
+                    a.extend(["cash",nonce])
             elif op in ("sell","unlist","favorite","list","buy"):
                 i=int(d["id"])
                 if not 0<=i<2**63 or (not i and op!="favorite"): raise ValueError()

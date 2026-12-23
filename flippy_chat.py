@@ -927,6 +927,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             slug,serial,bg=photo_slug
             await gift_card(q.message,slug,("🎉 ВЫИГРЫШ!\n\n" if winner else "")+result,markup,collectible_traits(slug,serial,bg))
         elif result: await q.message.answer(result,reply_markup=markup)
+    r.cash_costs=season.COSTS
+
     def mutate(u,a,ref=None):
         op=a[1]
         result=""
@@ -989,6 +991,28 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                         c.execute("UPDATE fp_chat_players SET xp=xp+%s WHERE uid=%s",(bonus,u))
                         result=f"🎉 Квест выполнен! +{bonus} XP"
                     else: result="Награда уже получена"
+            elif op=="open" and len(a)==5 and a[3]=="cash" and a[2] in season.COSTS:
+                # Only the authenticated Web App can request a balance opening.
+                if ref is not None:
+                    return "Откройте этот кейс в Web App.",None,None,None
+                t=a[2]
+                cost=season.COSTS[t]
+                c.execute("SELECT 1 FROM fp_chat_keys WHERE uid=%s AND tier=%s AND n>0",(u,t))
+                if c.fetchone():
+                    return "Сначала используйте бесплатное открытие из пасса.",None,None,None
+                c.execute("SELECT 1 FROM tg_once WHERE uid=%s AND ref LIKE 'webcase:%%' AND at>clock_timestamp()-interval '1 second'",(u,))
+                if c.fetchone() or not tg.once(c,u,"webcase:"+a[4]):
+                    return "Повторное нажатие. Баланс не списан.",None,None,None
+                c.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s AND COALESCE(banned,0)=0 AND balance>=%s RETURNING balance",(cost,u,cost))
+                if not c.fetchone():
+                    return "Недостаточно средств для открытия кейса.",None,None,None
+                pool=cc.boosted(season.CASES[t],cc.luck_state(c)["x"])
+                item=random.choices(pool,weights=[i["weight"] for i in pool])[0]
+                prize=season.mint(c,u,item["slug"],item["collection"]+" · "+item["name"],item["price"],"legendary",dc.choose_background())
+                event(c,u,"open",(prize["id"],prize["slug"],t,prize["serial"]))
+                event(c,u,"rare_drop")
+                winner=(t,item["name"],prize["id"])
+                result=season.desc(prize)
             elif op=="open":
                 t=a[2]
                 definition=cc.snapshot(c)[1].get(t)
@@ -1121,7 +1145,9 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             c.execute("SELECT extract(epoch from ends)::bigint FROM tg_season WHERE id=1")
             season_end=c.fetchone()[0]
         quote=bulk_sale_quote(u,((i["id"],i["price"],i["market_price"]) for i in items))
-        return dict(bulk_sale=quote,free_case=free,profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,luck=luck,catalog={t:cc.boosted(items,luck["x"]) for t,items in cc.active_catalog(definitions).items()},labels=cc.labels(definitions),case_events={t:{"start":d["start"],"end":d["end"],"active":cc.is_open(d)} for t,d in definitions.items() if d["start"] is not None},quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,101)],ticket_names=season.NAMES,final_odds=season.ODDS,season_end=season_end)
+        web_catalog={**cc.active_catalog(definitions),**season.CASES}
+        web_labels={**cc.labels(definitions),**{t:n+" кейс" for t,n in season.NAMES.items()}}
+        return dict(cash_costs=season.COSTS,bulk_sale=quote,free_case=free,profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,luck=luck,catalog={t:cc.boosted(items,1 if t in season.COSTS and keys.get(t,0)>0 else luck["x"]) for t,items in web_catalog.items()},labels=web_labels,case_events={t:{"start":d["start"],"end":d["end"],"active":cc.is_open(d)} for t,d in definitions.items() if d["start"] is not None},quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,101)],ticket_names=season.NAMES,final_odds=season.ODDS,season_end=season_end)
     r.case_luck=case_luck
     r.case_admin_read=case_admin_read
     r.case_admin_save=case_admin_save

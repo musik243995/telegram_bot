@@ -578,6 +578,26 @@ with tg.transaction(DB) as c:
     c.execute("SELECT game_id FROM fp_identity WHERE uid=1")
     assert bot.pass_admin.resolve_player(c, "#" + str(c.fetchone()[0]))[0] == 1
 print("DISTRICT AND ADMIN PASS")
+# Exercise both Web App payment methods against a disposable account.
+sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',6500000000000)")
+for num,(tier,fee) in enumerate(season.COSTS.items()):
+    view=r.winter_state(77)
+    assert view["cash_costs"][tier]==fee and len(view["catalog"][tier])==10
+    args=["fp","open",tier,"cash",str(num)*32]
+    sql("UPDATE tg_once SET at=now()-interval '3 seconds' WHERE uid=77")
+    won=r.winter_mutate(77,args)[2]
+    assert won and won[0]==tier and r.winter_state(77)["profile"]["balance"]==view["profile"]["balance"]-fee
+    sql("UPDATE tg_once SET at=now()-interval '3 seconds' WHERE uid=77")
+    assert not r.winter_mutate(77,args)[2]
+assert r.winter_state(77)["profile"]["balance"]==0
+assert not r.winter_mutate(77,["fp","open","dogs","cash","b"*32])[2]
+assert len(r.winter_state(77)["items"])==3
+sql("INSERT INTO fp_chat_keys(uid,tier,n) VALUES(77,'cats',1)")
+assert r.winter_mutate(77,["fp","redeem","cats","1"])[3]
+assert r.winter_state(77)["profile"]["balance"]==0
+assert len(r.winter_state(77)["items"])==4
+print("BALANCE CASES AND TICKETS PASS")
+
 import progress_reset
 sql("UPDATE users SET is_creator=1,banned=1,custom_name='Test' WHERE user_id=2")
 sql("CREATE TABLE unrelated(user_id bigint)")

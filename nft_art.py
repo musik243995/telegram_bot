@@ -56,6 +56,10 @@ def load_previews():
 
 @lru_cache(maxsize=64)
 def preview_for(slug):
+    if slug.startswith("ui29-") and slug.isascii() and slug.replace("-","").isalnum():
+        with ZipFile(PACK_DIR/"interface.zip") as pack:
+            if slug+".webp" in pack.namelist():return pack.read(slug+".webp")
+        return None
     if slug.startswith(("winter","cats","dogs","peaches")) and slug not in VALID_SLUGS:
         with ZipFile(PACK_DIR/"season.zip") as pack:
             if slug+".webp" in pack.namelist():return pack.read(slug+".webp")

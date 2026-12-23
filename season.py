@@ -9,6 +9,7 @@ CASES = json.loads(
     Path(__file__).with_name("season_cases.json").read_text(encoding="utf8")
 )
 NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий"}
+COSTS = {"cats": 500_000_000_000, "peaches": 10**12, "dogs": 5*10**12}
 PASSES = {60: ("cats", 5), 70: ("peaches", 3), 80: ("dogs", 3)}
 T = 10**12
 PRIZES = {
