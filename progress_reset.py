@@ -4,7 +4,7 @@ import time
 
 # Children before parents. Never infer ownership from a column name.
 CLEAR = tuple("""
-fp_keydrop_claims fp_keydrops tg_drop_claims tg_drops tg_intents tg_holds tg_mail
+fp_upgrades fp_code_uses fp_codes fp_next fp_keydrop_claims fp_keydrops tg_drop_claims tg_drops tg_intents tg_holds tg_mail
 fp_market_sales fp_case_feed fp_album_claims fp_chat_calendar fp_chat_claims
 fp_chat_events fp_chat_quests fp_chat_keys fp_chat_items fp_chat_serial fp_chat_players
 fp_free_case_quota fp_profile_style fp_profiles fp_reserved_ids fp_identity

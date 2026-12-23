@@ -32,7 +32,7 @@ let jobs=[],seen=[];
 let caseDefinitions={revision:0,now:Math.floor(Date.now()/1000),cases:[{tier:'common',label:'Обычный',start:null,end:null,xp:300,items:[{slug:'star',name:'Звезда',price:1000,weight:3},{slug:'moon',name:'Луна',price:2000,weight:1}]}]};
 const feeds=[{id:'transfer:44',kind:'transfer',title:'Получен перевод',body:'1000 ¢',at:1760000000},{id:'news:2',kind:'news',title:'Новости',body:'<Обновление>',at:1760000001}];
 const hist={rows:[{id:'1',source:'transfer_money',balance_delta:'9223372036854775807',coins_delta:'-1',balance_after:'9223372036854775807',coins_after:'2',at:1760000000}],next:null};
-const c=vm.createContext({FREE_CASE_TIER:"dailyfree",selectedWinterCase:null,winterCaseOrder:o=>Object.keys(o),winterCaseKeys:(s,t)=>"🔑 "+(s.keys[t]||0),console,URLSearchParams,location:{search:''},document:docs,window:{Telegram:{WebApp:{initData:'mock',initDataUnsafe:{user:{id:7}}}},matchMedia:()=>({matches:false})},localStorage:{getItem:k=>prefs[k],setItem:(k,v)=>prefs[k]=v},we,wm:x=>x+' ¢',wi:x=>x.name,winterState:state,winterView:'cases',winterBusy:false,winterRender(){},winterCase(){},winterShow(){},winterRequest(){},winterProfile(){},winterMainCases(){},switchNavTab(){},openAdminModal(){},closeAdminModal(){},userMedals:'',userBalance:0,userCoins:0,webIsAdmin:true,boostMusicOn:false,boostMusicSet(){},setTimeout:()=>1,setInterval:()=>1,clearTimeout:()=>{},confirm:()=>true,
+const c=vm.createContext({crypto:require('crypto').webcrypto,FREE_CASE_TIER:"dailyfree",selectedWinterCase:null,winterCaseOrder:o=>Object.keys(o),winterCaseKeys:(s,t)=>"🔑 "+(s.keys[t]||0),console,URLSearchParams,location:{search:''},document:docs,window:{Telegram:{WebApp:{initData:'mock',initDataUnsafe:{user:{id:7}}}},matchMedia:()=>({matches:false})},localStorage:{getItem:k=>prefs[k],setItem:(k,v)=>prefs[k]=v},we,wm:x=>x+' ¢',wi:x=>x.name,winterState:state,winterView:'cases',winterBusy:false,winterRender(){},winterCase(){},winterShow(){},winterRequest(){},winterProfile(){},winterMainCases(){},switchNavTab(){},openAdminModal(){},closeAdminModal(){},userMedals:'',userBalance:0,userCoins:0,webIsAdmin:true,boostMusicOn:false,boostMusicSet(){},setTimeout:()=>1,setInterval:()=>1,clearTimeout:()=>{},confirm:()=>true,
 fetch:async(url,opts)=>{
  calls.push([url,opts]);const [path,q]=url.split('?'),params=new URLSearchParams(q);let data={};
  if(path==='/api/community')data=params.get('mode')==='profile'?{profile:publicProfile}:{players:[{id:'123',name:'<Игрок>',username:'player',unique:3,count:9}]};
@@ -87,7 +87,7 @@ fetch:async(url,opts)=>{
       state.bulk_sale={count:0,total:'0',listed:state.items.length,token:'b'.repeat(32)};
       state.profile.balance+=1000;state.profile.favorite=null;state.profile.nft_count=state.items.length;
       data={state,result:'Продано NFT: 1. На баланс зачислено 1000 ¢.',winner:null}
-    }else{state.items.unshift({...base,id:2,serial:2});data={state,result:'Новый NFT',winner:['common','Звезда',2]}}
+    }else{state.items.unshift({...base,id:2,serial:2});data={state,result:'Новый NFT',winner:[state.items[0]]}}
   }else data={state}
  }
  return {ok:true,json:async()=>data};
@@ -99,7 +99,7 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  await run("openToolsPanel('public','123')");assert.match(we('winter-body').innerHTML,/Титул|Любимый NFT/);assert.doesNotMatch(we('winter-body').innerHTML,/Баланс|bank|История/);
  await run("nftOpen('history')");assert.match(we('winter-body').innerHTML,/9.223.372.036.854.775.807/);assert.match(we('winter-body').innerHTML,/Перевод игроку/);
  run("nftOpen('settings');gameSetting('motion');gameSetting('sound')");assert.equal(we('boost-music').muted,true);assert.equal(JSON.parse(prefs.flippy_prefs_7).motion,false);
- await run("winterView='cases';winterOpen('common')");assert.match(we('nft-reveal-card').innerHTML,/#2/);assert.equal(we('nft-reveal').hidden,false);run('closeNftReveal()');assert.equal(we('nft-reveal').hidden,true);
+ await run("winterView='cases';winterRequest(undefined,true)");await run("winterOpen('common')");assert.match(we('nft-reveal-card').innerHTML,/#2/);assert.equal(we('nft-reveal').hidden,false);run('closeNftReveal()');assert.equal(we('nft-reveal').hidden,true);
  run("adminTab='players'");await run("loadAdminStats()");we('admin-player-query').value='123';await run("adminFindPlayer()");assert.match(we('admin-search-results').innerHTML,/Заблокирован/);
  await run("adminPlayerOpen('123')");assert.match(we('admin-stats-body').innerHTML,/&lt;script&gt;/);assert.match(we('admin-stats-body').innerHTML,/Изменения баланса/);
  run("adminTab='flags'");await run("loadAdminStats()");assert.match(we('admin-stats-body').innerHTML,/5\+ переводов/);
@@ -189,6 +189,20 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  assert.equal(calls.filter(([url,opts])=>url==='/api/winter'&&opts.method==='POST').length,postCount+1);
  assert.doesNotMatch(we('winter-body').innerHTML,/Продать всё/);
  assert.match(we('nft-notice').textContent,/Продано NFT: 1/);
+ assert.equal(run("odds31(100,200)"),4500);
+ assert.equal(run("odds31(100,100)"),0);
+ assert.equal(run("odds31(10,1000)"),90);
+ assert.equal(run("batchQuote31({keys:{cats:2},cash_costs:{cats:5e11},profile:{balance:5e11}},'cats',3).cost"),5e11);
+ assert.equal(run("batchQuote31({free_case:{remaining:2},keys:{}},'dailyfree',3).available"),false);
+ run("winterState={...winterState,profile:{...winterState.profile,game_id:12345678,telegram_id:777},items:[{id:33,name:'Test',slug:'star',price:100},{id:34,name:'Locked',locked:true,price:120}],catalog:{x:[{slug:'cat',name:'Misty',price:200,weight:100}]}};renderID31()");
+ assert.match(we('winter-body').innerHTML,/Легендарный/);
+ run("draw31();pick31(0)");
+ assert.match(we('winter-body').innerHTML,/45.00%/);
+ assert.doesNotMatch(we('winter-body').innerHTML,/Locked/);
+ run("lab31={pool:winterState.catalog,costs:{},supply:[],logs:[],codes:[],duplicates:0};renderLab31();simulate31()");
+ assert.match(we('report31').innerHTML,/100000/);
+ assert.match(we('admin-stats-body').innerHTML,/Промокоды на NFT/);
+ console.log("Workshop views, target selection, odds, 100000 simulated drops passed.");
  console.log('New operations UI workflows passed.');
  console.log('Previous dashboard flows + settings/theme persistence, news, voting, subscriptions, daily summary, records, rarity and unique reveal passed.');
 

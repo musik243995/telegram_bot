@@ -35,11 +35,11 @@ class BulkSaleTests(unittest.TestCase):
         self.db=sqlite3.connect(":memory:")
         self.db.executescript("""
             CREATE TABLE users(user_id BIGINT PRIMARY KEY,balance BIGINT,banned INT);
-            CREATE TABLE fp_chat_items(id INTEGER PRIMARY KEY,uid BIGINT,price BIGINT,sold BOOLEAN DEFAULT FALSE,market_price BIGINT);
+            CREATE TABLE fp_chat_items(id INTEGER PRIMARY KEY,uid BIGINT,price BIGINT,sold BOOLEAN DEFAULT FALSE,market_price BIGINT,locked BOOLEAN DEFAULT FALSE);
             CREATE TABLE fp_profiles(uid BIGINT PRIMARY KEY,favorite_id BIGINT);
             CREATE TABLE fp_chat_events(uid BIGINT,day DATE,kind TEXT,n BIGINT,PRIMARY KEY(uid,day,kind));
             INSERT INTO users VALUES(1,1000,0),(2,7000,0),(3,1000,1);
-            INSERT INTO fp_chat_items VALUES(1,1,10,0,NULL),(2,1,20,0,NULL),
+            INSERT INTO fp_chat_items(id,uid,price,sold,market_price) VALUES(1,1,10,0,NULL),(2,1,20,0,NULL),
                 (3,1,100,0,9000),(4,2,1000,0,NULL),(5,1,888,1,NULL),(6,3,100,0,NULL);
             INSERT INTO fp_profiles VALUES(1,1),(2,4);
         """)
@@ -67,7 +67,7 @@ class BulkSaleTests(unittest.TestCase):
     def test_stale_quote_id_price_and_listing_changes(self):
         for change in ("UPDATE fp_chat_items SET price=15 WHERE id IN (1,2)",
                        "UPDATE fp_chat_items SET market_price=300 WHERE id=1",
-                       "INSERT INTO fp_chat_items VALUES(7,1,10,0,NULL)"):
+                       "INSERT INTO fp_chat_items(id,uid,price,sold,market_price) VALUES(7,1,10,0,NULL)"):
             with self.subTest(change=change):
                 q=self.quote()
                 self.db.execute(change);self.db.commit()

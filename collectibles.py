@@ -96,7 +96,7 @@ def sell_bulk(c, uid, token):
     if not isinstance(token, str) or not re.fullmatch(r"[0-9a-f]{32}", token):
         return "Подтверждение устарело. Откройте инвентарь и попробуйте снова.", 0
     c.execute("""SELECT id,price,market_price FROM fp_chat_items
-                 WHERE uid=%s AND NOT sold AND market_price IS NULL ORDER BY id FOR UPDATE""",(uid,))
+                 WHERE uid=%s AND NOT sold AND NOT locked AND market_price IS NULL ORDER BY id FOR UPDATE""",(uid,))
     rows = c.fetchall()
     if not rows:
         return "Нет NFT, доступных для продажи. Лоты на маркете не затронуты.", 0
@@ -114,7 +114,7 @@ def sell_bulk(c, uid, token):
     if account[0] > MAX_BALANCE-total:
         return "Продажа отменена: баланс превысит допустимый лимит.", 0
     c.execute("""UPDATE fp_chat_items SET sold=TRUE
-                 WHERE uid=%s AND NOT sold AND market_price IS NULL AND id=ANY(%s)
+                 WHERE uid=%s AND NOT sold AND NOT locked AND market_price IS NULL AND id=ANY(%s)
                  RETURNING price""",(uid,ids))
     sold = c.fetchall()
     if len(sold)!=len(ids) or sum(row[0] for row in sold)!=total:
@@ -153,7 +153,7 @@ def collectible_mutate(c,u,op,a,catalog,xp_by_tier=None):
     if op=="list":
         price=parse_price(a[3])
         if price is None: return "Введите целую цену от 1 до 1 000 000 000 000 000 ¢."
-        c.execute("UPDATE fp_chat_items SET market_price=%s,listed_at=NOW() WHERE id=%s AND uid=%s AND NOT sold AND market_price IS NULL RETURNING id",(price,i,u))
+        c.execute("UPDATE fp_chat_items SET market_price=%s,listed_at=NOW() WHERE id=%s AND uid=%s AND NOT sold AND NOT locked AND market_price IS NULL RETURNING id",(price,i,u))
         return f"✅ NFT выставлен за {format_money(price)} ¢. После продажи вы получите {format_money(seller_proceeds(price))} ¢." if c.fetchone() else "NFT недоступен или уже выставлен."
     if op=="unlist":
         c.execute("UPDATE fp_chat_items SET market_price=NULL,listed_at=NULL WHERE id=%s AND uid=%s AND NOT sold AND market_price IS NOT NULL RETURNING id",(i,u))

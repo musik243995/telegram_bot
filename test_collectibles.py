@@ -32,7 +32,7 @@ class CollectiblesTest(unittest.TestCase):
         self.db.create_function("NOW", 0, lambda: "2026-12-16")
         self.db.executescript("""
         CREATE TABLE users(user_id INTEGER PRIMARY KEY,balance INTEGER,banned INTEGER DEFAULT 0);
-        CREATE TABLE fp_chat_items(id INTEGER PRIMARY KEY,uid INTEGER,slug TEXT,name TEXT,serial INTEGER,tier TEXT,sold BOOLEAN DEFAULT 0,market_price INTEGER,listed_at TEXT);
+        CREATE TABLE fp_chat_items(id INTEGER PRIMARY KEY,uid INTEGER,slug TEXT,name TEXT,serial INTEGER,tier TEXT,sold BOOLEAN DEFAULT 0,market_price INTEGER,listed_at TEXT,locked BOOLEAN DEFAULT FALSE);
         CREATE TABLE fp_profiles(uid INTEGER PRIMARY KEY,favorite_id INTEGER);
         CREATE TABLE fp_chat_players(uid INTEGER PRIMARY KEY,xp INTEGER DEFAULT 0);
         CREATE TABLE fp_album_claims(uid INTEGER,tier TEXT,PRIMARY KEY(uid,tier));

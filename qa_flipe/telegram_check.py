@@ -615,6 +615,121 @@ assert r.winter_state(77)["profile"]["balance"]==0
 assert len(r.winter_state(77)["items"])==4
 print("BALANCE CASES AND TICKETS PASS")
 
+import winter_plus as wp
+from unittest.mock import patch
+import secrets
+def play31(op, **opts):
+    sql("UPDATE tg_once SET at=now()-interval '3 seconds' WHERE uid=77")
+    return r.plus(77,dict(op=op,**opts))
+def fail31(fn):
+    try:
+        fn()
+    except ValueError:
+        return
+    raise AssertionError("Invalid request accepted")
+def batch31(t,n,**kw):
+    return play31("batch",tier=t,count=n,nonce=secrets.token_hex(16),**kw)[1]
+sql("UPDATE users SET balance=1000000000000 WHERE user_id=77")
+sql("UPDATE fp_chat_players SET xp=10000 WHERE uid=77")
+sql("UPDATE fp_chat_keys SET n=1 WHERE uid=77 AND tier='cats'")
+fail31(lambda:batch31('cats',3,tickets=0,cost=1500000000000))
+fail31(lambda:batch31('cats',5,tickets=1,cost=2000000000000))
+assert r.winter_state(77)["keys"]["cats"]==1
+assert len(batch31("cats",3,tickets=1,cost=1000000000000))==3
+assert r.winter_state(77)["profile"]["balance"]==0
+fail31(lambda:batch31("dailyfree",2))
+assert len(batch31("dailyfree",10))==10
+fail31(lambda:batch31("dailyfree",1))
+assert len(r.winter_state(77)["items"])==17
+play31("bonus",kind="ice8")
+fail31(lambda:play31("bonus",kind="ice8"))
+assert r.winter_state(77)["profile"]["balance"]==100000000
+sql("INSERT INTO fp_chat_keys VALUES(77,'common',7)")
+with patch.object(wp.cc,"boosted",side_effect=AssertionError("Telegram luck")):
+    assert r.winter_mutate(77,["fp","open","common"],"open:qa31")[2]
+nonce=secrets.token_hex(16)
+play31("batch",tier="common",count=5,nonce=nonce)
+fail31(lambda:play31("batch",tier="common",count=5,nonce=nonce))
+assert r.winter_state(77)["keys"]["common"]==1
+items=r.winter_state(77)["items"][:5]
+a,b=items[:2]
+play31("protect",id=a["id"],locked=True)
+assert r.winter_state(77)["items"][0]["locked"]
+r.winter_mutate(77,["fp","sell",a["id"]])
+r.winter_mutate(77,["fp","list",a["id"],500])
+assert sql("SELECT sold,market_price FROM fp_chat_items WHERE id=%s",(a['id'],))==[(False,None)]
+goal=min(season.CASES['cats'],key=lambda i:i['price'])
+def roll31(items):
+    return play31("upgrade",ids=[x["id"] for x in items],slug=goal["slug"],cost=goal["price"],stake=sum(x["price"] for x in items),nonce=secrets.token_hex(16))[1]
+fail31(lambda:roll31([a,b]))
+fail31(lambda:roll31([b,b]))
+with patch.object(wp.secrets,"randbelow",return_value=9999):
+    assert not roll31([b])['prize']
+fail31(lambda:roll31([b]))
+with patch.object(wp.secrets,"randbelow",return_value=0):
+    assert roll31(items[2:])['prize']['slug']==goal['slug']
+assert len(r.winter_state(77)['workshop']['history'])==2
+quote=r.winter_state(77)['bulk_sale']
+r.winter_mutate(77,["fp","sell_all",quote["token"]])
+assert [item["id"] for item in r.winter_state(77)['items']]==[a['id']]
+play31('protect',id=a["id"],locked=False)
+fail31(lambda:play31("lab"))
+r.plus(1,dict(op="lab",task="code",limit=2,slug=goal["slug"],code="WINTER31"))
+play31("redeem_code",code="winter31")
+fail31(lambda:play31("redeem_code",code="WINTER31"))
+assert sql("SELECT remaining FROM fp_codes WHERE code='WINTER31'")==[(1,)]
+schedule=dict(op="lab",task="schedule",label="QA",days=20,starts=int(time.time())+5000)
+fail31(lambda:r.plus(1,schedule))
+r.plus(1,schedule,True)
+r.plus(1,dict(op="lab",task="cancel",starts=schedule['starts']),True)
+print("WORKSHOP BATCH PROTECTION UPGRADE BONUS ADMIN PASS")
+
+async def workshop_api_tests():
+    from types import SimpleNamespace
+    original=bot.api_uid
+    async def req31(uid, payload):
+        async def body():return payload
+        bot.api_uid=lambda request:uid
+        return await bot.winter_api(SimpleNamespace(method="POST",json=body))
+    try:
+        assert (await req31(77,{"op":"lab"})).status==403
+        assert (await req31(1,{"op":"lab"})).status==200
+        request=dict(op="batch",tier="common",count=1,tickets=0,cost=0,nonce=secrets.token_hex(16))
+        result=await req31(77,request)
+        assert result.status==200,result.text
+        assert len(json.loads(result.text)["winner"])==1
+        assert (await req31(77,request)).status==400
+        current=r.winter_state(77)['profile']['game_id']
+        sql("UPDATE users SET balance=555000000000 WHERE user_id=77")
+        for tier,n in (('rare',7),('epic',6),('legendary',5)):
+            request=dict(op="roll_id",tier=tier,expected=str(current))
+            result=await req31(77,request)
+            current=json.loads(result.text)['state']['profile']['game_id']
+            assert len(str(current))==n
+            retry=json.loads((await req31(77,request)).text)
+            assert retry['state']['profile']['game_id']==current
+            assert retry['state']['profile']['balance']==json.loads(result.text)['state']['profile']['balance']
+        assert r.winter_state(77)['profile']['balance']==0
+    finally:
+        bot.api_uid=original
+asyncio.run(workshop_api_tests())
+print('WORKSHOP API AND ID PASS')
+with tg.transaction(DB) as c:
+    wp.lab(c,1,schedule,True)
+    c.execute("UPDATE fp_next SET starts=extract(epoch FROM now())::bigint-1")
+    c.execute("SELECT count(*) FROM fp_chat_items")
+    before_items=c.fetchone()[0]
+    wp.tick(c)
+    c.execute("SELECT count(*) FROM fp_chat_items")
+    assert c.fetchone()[0]==before_items
+    c.execute("SELECT count(*) FROM fp_past")
+    assert c.fetchone()[0]==1
+    c.execute("SELECT sum(xp) FROM fp_chat_players")
+    assert c.fetchone()[0]==0
+    c.execute("SELECT count(*) FROM fp_next")
+    assert c.fetchone()[0]==0
+print("SCHEDULED SEASON PASS")
+
 import progress_reset
 sql("UPDATE users SET is_creator=1,banned=1,custom_name='Test' WHERE user_id=2")
 sql("CREATE TABLE unrelated(user_id bigint)")

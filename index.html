@@ -898,6 +898,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
     <div id="nft-toast" role="status" aria-live="polite" hidden></div>
     <div id="nft-reveal" role="dialog" aria-modal="true" aria-label="Полученный NFT" hidden><div id="nft-reveal-card" class="nft-reveal-card"></div></div>
     <div id="game-nav-menu" class="game-nav-menu" hidden>
+        <button onclick="openUpgrade31()">✧ Апгрейд NFT <span>›</span></button>
         <button onclick="switchNavTab('phone')">📱 Сим-карты <span>›</span></button>
         <button onclick="switchNavTab('market')">🛒 Рынок сим-карт <span>›</span></button>
         <button onclick="hideGameMenu()">Закрыть</button>
@@ -953,7 +954,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
         };
 
         const tgUser = tg.initDataUnsafe?.user;
-        const userId = tgUser?.id || 1222239198;
+        const userId = tgUser?.id || 0;
         const username = tgUser?.username ? `@${tgUser.username}` : (tgUser ? `@${tgUser.first_name}` : '@user');
         const firstName = tgUser?.first_name || 'Игрок';
 
@@ -2938,11 +2939,12 @@ function seasonView(s,b){
         });
         return '<section class="track-tile '+(n%10?'':'prize')+'">'+cells[0]+'<b>'+n+'</b>'+cells[1]+'</section>';
     });
-    b.innerHTML='<div class="wc">❄️ Зима · '+days+' дн. · '+(lv===100?'Финиш':(100-s.xp%100)+' XP до уровня')+'<p><button onclick="winterAct({op:\'takeall\'})">Забрать всё</button></p></div><div id="seasonTrack">'+tiles.join('')+'</div>'+
+    b.innerHTML='<div class="wc">❄️ '+nftEsc(s.workshop?.label||"Зима")+' · '+days+' дн. · '+(lv===100?'Финиш':(100-s.xp%100)+' XP до уровня')+'<p><button onclick="winterAct({op:\'takeall\'})">Забрать всё</button></p></div><div id="seasonTrack">'+tiles.join('')+'</div>'+
         Object.entries(s.ticket_names).filter(([k])=>s.keys[k]>0).map(([k,name])=>'<button onclick="winterAct({op:\'redeem\',tier:\''+k+'\',remaining:'+s.keys[k]+'})">🎟 '+nftEsc(name)+' · открыть 1 из '+s.keys[k]+'</button>').join('');
     requestAnimationFrame(()=>{const el=we('seasonTrack');if(el)el.scrollLeft=el.children[Math.max(0,lv-1)].offsetLeft-12});
 }
 function seasonPrize(j){
+    if(Array.isArray(j.winner)&&j.winner.some(i=>['winterwatch','winterskull','winterpepe'].includes(i.slug)))return finale31(j.winner);
     if(!Array.isArray(j.winner)||!j.winner.length)return typeof appToast==='function'?appToast(j.result):alert(j.result);
     const box=document.createElement('dialog');
     box.className='season-prize';
@@ -2972,8 +2974,8 @@ function winterCase(t){
     const free=t===FREE_CASE_TIER,quota=s.free_case||{remaining:0,limit:10},fee=s.cash_costs?.[t],tickets=fee?Number(s.keys[t]||0):0,available=free?quota.remaining>0:fee?tickets>0||Number(s.profile.balance)>=fee:!!s.keys[t];
     const freeInfo=free?'<section class="free-case-summary"><span>Ежедневный бесплатный кейс</span><strong>'+quota.remaining+' / '+quota.limit+'</strong>'+nftProgress(quota.remaining,quota.limit)+'<small>Ключи не нужны · обновление в 00:00 UTC</small></section>':'';
     const buttonLabel=fee?(tickets?'Открыть бесплатно · осталось '+tickets:(available?'Открыть за ':'Не хватает средств · цена ')+liveMoney(fee)):free?(available?'🎁 Открыть бесплатно':'🔒 Лимит исчерпан до завтра'):'🔑 Открыть кейс • 1 ключ';
-    body.innerHTML=freeInfo+(event?'<div class="ops-card"><b>Временная коллекция</b><p class="tool-intro">До '+nftEsc(new Date(event.end*1000).toLocaleString('ru-RU'))+' · после окончания ключи не используются</p></div>':'')
-        +'<div id="live-roll"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+wi(i)+nftEsc(i.name)+'<p>'+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%</p></div>').join('')+'</div><p class="nft-help">Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.'+(free?' В бесплатном кейсе до 20 млрд; конь — ровно 5 трлн.':'')+'</p>';
+    body.innerHTML=(typeof batchOptions31==="function"?batchOptions31(s,t):"")+freeInfo+(event?'<div class="ops-card"><b>Временная коллекция</b><p class="tool-intro">До '+nftEsc(new Date(event.end*1000).toLocaleString('ru-RU'))+' · после окончания ключи не используются</p></div>':'')
+        +'<div id="live-roll"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+wi(i)+nftEsc(i.name)+'<p>'+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.'+(free?' В бесплатном кейсе до 20 млрд; конь — ровно 5 трлн.':'')+'</p>';
 }
 
 async function winterOpen(t){if(winterBusy)return;winterBusy=true;try{let j=await winterRequest({op:'open',tier:t});if(j.winner){let pool=winterState.catalog[t],win=pool.find(i=>i.name===j.winner[1]),arr=Array.from({length:30},()=>pool[Math.floor(Math.random()*pool.length)]);arr[25]=win;let tr=we('winter-track');tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+i.name+'</div>').join('');tr.querySelectorAll('img').forEach(i=>i.loading='eager');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let target=tr.children[25];tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-we('winter-spin').clientWidth/2))+'px)';await new Promise(r=>setTimeout(r,4200))}nftNotice(j.result);appToast(j.result);syncCollectibleBalances(j.state);winterCase(t)}catch(e){nftNotice(e.message,true);appToast(e.message,true)}finally{winterBusy=false;winterCase(t)}}
@@ -3130,7 +3132,7 @@ function nftTraits(i){
 }
 const nftRarity=i=>'<span class="nft-rarity nft-'+nftEsc(i.tier)+'">'+nftEsc(winterState.labels[i.tier]||i.tier)+'</span>';
 const nftProgress=(value,total)=>'<div class="nft-progress"><span style="width:'+Math.min(100,Math.max(0,total?100*value/total:0))+'%"></span></div>';
-const nftTitles={market:'NFT-маркет',album:'Альбом коллекций',items:'Мои NFT',item:'Карточка NFT',cases:'Коллекционные кейсы',pass:'Флипи-пасс',daily:'Зимний календарь',quests:'Зимние задания',style:'Оформление профиля',notifications:'Уведомления'};
+const nftTitles={forge:'Апгрейд NFT',number:'Flipe ID',market:'NFT-маркет',album:'Альбом коллекций',items:'Мои NFT',item:'Карточка NFT',cases:'Коллекционные кейсы',pass:'Флипи-пасс',daily:'Зимний календарь',quests:'Зимние задания',style:'Оформление профиля',notifications:'Уведомления'};
 function nftNotice(message,error=false){
     let el=we('nft-notice'); if(!el)return;
     el.textContent=message; el.classList.toggle('error',error); el.hidden=!message;
@@ -3197,6 +3199,8 @@ winterRender=function(){
     winterBackState();
     we('winter-title').textContent=nftTitles[winterView]||'Флипи-пасс';
     we('winter-status').hidden=winterView!=='pass';
+    if(winterView==='forge')return draw31();
+    if(winterView==='number')return renderID31();
     if(winterView==='market')return nftMarketRender();
     if(winterView==='album')return nftAlbumRender();
     if(winterView==='items')return nftInventoryRender();
@@ -3335,7 +3339,7 @@ async function winterClaimDay(day){
 }
 function winterQuestsRender(){
     const s=winterState;
-    we('winter-body').innerHTML='<p class="nft-help">Ежедневные задания и прогресс обновляются в 00:00 UTC.</p><div class="calendar-quests-list">'+Object.entries(s.quests||{}).map(([key,q])=>{
+    we('winter-body').innerHTML=extras31()+'<p class="nft-help">Обновление в 00:00 UTC. Еженедельные задания обновляются в понедельник.</p><div class="calendar-quests-list">'+Object.entries(s.quests||{}).map(([key,q])=>{
         const progress=s.counts[key.replace('premium_','')]||0,done=s.done.includes(key),premiumLocked=q[3]&&!s.premium;
         const ready=!done&&!premiumLocked&&progress>=q[1];
         return '<section class="calendar-quest"><div class="calendar-quest-line"><b>'+nftEsc(q[0])+'</b><span>'+(q[3]?'👑 ':'')+'+'+q[2]+' XP</span></div>'+nftProgress(Math.min(progress,q[1]),q[1])+'<div class="calendar-quest-line"><span>'+nftNumber(Math.min(progress,q[1]))+' / '+nftNumber(q[1])+'</span><button '+(ready?'onclick="nftAction({op:\'quest\',kind:\''+key+'\'})"':'disabled')+'>'+(done?'✓ Получено':premiumLocked?'Премиум':ready?'Забрать XP':'В процессе')+'</button></div></section>';
@@ -3351,7 +3355,7 @@ function nftAlbumRender(){
           +'<div class="nft-album-grid">'+a.items.map(i=>'<div class="nft-stamp '+(i.owned?'owned':'missing')+'">'+nftArtwork(i)+'<span>'+nftEsc(i.name)+'</span><small>'+(i.legacy_credit?'✓ Старый NFT':i.owned?'✓':'Не собран')+'</small></div>').join('')+'</div><div class="nft-row"><span class="nft-reward">+'+a.xp+' XP</span><button '+(a.claimed||a.owned!==a.total?'disabled':'')+' onclick="nftAction({op:\'album_claim\',tier:\''+a.tier+'\'})">'+(a.claimed?'✓ Получено':a.owned===a.total?'Забрать XP':'Не собрана')+'</button></div></section>').join('');
 }
 function nftInventoryCard(i){
-    return '<button class="nft-card nft-tappable" onclick="nftGo(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+rarityBadge(i)+'<span class="nft-name">'+nftEsc(i.name)+' <small>#'+i.serial+'</small></span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+ (i.market_price?'На рынке':(winterState.profile.favorite?.id===i.id?'⭐ Любимый NFT':'Управлять')) +'</small></button>';
+    return '<button class="nft-card nft-tappable" onclick="nftGo(\'item\','+i.id+')">'+nftRarity(i)+nftVisual(i)+rarityBadge(i)+'<span class="nft-name">'+nftEsc(i.name)+' <small>#'+i.serial+'</small></span><span class="nft-price">'+wm(i.market_price||i.price)+'</span><small>'+ (i.locked?'🔒 Защищено':i.market_price?'На рынке':(winterState.profile.favorite?.id===i.id?'⭐ Любимый NFT':'Управлять')) +'</small></button>';
 }
 let nftBulkQuote=null;
 function nftInventoryRender(){
@@ -3368,7 +3372,7 @@ function nftBulkSaleOpen(){
     nftBulkQuote={...q};
     const button=we('nft-sell-all');if(button)button.hidden=true;
     const panel=we('nft-bulk-sale-panel');
-    panel.innerHTML='<section class="nft-bulk-confirm" role="group" aria-label="Подтверждение продажи NFT"><h3>⚠️ Вы точно хотите продать все NFT?</h3><div class="nft-bulk-total"><span>К продаже: '+nftEsc(q.count)+' NFT</span><strong>'+nftEsc(adminNum(q.total))+' ¢</strong></div><p>Предметы будут проданы боту. Вернуть их нельзя.</p>'+(q.listed?'<p>На маркете останется NFT: '+nftEsc(q.listed)+'.</p>':'')+'<div class="nft-bulk-actions"><button class="nft-danger" onclick="nftBulkSaleConfirm()">Да, продать всё</button><button class="nft-secondary" onclick="nftBulkSaleCancel()">Отмена</button></div></section>';
+    panel.innerHTML='<section class="nft-bulk-confirm" role="group" aria-label="Подтверждение продажи NFT"><h3>⚠️ Вы точно хотите продать все NFT?</h3><div class="nft-bulk-total"><span>К продаже: '+nftEsc(q.count)+' NFT</span><strong>'+nftEsc(adminNum(q.total))+' ¢</strong></div><p>Защищённые NFT останутся. Проданные предметы вернуть нельзя.</p>'+(q.listed?'<p>На маркете останется NFT: '+nftEsc(q.listed)+'.</p>':'')+'<div class="nft-bulk-actions"><button class="nft-danger" onclick="nftBulkSaleConfirm()">Да, продать всё</button><button class="nft-secondary" onclick="nftBulkSaleCancel()">Отмена</button></div></section>';
 }
 function nftBulkSaleCancel(){
     nftBulkQuote=null;
@@ -3389,7 +3393,8 @@ function nftItemRender(){
     if(!i){winterView='items';we('winter-title').textContent=nftTitles.items;return nftInventoryRender()}
     let favorite=winterState.profile.favorite?.id===i.id;
     we('winter-body').innerHTML='<button class="nft-secondary" onclick="nftGo(\'items\')">← Мои NFT</button><div class="nft-feature nft-detail">'+nftRarity(i)+nftVisual(i)+'<h2>'+nftEsc(i.name)+' #'+i.serial+'</h2>'+nftTraits(i)+'<div class="nft-muted">ЦЕНА ПО КАТАЛОГУ</div><strong>'+wm(i.price)+'</strong></div>'
-      +(i.market_price?'<section class="nft-album-card"><div class="nft-muted">ВЫСТАВЛЕН НА РЫНКЕ</div><h3>'+wm(i.market_price)+'</h3><button onclick="nftAction({op:\'unlist\',id:'+i.id+'})">Снять с рынка</button></section>'
+      +(!i.market_price?'<button class="nft-favorite" onclick="nftAction({op:\'protect\',id:'+i.id+',locked:'+(!i.locked)+'})">'+(i.locked?'🔓 Снять защиту':'🔒 Защитить NFT')+'</button>':'')
+      +(i.locked?'<p class="nft-help">Защищено от продажи, подарка и апгрейда.</p>':i.market_price?'<section class="nft-album-card"><div class="nft-muted">ВЫСТАВЛЕН НА РЫНКЕ</div><h3>'+wm(i.market_price)+'</h3><button onclick="nftAction({op:\'unlist\',id:'+i.id+'})">Снять с рынка</button></section>'
       :'<section class="nft-album-card"><h3>Выставить на рынок</h3><label for="nft-price-input" class="nft-muted">Цена в игровой валюте ¢</label><input id="nft-price-input" inputmode="text" maxlength="32" placeholder="Например, 1ккк" value="'+i.price+'"><p class="nft-help">После сделки вы получите цену за вычетом 5% комиссии.</p><button onclick="nftList('+i.id+')">Выставить NFT</button><button class="nft-secondary" onclick="nftSellDirect('+i.id+')">Продать боту за '+wm(i.price)+'</button></section>')
       +'<button class="nft-favorite" onclick="nftAction({op:\'favorite\',id:'+(favorite?0:i.id)+'})">'+(favorite?'⭐ Убрать из профиля':'☆ Сделать любимым NFT')+'</button>';
 }
@@ -3421,7 +3426,7 @@ function nftProfileRender(){
     if(p.display_name)we('user-display-name').textContent=p.display_name+(userMedals?' '+userMedals:'');
     we('section-profile').setAttribute('data-profile-theme',st.theme);
     we('user-avatar-box').setAttribute('data-profile-frame',st.frame);
-    we('nft-profile-summary').innerHTML='<section class="nft-profile-feature profile-style-heading"><div><span class="nft-profile-title">'+nftEsc(st.theme_icon)+' '+nftEsc(st.title==='none'?'Профиль':p.title||'Профиль игрока')+'</span></div><button onclick="nftOpen(\'style\')">🎨 Оформить</button></section>'
+    we('nft-profile-summary').innerHTML=(p.game_id?'<section class="glass31"><small>FLIPE ID · '+nftEsc(String(p.game_id))+'　/　Telegram · '+nftEsc(String(p.telegram_id))+'</small><button onclick="nftOpen(\'number\')">Прокрутить Flipe ID</button><details><summary>Промокод на NFT</summary><input id="giftCode31" placeholder="Введите код" maxlength="32"><button onclick="code31()">Активировать</button></details></section>':'')+'<section class="nft-profile-feature profile-style-heading"><div><span class="nft-profile-title">'+nftEsc(st.theme_icon)+' '+nftEsc(st.title==='none'?'Профиль':p.title||'Профиль игрока')+'</span></div><button onclick="nftOpen(\'style\')">🎨 Оформить</button></section>'
        +'<div class="nft-profile-stats"><div><span>Стоимость NFT по каталогу</span><b>'+wm(p.nft_value)+'</b></div><div><span>Уникальные NFT</span><b>'+p.unique_count+'/'+p.catalog_count+'</b></div><div class="profile-friends"><span>Приглашено друзей</span><b>'+p.referrals+'</b></div></div>'
        +'<section class="nft-profile-favorite">'+(p.favorite?nftVisual(p.favorite,true)+'<div><span class="nft-muted">ЛЮБИМЫЙ NFT</span><b>'+nftEsc(p.favorite.name)+' #'+p.favorite.serial+'</b><small>'+nftEsc(s.labels[p.favorite.tier])+'</small></div><button onclick="nftOpen(\'item\','+p.favorite.id+')">Открыть</button>':'<div><b>Любимый NFT</b><small>Выберите предмет для профиля</small></div><button onclick="nftOpen(\'items\')">Выбрать</button>')+'</section>'
        +'<div class="nft-profile-actions"><button onclick="nftOpen(\'album\')">📚 Коллекции</button><button onclick="nftOpen(\'market\')">🛒 NFT-маркет</button></div>'
@@ -3494,7 +3499,7 @@ function renderWinterMainCases(){
  const s=winterState;if(!s?.catalog)return;
  liveGrid(we('cases-grid'),s);
  const level=Math.min(100,Math.floor(s.xp/100));
- we('home-pass').innerHTML='<div class="season-art" aria-hidden="true"><div class="ticket-wrap"><img src="/winter-image/ui29-token-pass" alt=""></div><img class="ice-key" src="/winter-image/ui29-token-winter" alt=""><span>✦</span><span>✦</span></div><div class="season-text"><small>❄ ЗИМНИЙ СЕЗОН</small><h2>Флипи-пасс</h2><div class="season-progress"><i style="width:'+level+'%"></i></div><p>Уровень '+level+' из 100</p><strong>Открыть пасс　→</strong></div>';
+ we('home-pass').innerHTML='<div class="season-art" aria-hidden="true"><div class="ticket-wrap"><img src="/winter-image/ui29-token-pass" alt=""></div><img class="ice-key" src="/winter-image/ui29-token-winter" alt=""><span>✦</span><span>✦</span></div><div class="season-text"><small>❄ '+nftEsc(s.workshop?.label||'ЗИМНИЙ СЕЗОН')+'</small><h2>Флипи-пасс</h2><div class="season-progress"><i style="width:'+level+'%"></i></div><p>Уровень '+level+' из 100</p><strong>Открыть пасс　→</strong></div>';
  const pool=Object.values(s.catalog).flatMap((a,i)=>a.length?[a[i%a.length]]:[]);
  const belt=we('live-belt');
  if(belt&&!belt.children?.length&&pool.length)belt.innerHTML=[0,1].map(()=>'<div>'+pool.map(i=>'<figure>'+wi(i)+'<figcaption>'+nftEsc(i.name)+'</figcaption></figure>').join('')+'</div>').join('');
@@ -3719,21 +3724,17 @@ function closeNftReveal(){we('nft-reveal').hidden=true}
 function revealDetails(){closeNftReveal();nftOpen('item',revealItemId)}
 winterOpen=async function(t){
     if(winterBusy)return;winterBusy=true;prepareRevealAudio();
-    const previous=new Set((winterState?.items||[]).map(x=>x.id));let won=null;
+    let won=null,bag=[];
     try{
-        const cost=winterState.cash_costs?.[t],tickets=cost?Number(winterState.keys[t]||0):0;
-        const payload=tickets?{op:'redeem',tier:t,remaining:tickets}:{op:'open',tier:t};
-        if(cost&&!tickets){
-            payload.cost=cost;
-            payload.nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
-        }
+        const count=count31,{tickets,cost,available}=batchQuote31(winterState,t,count);
+        if(!available)throw Error("Не хватает открытий");
         const open=we('open29');if(open){open.disabled=true;open.textContent='Открываем…'}
-        const oldPool=winterState.catalog[t],j=await winterRequest(payload);
-        if(tickets&&j.winner?.[0])j.winner=[t,j.winner[0].name,j.winner[0].id];
-        if(j.winner?.length){
-            won=j.state.items.find(x=>x.id===j.winner[2])||j.state.items.find(x=>!previous.has(x.id)&&x.name===j.winner[1]&&x.tier===t);
+        const oldPool=winterState.catalog[t],j=await winterRequest({op:'batch',tier:t,count,tickets,cost,nonce:nonce31()});
+        bag=j.winner||[];
+        if(bag.length){
+            won=j.state.items.find(i=>i.id===bag[0].id)||bag[0];
             if(gamePrefs.motion&&!document.hidden){
-                const pool=oldPool||[],win=pool.find(i=>i.slug===won?.slug)||pool.find(i=>i.name===j.winner[1]),tr=we('winter-track'),spin=we('winter-spin');
+                const pool=oldPool||[],win=pool.find(i=>i.slug===won?.slug),tr=we('winter-track'),spin=we('winter-spin');
                 if(tr&&spin&&win){const arr=Array.from({length:20},()=>pool[Math.floor(Math.random()*pool.length)]);arr[17]=win;
                     tr.classList.remove('idle29');tr.style.transition='none';tr.style.transform='translateX(0)';tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('');
                     await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),new Promise(r=>setTimeout(r,100))]);
@@ -3747,7 +3748,7 @@ winterOpen=async function(t){
         }
         syncCollectibleBalances(j.state);nftNotice(j.result);if(!won)appToast(j.result);
     }catch(e){nftNotice(e.message,true);appToast(e.message,true)}
-    finally{winterBusy=false;winterCase(t);renderWinterMainCases();if(won){showNftReveal(won);liveDrops()}}
+    finally{winterBusy=false;winterCase(t);renderWinterMainCases();if(won){if(bag.length>1)bag31(bag);else showNftReveal(won);liveDrops()}}
 };
 
 // Admin panel. All admin queries and edits are also independently authorized on the server.
@@ -3956,7 +3957,7 @@ async function refreshLuckCatalog(){
 setInterval(paintCaseLuck,1000);
 function renderLuckAdmin(j){
     syncCaseLuck(j);
-    we('admin-stats-body').innerHTML='<section class="ops-card"><h3>Везение в кейсах</h3><p>Шанс трёх самых дорогих NFT повышается до 28% в сумме.</p><label>Минуты <input type="number" id="luck-min" value="30" min="1" max="10080"></label><p><button style="color:#68f4a5" onclick="setCaseLuck(2)">☘︎ ×2</button> <button style="color:#ffd268" onclick="setCaseLuck(4)">☘︎ ×4</button> <button onclick="setCaseLuck(1)">Остановить</button></p></section>'
+    we('admin-stats-body').innerHTML='<section class="ops-card"><h3>Везение в кейсах</h3><p>Только в Web App. Общий шанс трёх дорогих NFT повышается максимум до 28%. В чате, по билетам пасса и в финале шансы обычные.</p><label>Минуты <input type="number" id="luck-min" value="30" min="1" max="10080"></label><p><button style="color:#68f4a5" onclick="setCaseLuck(2)">☘︎ ×2</button> <button style="color:#ffd268" onclick="setCaseLuck(4)">☘︎ ×4</button> <button onclick="setCaseLuck(1)">Остановить</button></p></section>'
 }
 async function setCaseLuck(x){
     if(!webIsAdmin||adminTab!=='luck')return;
@@ -3967,7 +3968,7 @@ async function setCaseLuck(x){
         appToast(x===1?'Везение выключено':'Везение ×'+x+' запущено')
     }catch(e){appToast(e.message)}
 }
-const opsTabs={luck:'Везение',controls:'Управление',transfer_blocks:'Блокировки переводов',cases:'Редактор кейсов',collections:'Временные коллекции',performance:'Мониторинг',schedule:'Планировщик',duplicates:'Дубликаты NFT',backup:'Резервная копия'};
+const opsTabs={lab:'Лаборатория',luck:'Везение',controls:'Управление',transfer_blocks:'Блокировки переводов',cases:'Редактор кейсов',collections:'Временные коллекции',performance:'Мониторинг',schedule:'Планировщик',duplicates:'Дубликаты NFT',backup:'Резервная копия'};
 const opsKinds={maintenance:'Техработы',feature:'Функция',news:'Публикация новости',event:'Бонусное событие'};
 let opsSettings=null,opsFeatures={},opsJobs=[],homeLayout=['pass','cases','calendar','market','collections','search','history','records'];
 const homeNames={pass:'❄️ Флипи-пасс',cases:'🎁 Кейсы',calendar:'📅 Календарь',market:'💎 NFT-маркет',collections:'📚 Коллекции',search:'🔎 Поиск',history:'📈 Баланс',records:'🏅 Рекорды'};
@@ -4179,6 +4180,7 @@ loadAdminStats=async function(){
     if(!webIsAdmin||adminBusy)return;
     ++adminStatsEpoch;const ep=++adminPanelEpoch,tab=adminTab,b=we('admin-stats-body');
     we('admin-tool-tabs').innerHTML=adminTabsMarkup();b.textContent='Загрузка…';
+    if(tab==='lab')return loadLab31();
     if(tab==='backup')return renderOpsBackup();
     try{const j=await opsApi(tab==='controls'?'settings':tab==='collections'?'cases':tab);if(ep!==adminPanelEpoch)return;
         if(tab==='luck')renderLuckAdmin(j);else if(tab==='controls')renderOpsControls(j);else if(tab==='transfer_blocks')renderTransferBlocks(j);else if(tab==='schedule')renderOpsSchedule(j);else if(tab==='cases'||tab==='collections')renderCaseAdmin(j,tab);else if(tab==='performance')renderPerformance(j);else renderOpsDuplicates(j)
@@ -4294,6 +4296,264 @@ activityTick=async function(){
 };
 const previousNftOpenOps=nftOpen;
 nftOpen=function(view,id){const ret=previousNftOpenOps(view,id);if(view==='notifications')activityTick();return ret};
+
+// Shared winter workshop. Visuals only reveal outcomes committed by the server.
+const pause31=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const animate31=()=>gamePrefs.motion&&!document.hidden&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const nonce31=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+const amount31=v=>Number(v)>=1e9?liveMoney(Number(v)):wm(v);
+function digits31(n){
+ return '<div class="slots31">'+String(n).split('').map(x=>'<b>'+Number(x)+'</b>').join('')+'</div>'
+}
+async function rollDigits31(box,n){
+ box.innerHTML=digits31(n);
+ if(!animate31())return;
+ const digits=[...box.querySelectorAll('b')],start=Date.now();
+ while(box.isConnected){
+  const elapsed=Date.now()-start;
+  digits.forEach((el,i)=>el.textContent=elapsed>=430+175*i?String(n)[i]:Math.floor(Math.random()*10));
+  if(elapsed>=430+175*(digits.length-1))break;
+  await pause31(52);
+ }
+}
+const idRates31={rare:['Редкий',7,5e9],epic:['Эпический',6,5e10],legendary:['Легендарный',5,5e11]};
+function renderID31(){
+ const p=winterState.profile;
+ we('winter-body').innerHTML='<div class="glass31"><small>FLIPE ID</small><div id="idDigits31">'+digits31(p.game_id)+'</div><small>Telegram ID · '+nftEsc(String(p.telegram_id))+'</small><p>Новый номер заменит текущий. Возврат старого номера недоступен.</p>'+
+ Object.entries(idRates31).map(([k,[name,n,cost]])=>'<button class="rate31" onclick="spinID31(\''+k+'\')" '+(p.balance<cost?'disabled':'')+'><span>'+name+' · '+n+' цифр</span><strong>'+amount31(cost)+'</strong></button>').join('')+'<p>Баланс · '+wm(p.balance)+'</p></div>';
+}
+async function spinID31(tier){
+ if(winterBusy)return;
+ const p=winterState.profile,[name,,cost]=idRates31[tier];
+ if(!confirm(name+' Flipe ID за '+wm(cost)+'? Текущий номер будет заменён.'))return;
+ winterBusy=true;
+ try{
+   const j=await winterRequest({op:'roll_id',tier,expected:String(p.game_id)});
+   syncCollectibleBalances(j.state);
+   if(String(j.result).startsWith('Flipe ID:'))await rollDigits31(we('idDigits31'),j.state.profile.game_id);
+   nftProfileRender();renderID31();appToast(j.result);
+ }catch(e){appToast(e.message,true)}finally{winterBusy=false}
+}
+async function code31(){
+ if(winterBusy)return;
+ const code=we('giftCode31').value.trim();
+ if(!code)return appToast('Введите код',true);
+ winterBusy=true;
+ try{const j=await winterRequest({op:'redeem_code',code});nftProfileRender();we('giftCode31').value='';seasonPrize(j)}
+ catch(e){appToast(e.message,true)}finally{winterBusy=false}
+}
+function extras31(){
+ const tasks=winterState.workshop?.bonus||[];
+ return tasks.length?'<section class="glass31"><small>ПОСЛЕ ФИНИША · КАЖДЫЙ ДЕНЬ</small>'+tasks.map(q=>'<p>Открыть кейсы · '+Math.min(q.progress,q.n)+' / '+q.n+'</p>'+nftProgress(Math.min(q.progress,q.n),q.n)+'<button '+(q.done||q.progress<q.n?'disabled':'')+' onclick="nftAction({op:\'bonus\',kind:\''+q.id+'\'})">'+(q.done?'✓ Получено':'Забрать '+q.amount/1e6+' млн ¢')+'</button>').join('')+'</section>':''
+}
+function batchQuote31(s,t,n){
+ const fee=s.cash_costs?.[t]||0,stock=Number(s.keys[t]||0),tickets=fee?Math.min(stock,n):0,cost=fee*(n-tickets);
+ const available=t===FREE_CASE_TIER?s.free_case?.remaining>=n:fee?Number(s.profile.balance)>=cost:stock>=n;
+ const label=t===FREE_CASE_TIER?'бесплатно':fee?[tickets?tickets+' беспл.':'',cost?amount31(cost):''].filter(Boolean).join(' + '):n+(n===1?' ключ':n===3?' ключа':' ключей');
+ return {tickets,cost,available,label}
+}
+let count31=1;
+function batchOptions31(s,t){
+ const q=batchQuote31(s,t,1);count31=1;
+ return '<div class="choices31" id="picks31">'+[1,3,5,10].map(n=>'<button type="button" aria-pressed="'+(n===1)+'" '+(!batchQuote31(s,t,n).available?'disabled':'')+' onclick="choose31('+n+')">×'+n+'</button>').join('')+'</div><small id="cost31"></small>'
+}
+function choose31(n){
+ if(winterBusy)return;
+ const t=selectedWinterCase,q=batchQuote31(winterState,t,n);
+ if(!q.available)return;
+ count31=n;
+ we('picks31').querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',[1,3,5,10][i]===n));
+ we('open29').textContent='Открыть ×'+n+' · '+q.label;
+ we('cost31').textContent=(q.tickets&&q.cost?'Сначала расходуются билеты. Удача действует только на платные открытия. ':'')+(q.cost?'Будет списано '+wm(q.cost):'');
+ const odds=winterState.workshop?.paid?.[t];
+ if(odds)document.querySelectorAll('#winter-body .paid31').forEach((b,i)=>b.textContent=q.cost?' · за баланс '+Number(odds[i]).toFixed(3)+'%':'');
+}
+function bag31(items){
+ const box=document.createElement('dialog');box.className='popup31';
+ box.innerHTML='<small>НАБОР · '+items.length+' NFT</small><h2>'+amount31(items.reduce((n,x)=>n+x.price,0))+'</h2><div class="bag31">'+items.map((i,k)=>'<div style="--i:'+k+'">'+wi(i)+'<b>'+nftEsc(i.name)+'</b><small>№ '+i.serial+' · '+nftEsc(i.background)+'</small><strong>'+amount31(i.price)+'</strong></div>').join('')+'</div><button>Готово</button>';
+ document.body.append(box);box.onclose=()=>box.remove();box.querySelector('button').onclick=()=>box.close();box.showModal();
+}
+function pool31(catalog){
+ const targets=new Map();
+ for(const group of Object.values(catalog))for(const i of group)if(!targets.has(i.slug))targets.set(i.slug,i);
+ return [...targets.values()].sort((a,b)=>a.price-b.price)
+}
+let selected31=new Set(),goal31='',mode31='stake',ratio31=2;
+function openUpgrade31(){if(winterBusy)return;selected31.clear();goal31='';mode31='stake';nftOpen('forge')}
+function odds31(stake,cost){return stake>0&&stake<cost?Number(BigInt(stake)*9000n/BigInt(cost)):0}
+function prepare31(){
+ const owned=winterState.items.filter(i=>!i.market_price&&!i.locked);
+ const inputs=owned.filter(i=>selected31.has(i.id));
+ const stake=inputs.reduce((v,i)=>v+Number(i.price),0);
+ const targets=pool31(winterState.catalog).filter(i=>stake>0&&odds31(stake,Number(i.price))>0);
+ const goal=targets.find(x=>x.slug===goal31)||targets.reduce((r,i)=>!r||Math.abs(i.price-stake*ratio31)<Math.abs(r.price-stake*ratio31)?i:r,null);
+ return {owned,inputs,stake,targets,goal}
+}
+function draw31(){
+ const {owned,inputs,stake,targets,goal}=prepare31();
+ const bp=odds31(stake,goal?.price||0),tone=bp>=5000?'#47f4bd':bp>=2000?'#77cfff':bp>=500?'#dba4ff':'#ffc476';
+ const list=mode31==='stake'?owned:targets;
+ const hist=winterState.workshop?.history||[];
+ we('winter-body').innerHTML=`<div class="glass31 forge31" style="--tint:${tone}"><small>ВЕРОЯТНОСТЬ УСПЕХА</small>
+ <div class="ring31" style="--arc:${bp/100}%"><div id="needle31"></div><div class="core31" id="core31">${goal?wi(goal):'<span>✧</span>'}<b>${(bp/100).toFixed(2)}%</b></div></div>
+ <div id="stage31" aria-live="polite">${goal?nftEsc(goal.name)+' · '+amount31(goal.price):stake?'Нет подходящих целей. Измените ставку.':'Выберите NFT из инвентаря'}</div>
+ <div class="choices31">${[1.5,2,3,5,10].map(x=>'<button aria-pressed="'+(ratio31===x&&!goal31)+'" onclick="rate31('+x+')">×'+x+'</button>').join('')}</div>
+ <div id="stake31">${inputs.map(wi).join('')}</div>
+ <button class="start31" id="spin31" onclick="spin31()" ${bp?'':'disabled'}>Улучшить · ${amount31(stake)}</button>
+ <small>При проигрыше выбранные NFT сгорят. При победе их заменит один новый NFT. Шанс равен 90% от отношения цен.</small></div>
+ <div class="choices31"><button aria-pressed="${mode31==='stake'}" onclick="modePick31('stake')">Мои NFT · ${inputs.length}/10</button><button aria-pressed="${mode31==='goal'}" onclick="modePick31('goal')" ${stake?'':'disabled'}>Выбрать цель</button></div>
+ <div class="bag31">${list.map((i,k)=>'<button aria-pressed="'+(mode31==='stake'?selected31.has(i.id):goal?.slug===i.slug)+'" onclick="pick31('+k+')">'+wi(i)+'<b>'+nftEsc(i.name)+'</b><small>'+(i.serial?'#'+i.serial+' · ':'')+amount31(i.price)+'</small></button>').join('')||'<p>Нет доступных NFT. Защищённые предметы и лоты на рынке исключены.</p>'}</div>
+ <section class="glass31"><small>ПОСЛЕДНИЕ ПОПЫТКИ</small>${hist.map(h=>'<p>'+(h.won?'✅':'✕')+' '+nftEsc(h.name)+' · '+h.chance/100+'%<br>'+amount31(h.stake)+' → '+amount31(h.cost)+'</p>').join('')||'<p>Пока нет попыток</p>'}</section>`;
+}
+function modePick31(mode){if(!winterBusy){mode31=mode;draw31()}}
+function rate31(r){if(!winterBusy){ratio31=r;goal31='';draw31()}}
+function pick31(k){
+ if(winterBusy)return;
+ const {owned,targets}=prepare31();
+ if(mode31==='stake'){
+  const id=owned[k].id;
+  if(selected31.has(id))selected31.delete(id);
+  else if(selected31.size<10)selected31.add(id);
+  else return appToast('До 10 NFT за попытку');
+  goal31='';
+ }else goal31=targets[k].slug;
+ draw31();
+}
+async function spin31(){
+ if(winterBusy)return;
+ const {stake,inputs,goal}=prepare31();if(!goal)return;
+ winterBusy=true;we('spin31').disabled=true;we('winter-panel').scrollTop=0;
+ let won=null;
+ try{
+  const j=await winterRequest({op:'upgrade',nonce:nonce31(),ids:inputs.map(i=>i.id),slug:goal.slug,stake,cost:Number(goal.price)});
+  const w=j.winner;won=w.prize;
+  const needle=we('needle31'),stage=we('stage31'),animated=animate31();
+  if(animated)needle.style.transition='transform 3.4s cubic-bezier(.12,.66,.13,1)';
+  needle.style.transform='rotate('+(1800+(w.roll+.5)*.036)+'deg)';
+  if(animated)await pause31(3470);
+  if(won){
+   window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
+   if(w.chance<100){we('core31').classList.add('rare31');stage.textContent='✧ Невероятная победа · меньше 1%';if(animated)await pause31(950)}
+   if(animated)for(const bg of ['Северное сияние','Золотой','Полярная ночь','Рубиновый',won.background]){stage.textContent='Фон · '+bg;await pause31(bg===won.background?480:105)}
+   await rollDigits31(stage,won.serial);
+   if(animated)await pause31(530);
+  }else{
+   we('stake31').classList.add('lost31');stage.textContent=j.result;
+   if(animated)await pause31(1000);appToast(j.result);
+  }
+ }catch(e){appToast(e.message,true)}
+ finally{
+  selected31.clear();mode31='stake';goal31='';winterBusy=false;
+  draw31();nftProfileRender();if(won)showNftReveal(winterState.items.find(i=>i.id===won.id)||won)
+ }
+}
+function finale31(items){
+ const last=items.find(i=>['winterwatch','winterskull','winterpepe'].includes(i.slug));
+ const box=document.createElement('dialog');box.className='popup31 final31 '+last.slug;
+ const types=['winterwatch','winterskull','winterpepe'];
+ const arr=Array.from({length:26},(_,i)=>i===22?last:{slug:types[Math.floor(Math.random()*3)],name:''});
+ box.innerHTML='<small>FLIPE PASS · 100</small><h2>Финальный кейс</h2><div class="reel31"><section>'+arr.map(i=>'<div>'+wi(i)+'</div>').join('')+'</section></div><div class="shards31"></div><button>Пропустить</button>';
+ document.body.append(box);box.showModal();const track=box.querySelector('section');
+ track.querySelectorAll('img').forEach(i=>i.loading='eager');
+ let done=false,timer;
+ const show=()=>{
+  if(done)return;done=true;clearTimeout(timer);
+  box.classList.add('won31');
+  box.querySelector('.reel31').innerHTML='<div class="prize31">'+wi(last)+'</div>';
+  box.querySelector('h2').textContent=last.name;
+  box.querySelector('button').insertAdjacentHTML('beforebegin','<p>№ '+last.serial+' · '+nftEsc(last.background)+'</p><h2>'+amount31(last.price)+'</h2>'+(items.length>1?'<small>Ещё в инвентаре · '+items.filter(i=>i!==last).map(i=>nftEsc(i.name)).join(', ')+'</small>':''));
+  box.querySelector('button').textContent='В инвентарь';
+  box.querySelector('button').onclick=()=>{box.close();nftOpen('items')};
+  window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
+ };
+ box.oncancel=e=>{if(!done){e.preventDefault();show()}};
+ box.onclose=()=>{clearTimeout(timer);box.remove()};
+ box.querySelector('button').onclick=show;
+ if(!animate31()){box.classList.add('instant31');return show()}
+ const dist=track.parentElement.clientWidth/2-track.children[22].offsetLeft-track.children[22].offsetWidth/2;
+ track.style.transition='transform 4.1s cubic-bezier(.11,.66,.1,1)';track.style.transform='translateX('+dist+'px)';
+ timer=setTimeout(show,4180);
+}
+
+let lab31=null, wallet31=100e12, stash31=[], simTier31='', simX31=1;
+async function loadLab31(data={}){
+ if(!webIsAdmin||adminBusy)return;
+ adminBusy=true;
+ try{
+  const response=await fetch('/api/winter',{method:'POST',headers:nftHeader(),body:JSON.stringify({op:'lab',...data})});
+  const j=await response.json();
+  if(!response.ok)throw Error(j.error||'Не удалось открыть лабораторию');
+  lab31=j;
+  if(data.task)appToast('Сохранено');
+  if(adminTab==='lab')renderLab31()
+ }catch(e){if(!data.task)we('admin-stats-body').textContent=e.message;appToast(e.message,true)}
+ finally{adminBusy=false}
+}
+function renderLab31(){
+ const j=lab31,keys=Object.keys(j.pool),gifts=pool31(j.pool),labels={...winterState?.labels,final:'Финальный кейс'};
+ if(!keys.includes(simTier31))simTier31=keys[0];
+ const opt=keys.map((k,i)=>'<option '+(k===simTier31?'selected':'')+' value="'+i+'">'+nftEsc(labels[k]||k)+'</option>').join('');
+ const [today,...prev]=j.supply;
+ const perc=(a,b)=>Number(b)?((Number(a)/Number(b)-1)*100).toFixed(2)+'%':'—';
+ const pending=j.pending;
+ we('admin-stats-body').innerHTML=`<div class="lab31">
+ <div class="glass31"><small>БЕЗ СПИСАНИЙ · ТЕСТОВЫЕ ДАННЫЕ</small><h3>Симулятор кейсов</h3>
+ <select aria-label="Кейс для проверки" id="tier31" onchange="simTier31=Object.keys(lab31.pool)[this.value];simView31()">${opt}</select>
+ <div id="sim31"></div></div>
+ <div class="glass31"><small>РАБОЧАЯ БАЗА · ЕЖЕДНЕВНО UTC</small><h3>Динамика экономики</h3>
+ ${today?'<p>'+today[0]+' · '+today[2]+' игроков<br>Сумма балансов · '+amount31(today[1])+'</p>':''}
+ ${prev.length?'<p>С '+prev.at(-1)[0]+' · изменение балансов '+perc(today[1],prev.at(-1)[1])+'<br>Цены сопоставимых NFT · '+(j.inflation==null?'нет данных':j.inflation+'%')+'</p>':'Второй дневной срез появится завтра.'}
+ <small>Индекс цен сравнивает одинаковые модели каталога. Сумма балансов не включает банк.</small>
+ <p>Дубликаты NFT · ${j.duplicates}</p><button onclick="adminSelect('duplicates')">Проверить номера</button></div>
+ <details class="glass31"><summary>История цен и шансов</summary>${j.logs.map(([at,changes])=>'<h4>'+nftEsc(at)+' UTC</h4>'+changes.map(([n,a,b,x,y])=>'<p>'+nftEsc(n)+'<br>'+(a==null?'—':amount31(a))+' → '+(b==null?'—':amount31(b))+'<br>'+(x??'—')+'% → '+(y??'—')+'%</p>').join('')).join('')||'<p>Изменений пока нет</p>'}</details>
+ <details class="glass31"><summary>Промокоды на NFT</summary>
+ <label>Модель<select id="model31">${gifts.map((i,k)=>'<option value="'+k+'">'+nftEsc(i.name)+' · '+amount31(i.price)+'</option>').join('')}</select></label>
+ <label>Код<input id="code31" maxlength="32" placeholder="WINTER"></label><label>Активаций, от 1 до 1000<input type="number" min="1" max="1000" id="limit31" value="1"></label>
+ <button onclick="makeCode31()">Создать код</button>
+ ${j.codes.map(([k,n,num])=>'<p>'+nftEsc(k)+' · '+nftEsc(n)+' · осталось '+num+'</p>').join('')}</details>
+ <details class="glass31"><summary>Следующий сезон</summary>
+ ${pending?'<p>'+nftEsc(pending[0])+' · '+new Date(pending[1]*1000).toLocaleString('ru-RU')+' · '+pending[2]+' дн.</p>'+(j.owner?'<button onclick="cancel31()">Отменить запуск</button>':''):j.owner?`<p>При старте прогресс текущего пасса будет архивирован. Уровни, задания, награды и премиум начнутся заново. NFT, ключи и баланс сохранятся.</p><label>Название<input id="label31" maxlength="32"></label><label>Начало по времени устройства<input type="datetime-local" id="starts31"></label><label>Дней<input type="number" min="1" max="120" value="20" id="days31"></label><button onclick="schedule31()">Запланировать сезон</button>`:'Запуска пока нет. Управление доступно владельцу.'}</details></div>`;
+ simView31();
+}
+function schedule31(){
+ const starts=Math.floor(new Date(we('starts31').value).getTime()/1000),label=we('label31').value.trim(),days=Number(we('days31').value);
+ if(!label||!starts||days<1||days>120)return appToast('Заполните параметры сезона',true);
+ if(confirm('Запустить «'+label+'» '+new Date(starts*1000).toLocaleString('ru-RU')+'? При запуске все игроки начнут пасс с нуля без премиума.'))loadLab31({task:'schedule',starts,days,label})
+}
+function cancel31(){if(confirm('Отменить будущий сезон?'))loadLab31({task:'cancel',starts:lab31.pending[1]})}
+function makeCode31(){
+ const i=pool31(lab31.pool)[Number(we('model31').value)],code=we('code31').value.trim(),limit=Number(we('limit31').value);
+ if(confirm('Создать код '+code+' на '+i.name+' для '+limit+' игроков?'))loadLab31({task:'code',slug:i.slug,code,limit})
+}
+function testPool31(){
+ const items=lab31.pool[simTier31];
+ const top=[...items].sort((a,b)=>b.price-a.price).slice(0,3);
+ const total=items.reduce((a,b)=>a+b.weight,0),share=top.reduce((a,b)=>a+b.weight,0)/total;
+ const goal=Math.min(.28,share*simX31);
+ return items.map(i=>({...i,p:i.weight/total*(share>=.28||share<=0||items.length<4||simTier31==='final'?1:top.includes(i)?goal/share:(1-goal)/(1-share))}))
+}
+function sample31(pool,n){
+ const bins=pool.map(()=>0);let total=0;
+ for(let x=0;x<n;x++){
+  let roll=Math.random(),k=0;
+  while(k<pool.length-1&&(roll-=pool[k].p)>=0)k++;
+  total+=pool[k].price;bins[k]++;
+ }
+ return {bins,avg:total/n}
+}
+function simView31(){
+ const fee=lab31.costs[simTier31]||0;
+ we('sim31').innerHTML=`<div class="choices31">${[1,2,4].map(x=>'<button aria-pressed="'+(simX31===x)+'" onclick="simX31='+x+';simView31()" '+(simTier31==='final'?'disabled':'')+'>×'+x+'</button>').join('')}</div><button onclick="simulate31()">100 000 открытий</button><div id="report31"></div><hr><small>ТЕСТОВЫЙ КОШЕЛЁК</small><p>${amount31(wallet31)} · ${stash31.length} NFT</p><button onclick="drawTest31()">Открыть · ${fee?amount31(fee):'бесплатно'}</button><button onclick="sellTest31()" ${stash31.length?'':'disabled'}>Продать тестовые NFT</button><button onclick="wallet31=100e12;stash31=[];simView31()">Сбросить тест</button><p>${stash31.length?nftEsc(stash31.at(-1).name)+' · '+amount31(stash31.at(-1).price):''}</p>`;
+}
+function drawTest31(){
+ const fee=lab31.costs[simTier31]||0;if(wallet31<fee)return appToast('Тестовый баланс исчерпан');
+ const pool=testPool31();wallet31-=fee;stash31.push(pool[sample31(pool,1).bins.indexOf(1)]);simView31()
+}
+function sellTest31(){wallet31+=stash31.reduce((n,i)=>n+i.price,0);stash31=[];simView31()}
+function simulate31(){
+ const pool=testPool31(),res=sample31(pool,100000),fee=lab31.costs[simTier31];
+ we('report31').innerHTML='<p>Средняя базовая цена · '+amount31(Math.round(res.avg))+(fee?'<br>От цены кейса · '+(100*res.avg/fee).toFixed(1)+'%':'')+'</p><small>Без надбавок за фон и номер</small><div class="table31"><b>Модель</b><b>Шанс</b><b>Выпало</b>'+pool.map((i,k)=>'<span>'+nftEsc(i.name)+'</span><span>'+(100*i.p).toFixed(3)+'%</span><span>'+res.bins[k]+'</span>').join('')+'</div>';
+}
 
 // Initialize once, after the collectible UI functions are installed.
 refreshHome();
@@ -4525,5 +4785,61 @@ body:not([data-app-theme]),body[data-app-theme="ice"]{background:radial-gradient
 #winter-body #skip29{width:100%;margin-top:6px}
 @media(min-width:680px){#cases-grid,#winter-body .live-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){#live-belt,#winter-track.idle29,#home-pass *,.vault *,.f-mark{animation:none!important}}
-</style></body>
+</style><style>
+.glass31,.popup31{position:relative;padding:16px;margin:12px 0;color:#ecfaff;border:1px solid #b5dcff33;border-radius:22px;background:radial-gradient(110% 75% at 50% -8%,#365b8766,transparent),linear-gradient(145deg,#142743,#0a162a);box-shadow:inset 0 1px #f1faff14;text-align:center;overflow-wrap:anywhere}
+.glass31 small,.popup31 small,#cost31{font-size:12px;color:#bcd5ef;display:block;line-height:1.5}
+#cost31:empty{display:none}
+.popup31{margin:auto;width:min(92vw,410px);max-height:88dvh;overflow:auto;box-sizing:border-box}
+.instant31 *{animation:none!important}.instant31 .shards31{display:none}.popup31::backdrop{background:#030817df;backdrop-filter:blur(7px)}
+.popup31 button,.lab31 button,#winter-panel .glass31 button,.glass31 .rate31,.glass31 button,#nft-profile-summary .glass31 button{min-height:43px;width:100%;background:#21456a;color:#eaf7ff;border:1px solid #6bbcff45;font-weight:700;border-radius:13px;margin:4px 0;padding:10px;cursor:pointer}
+.glass31 .rate31{display:flex;justify-content:space-between;gap:4px;align-items:center;flex-wrap:wrap}
+.glass31 :is(input,select){box-sizing:border-box;max-width:100%;width:100%;padding:12px 10px;border:1px solid #a4cfff42;border-radius:13px;background:#09182f;color:#edf8ff;font-size:16px;margin:7px 0}
+.glass31 :disabled{opacity:.45}
+.slots31{display:flex;gap:4px;justify-content:center;margin:14px 0}
+.slots31 b{font:800 clamp(18px,6vw,29px) ui-monospace,monospace;min-width:0;width:1.28em;padding:9px 0;border-radius:9px;color:#f1fcff;text-shadow:0 0 11px #66edff88;background:linear-gradient(#284765,#132942 49%,#091526 50%,#1a3557);border:1px solid #9acdf344}
+.choices31{display:flex;gap:5px;margin:12px 0}
+#winter-panel .choices31 button,.lab31 .choices31 button{flex:1;min-width:0;font-size:13px;min-height:43px;padding:6px 2px;border-radius:13px;color:#cfeaff;background:#132743;border:1px solid #a4deff36}
+#winter-panel .choices31 button[aria-pressed=true],.lab31 .choices31 button[aria-pressed=true],#winter-panel .start31{color:#07254a;background:linear-gradient(130deg,#beffff,#64bbff);box-shadow:0 4px 19px #439cf535}
+#live-roll #skip29[hidden]{display:none}
+.bag31{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(126px,46%),1fr));gap:8px;max-height:50dvh;overflow:auto;margin:10px 0;overscroll-behavior:contain}
+.bag31>div,#winter-panel .bag31>button{display:flex;flex-direction:column;align-items:center;background:#152d4c;border-radius:15px;color:white;gap:5px;min-width:0;border:1px solid #c0e4ff20;padding:10px;overflow-wrap:anywhere;font-size:13px;line-height:1.25;animation:drop31 .38s backwards;animation-delay:calc(var(--i,0)*65ms)}
+#winter-panel .bag31>button[aria-pressed=true]{background:#14557a;border-color:#5efada;box-shadow:inset 0 0 21px #54ffff31}
+.bag31 img{width:76px!important;height:76px!important;object-fit:contain}
+.bag31 strong{color:#92eaff}
+.ring31{width:min(55vw,232px);aspect-ratio:1;margin:21px auto;position:relative;border-radius:50%;background:conic-gradient(var(--tint) var(--arc),#273b59 var(--arc));box-shadow:0 0 42px #2799ff32,0 0 0 6px #0c1e35,0 0 0 7px #6fa5d644}
+.ring31:before{content:'';position:absolute;inset:4%;background:repeating-conic-gradient(#f6fcff66 0 .4deg,transparent .4deg 6deg);border-radius:50%}
+#needle31{position:absolute;inset:0;z-index:2}
+#needle31:after{content:'';position:absolute;left:calc(50% - 9px);top:-12px;border-left:9px solid transparent;border-right:9px solid transparent;border-top:25px solid white;filter:drop-shadow(0 2px 4px #091626)}
+.core31{position:absolute;inset:7%;border-radius:50%;display:grid;justify-items:center;align-content:center;background:radial-gradient(circle at 45% 35%,#304e70,#09172d 75%);font-size:25px;color:var(--tint)}
+#core31 img{width:min(25vw,104px)!important;height:min(25vw,104px)!important;object-fit:contain}
+#stage31{font-weight:800;font-size:15px;min-height:20px}
+#stake31{display:flex;justify-content:center;flex-wrap:wrap;margin:7px 0}
+#stake31 img{width:40px!important;height:40px!important}
+.lost31 img{animation:lost31 .8s forwards}
+.rare31{animation:prism31 .6s infinite alternate}
+.final31{--glow:#fbd77e;box-shadow:0 0 90px #4788d18a,inset 0 0 55px #6aa6ff26}
+.final31.winterskull{--glow:#cf90ff}.final31.winterpepe{--glow:#65ffce}
+.reel31{position:relative;overflow:hidden;margin:18px 0;min-height:155px;background:radial-gradient(ellipse,#91f6ff33,transparent 73%);border-block:1px solid #b6efff33}
+.reel31 section{display:flex;position:relative;width:max-content;will-change:transform}
+.reel31 section>div{width:145px;height:155px;display:grid;place-items:center}
+.reel31 section img{width:118px!important;height:118px!important;object-fit:contain}
+.final31:not(.won31) .reel31:after{content:'';position:absolute;inset:0 auto auto calc(50% - 9px);border:9px solid transparent;border-top:15px solid #a9eeff}
+.prize31 img{width:185px!important;height:185px!important;filter:drop-shadow(0 0 25px var(--glow));animation:drop31 .75s cubic-bezier(.16,.98,.28,1.27)}
+.winterskull .prize31 img{animation-name:phantom31}
+.winterwatch .prize31 img{animation-name:watch31}
+.winterpepe .prize31{animation:prism31 2s infinite alternate}
+.won31 .shards31{position:absolute;inset:0;pointer-events:none;background:repeating-conic-gradient(from 12deg,#eaffff 0deg,#9ecbff 8deg,transparent 15deg 19deg);animation:blast31 .84s forwards}
+.won31 h2{color:var(--glow)}
+.lab31{max-width:100%;min-width:0}.lab31 summary{cursor:pointer;font-weight:800}.lab31 label{display:block;text-align:left;margin-top:12px}
+.table31{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;font-size:12px;text-align:left;font-variant-numeric:tabular-nums}
+.table31 span:nth-child(3n){color:#83fbd0}
+@keyframes drop31{from{opacity:0;transform:scale(.6) translateY(16px)}}
+@keyframes lost31{to{transform:translateY(18px) rotate(30deg) scale(.12);opacity:0;filter:blur(8px)}}
+@keyframes prism31{to{filter:hue-rotate(240deg) brightness(1.25);box-shadow:0 0 32px #6afffa}}
+@keyframes phantom31{from{opacity:.1;filter:blur(20px);transform:translateY(45px) scale(.55)}}
+@keyframes watch31{from{transform:rotate(-170deg) scale(.15);opacity:0}}
+@keyframes blast31{from{transform:scale(.05);opacity:1}to{transform:scale(1.65);opacity:0}}
+@media(prefers-reduced-motion:reduce){.bag31>div,.prize31,.prize31 img,.lost31 img,.rare31,.won31 .shards31{animation:none!important}.won31 .shards31{display:none}}
+</style>
+</body>
 </html>

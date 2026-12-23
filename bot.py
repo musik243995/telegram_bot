@@ -94,7 +94,7 @@ game_cooldowns = {}
 gang_rob_cooldowns = {}
 BIG_TRANSFER_THRESHOLD = 10_000_000
 
-ADMIN_IDS = [1222239198, 8390540110, 8565202662, 7145763697]
+ADMIN_IDS = [int(x) for x in os.environ.get("FLIPE_ADMIN_IDS","").split(",") if x.strip().isdigit()]
 tg.ALERT_ADMINS=tuple(ADMIN_IDS)
 tg.ALERT_LIMIT=BIG_TRANSFER_THRESHOLD
 RED_NUMBERS = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
@@ -3212,6 +3212,20 @@ async def winter_api(request):
             if feature and u not in ADMIN_IDS and control.blocked(u,feature):return web.json_response({"error":"Механика временно недоступна"},status=403)
             if feature and u not in ADMIN_IDS and not operations.allowed(feature):
                 return web.json_response({"error":operations.feature_notice(feature)},status=503,headers={"X-Game-Paused":"1"})
+            if op in ("upgrade","batch","bonus","protect","redeem_code","lab"):
+                required={"upgrade":["cases"],"batch":["cases"]+(["pass"] if d.get("tickets") else []),"bonus":["pass"],"redeem_code":["cases"]}.get(op,[])
+                if u not in ADMIN_IDS and any(control.blocked(u,k) or not operations.allowed(k) for k in required):
+                    return web.json_response({"error":"Механика временно недоступна"},status=403)
+                if op=="lab" and u not in ADMIN_IDS:
+                    return web.json_response({"error":"Только для администраторов"},status=403)
+                try:
+                    result,winner=await winter_router.winter_run_db(winter_router.plus,u,d,is_flippy_owner(u))
+                except ValueError as exc:
+                    return web.json_response({"error":str(exc)[:128] or "Некорректный запрос"},status=400)
+                if op=="lab":
+                    return web.json_response(winner)
+                state=await winter_router.winter_run_db(winter_router.winter_state,u)
+                return web.json_response({"state":state,"result":result,"winner":winner})
             if op=="open":
                 tier=str(d["tier"])
                 a=["fp",op,tier]
@@ -5383,6 +5397,8 @@ async def database_health_loop():
         await asyncio.sleep(30)
 
 async def main():
+    if not ADMIN_IDS:
+        raise RuntimeError("FLIPE_ADMIN_IDS must contain the administrator IDs")
     logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
     await web_server()
     await tg.startup(init_db)

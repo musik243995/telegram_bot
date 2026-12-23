@@ -130,6 +130,10 @@ def init(db):
 
 
 def tick(db, ops, owner):
+    import winter_plus
+    with tg.transaction(db) as c:
+        winter_plus.tick(c)
+
     with tg.transaction(db) as c:
         refresh(c)
         if deadline:
