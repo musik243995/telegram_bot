@@ -29,7 +29,7 @@ BOT_FEATURES = {
     "market_input":"market","pay_action":"transfers","pay_history":"transfers",
     "cases": "cases", "case_menu": "cases", "free_case_command":"cases", "market_menu": "market",
     "market_callback": "market", "lot_callback": "market", "list_start": "market", "list_price": "market",
-    "pass_menu": "pass", "calendar": "calendar",
+    "pass_menu": "pass", "text_quests":"pass", "calendar": "calendar",
     "gift_start": "gifts", "gift_recipient": "gifts", "gift_number": "gifts", "gift_finish": "gifts",
     "text_casino": "casino", "casino_roulette": "casino", "casino_poker": "casino",
     "game_darts": "casino", "game_basketball": "casino", "transfer_money": "transfers",

@@ -3338,11 +3338,19 @@ async function winterClaimDay(day){
     }
 }
 function winterQuestsRender(){
-    const s=winterState;
-    we('winter-body').innerHTML=extras31()+'<p class="nft-help">Обновление в 00:00 UTC. Еженедельные задания обновляются в понедельник.</p><div class="calendar-quests-list">'+Object.entries(s.quests||{}).map(([key,q])=>{
-        const progress=s.counts[key.replace('premium_','')]||0,done=s.done.includes(key),premiumLocked=q[3]&&!s.premium;
+    const s=winterState, total=s.workshop?.quest_xp||0;
+    const tasks=Object.entries(s.quests||{});
+    for(const [level,xp] of Object.entries(s.workshop?.milestones||{}))
+        tasks.push(['level_'+level,['Достичь уровня '+level,Number(level),xp,false]]);
+    const header='<section class="glass31"><b>Уровень '+Math.min(100,Math.floor(s.xp/100))+'/100 · '+s.xp+' XP</b>'+
+        (total?'<button class="calendar-quest-link" onclick="nftAction({op:\'quest\',kind:\'all\'})">🎁 Забрать все XP · +'+total+'</button>':'')+
+        '<button onclick="winterShow()">Обновить задания</button></section>';
+    we('winter-body').innerHTML=header+extras31()+'<p class="nft-help">Обновление в 00:00 UTC. Еженедельные задания обновляются в понедельник.</p><div class="calendar-quests-list">'+tasks.map(([key,q])=>{
+        const metric=key.startsWith('level_')?'level':key.replace('premium_','');
+        const progress=s.counts[metric]||0,done=s.done.includes(key),premiumLocked=q[3]&&!s.premium;
         const ready=!done&&!premiumLocked&&progress>=q[1];
-        return '<section class="calendar-quest"><div class="calendar-quest-line"><b>'+nftEsc(q[0])+'</b><span>'+(q[3]?'👑 ':'')+'+'+q[2]+' XP</span></div>'+nftProgress(Math.min(progress,q[1]),q[1])+'<div class="calendar-quest-line"><span>'+nftNumber(Math.min(progress,q[1]))+' / '+nftNumber(q[1])+'</span><button '+(ready?'onclick="nftAction({op:\'quest\',kind:\''+key+'\'})"':'disabled')+'>'+(done?'✓ Получено':premiumLocked?'Премиум':ready?'Забрать XP':'В процессе')+'</button></div></section>';
+        const heading=key==='weekOpen'?'Еженедельные задания':key==='level_5'?'Сезонные задания':'';
+        return (heading?'<h3>'+heading+'</h3>':'')+'<section class="calendar-quest"><div class="calendar-quest-line"><b>'+nftEsc(q[0])+'</b><span>'+(q[3]?'👑 ':'')+'+'+q[2]+' XP</span></div>'+nftProgress(Math.min(progress,q[1]),q[1])+'<div class="calendar-quest-line"><span>'+nftNumber(Math.min(progress,q[1]))+' / '+nftNumber(q[1])+'</span><button '+(ready?'onclick="nftAction({op:\'quest\',kind:\''+key+'\'})"':'disabled')+'>'+(done?'✓ Получено':premiumLocked?'Премиум':ready?'Забрать XP':'В процессе')+'</button></div></section>';
     }).join('')+'</div>';
 }
 function nftBuy(id,price){

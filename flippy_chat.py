@@ -211,21 +211,59 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                       (item_id,identity.current(c,u),slug,tier,serial))
         c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,1) ON CONFLICT(uid,day,kind) DO UPDATE SET n=fp_chat_events.n+1",(u,k))
     milestones={5:150,15:250,25:350,35:450,45:550}
+    def quest_state(c,u,xp):
+        c.execute("SELECT kind,n FROM fp_chat_events WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
+        counts=dict(c.fetchall())
+        counts["practice"]=counts.get("open",0)
+        counts["level"]=min(100,xp//100)
+        c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day IN ((NOW() AT TIME ZONE 'UTC')::date,DATE '1970-01-01')",(u,))
+        claimed={k for k, in c.fetchall()}
+        weekly_state(c,u,counts,claimed)
+        return counts,claimed
+
+    def eligible_quests(counts,claimed,premium):
+        for k,(_,goal,bonus,paid) in quests.items():
+            if k not in claimed and (premium or not paid) and counts.get(k.removeprefix("premium_"),0)>=goal:
+                yield k,bonus
+        for level,bonus in milestones.items():
+            k=f"level_{level}"
+            if counts["level"]>=level and k not in claimed:
+                yield k,bonus
+
+    def claim_xp(c,u,xp,premium,kind):
+        # player() holds the player row lock for this transaction across both clients.
+        counts,claimed=quest_state(c,u,xp)
+        if kind in claimed:return "Награда уже получена"
+        rows=[]
+        params=[]
+        rewards={}
+        for k,bonus in eligible_quests(counts,claimed,premium):
+            if kind not in ("all",k):continue
+            period="DATE '1970-01-01'" if k.startswith("level_") else week_start if k in weekly else "(NOW() AT TIME ZONE 'UTC')::date"
+            rows.append(f"(%s,{period},%s)")
+            params.extend((u,k))
+            rewards[k]=bonus
+        if not rows:
+            if kind=="all":return "Нет доступных наград XP"
+            if kind.startswith("premium_") and not premium:return "🔒 Нужен премиум-пасс"
+            return "Задание ещё не выполнено. Проверьте текущий прогресс."
+        c.execute("INSERT INTO fp_chat_quests(uid,day,kind) VALUES "+",".join(rows)+
+                  " ON CONFLICT DO NOTHING RETURNING kind",tuple(params))
+        total=sum(rewards[k] for k, in c.fetchall())
+        if not total:return "Награда уже получена"
+        c.execute("UPDATE fp_chat_players SET xp=xp+%s WHERE uid=%s",(total,u))
+        return f"🎉 Получено +{total} XP"
+
     def quest_menu_data(u):
         with tx() as c:
             xp,p,_=player(c,u,False)
-            c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day=DATE '1970-01-01'",(u,))
-            season_claimed={x[0] for x in c.fetchall()}
-            c.execute("SELECT kind,n FROM fp_chat_events WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
-            counts=dict(c.fetchall())
-            c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
-            claimed={x[0] for x in c.fetchall()}
-            counts["practice"]=counts.get("open",0)
-            weekly_state(c,u,counts,claimed)
-        return xp,p,season_claimed,counts,claimed
-    async def quest_menu(m,u,notice=""):
-        xp,p,season_claimed,counts,claimed=await run_db(quest_menu_data,u)
-        lines=["📜 FLIPE • ЗАДАНИЯ",f"Ежедневные обновятся через {tg.reset_in()}"]
+            counts,claimed=quest_state(c,u,xp)
+            return xp,p,counts,claimed
+
+    async def quest_menu(m,u,notice="",edit=True):
+        xp,p,counts,claimed=await run_db(quest_menu_data,u)
+        lines=["📜 FLIPE • ЗАДАНИЯ",f"Уровень {counts['level']}/100 · {xp} XP",f"Ежедневные обновятся через {tg.reset_in()}"]
+        if notice:lines.append("\n"+notice)
         rows=[]
         if xp>=10000:
             lines.append("❄️ После 100-го уровня • ежедневно")
@@ -242,12 +280,14 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             if (p or not paid) and k not in claimed and n>=target: rows.append([(f"{name} · +{bonus} XP",f"fp:quest:{k}")])
         lines.append("\n🏆 Сезонные задания")
         for l,bonus in milestones.items():
-            done=f"level_{l}" in season_claimed
+            done=f"level_{l}" in claimed
             lines.append(f"{'✅' if done else '🎁' if xp>=l*100 else '🔒'} Достичь уровня {l} • +{bonus} XP")
             if not done and xp>=l*100: rows.append([(f"Уровень {l}: +{bonus} XP",f"fp:milestone:{l}")])
-        rows.append([("‹ К пассу","fp:current")])
-        if notice:lines.append("\n"+notice)
-        await market_replace(m,html_escape("\n".join(lines)),rows,True)
+        total=sum(bonus for _,bonus in eligible_quests(counts,claimed,p))
+        if total:rows.insert(0,[(f"🎁 Забрать все XP · +{total}","fp:quest:all")])
+        rows.append([("🔄 Обновить","fp:quests"),("‹ К пассу","fp:current")])
+        await market_replace(m,html_escape("\n".join(lines)),rows,edit)
+    r.quest_menu=quest_menu
     photo_cache={}
     def photo_file(bot_id,key,value=None):
         with tx() as c:
@@ -999,28 +1039,9 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     event(c,u,"daily")
                     result=("❄️ РЕДКИЙ ПОДАРОК • Зимний ключ!" if t=="winter" else "🎁 "+LABELS[t]+" ключ!")+f" +{gained} XP." 
                 else: result="Сегодня награда уже получена (UTC)."
-            elif op=="milestone" and int(a[2]) in milestones:
-                l=int(a[2]); bonus=milestones[l]
-                if xp<l*100: result="🔒 Уровень ещё не достигнут"
-                else:
-                    c.execute("INSERT INTO fp_chat_quests VALUES(%s,DATE '1970-01-01',%s) ON CONFLICT DO NOTHING RETURNING uid",(u,f"level_{l}"))
-                    if c.fetchone():
-                        c.execute("UPDATE fp_chat_players SET xp=xp+%s WHERE uid=%s",(bonus,u))
-                        result=f"🏆 Сезонное задание выполнено! +{bonus} XP"
-                    else: result="Награда уже получена"
-            elif op=="quest" and a[2] in quests:
-                k=a[2]; name,target,bonus,paid=quests[k]
-                period=week_start if k in weekly else "(NOW() AT TIME ZONE 'UTC')::date"
-                metric="open" if k in weekly or k=="practice" else k.replace("premium_","")
-                c.execute(f"SELECT COALESCE(SUM(n),0) FROM fp_chat_events WHERE uid=%s AND day>={period} AND kind=%s",(u,metric))
-                row=c.fetchone()
-                if (paid and not p) or not row or row[0]<target: result="🔒 Квест не выполнен или закрыт"
-                else:
-                    c.execute(f"INSERT INTO fp_chat_quests VALUES(%s,{period},%s) ON CONFLICT DO NOTHING RETURNING uid",(u,k))
-                    if c.fetchone():
-                        c.execute("UPDATE fp_chat_players SET xp=xp+%s WHERE uid=%s",(bonus,u))
-                        result=f"🎉 Квест выполнен! +{bonus} XP"
-                    else: result="Награда уже получена"
+            elif op in ("quest","milestone") and len(a)==3:
+                kind="level_"+a[2] if op=="milestone" else a[2]
+                result=claim_xp(c,u,xp,p,kind)
             elif op=="open" and len(a)==5 and a[3]=="cash" and a[2] in season.COSTS:
                 # Only the authenticated Web App can request a balance opening.
                 if ref is not None:
@@ -1169,14 +1190,11 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             items=[dict(zip(("id","slug","name","serial","price","tier","background","market_price","locked"),row)) for row in c.fetchall()]
             c.execute("SELECT level,premium FROM fp_chat_claims WHERE uid=%s",(u,))
             claims=c.fetchall()
-            c.execute("SELECT kind,n FROM fp_chat_events WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
-            counts=dict(c.fetchall())
-            c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
-            done={x[0] for x in c.fetchall()}
-            counts["practice"]=counts.get("open",0)
-            weekly_state(c,u,counts,done)
-            done=sorted(done)
+            counts,claimed=quest_state(c,u,xp)
+            done=sorted(claimed)
             extra=wp.state(c,u,xp,counts,done)
+            extra["milestones"]=milestones
+            extra["quest_xp"]=sum(b for _,b in eligible_quests(counts,claimed,p))
             definitions=cc.snapshot(c)[1]
             profile,album=profile_data(c,u,items,xp,definitions)
             cal=calendar_state(c,u,last)

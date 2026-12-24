@@ -261,6 +261,16 @@ async def run():
     assert "Сюрприз" in replies[-1].text and "Spectrum" not in replies[-1].text
     await dispatch("fp:quests", "ЗАДАНИЯ", True)
     await dispatch("fp:current", "50/100", True)
+    await dispatch("квесты","ЗАДАНИЯ")
+    await dispatch("fp:quest:open","Получено +120 XP",True)
+    await dispatch("fp:milestone:5","Получено +150 XP",True)
+    left=r.winter_state(1)["workshop"]["quest_xp"]
+    assert left>0
+    await dispatch("fp:quest:all",f"Получено +{left} XP",True)
+    assert r.winter_state(1)["xp"]==5270+left
+    assert r.winter_state(1)["workshop"]["quest_xp"]==0
+    print("TELEGRAM XP PASS")
+    await dispatch("fp:current", "Награды", True)
     await dispatch("fp:calendar", "КАЛЕНДАРЬ", True)
     await dispatch("инвентарь", "пуст")
     await dispatch("fp:market", "МАРКЕТ", True)
@@ -785,6 +795,24 @@ async def workshop_api_tests():
         assert result.status==200,result.text
         assert len(json.loads(result.text)["winner"])==1
         assert (await req31(77,request)).status==400
+        async def xp_claim(k):
+            response=await req31(77,dict(op="quest",kind=k))
+            assert response.status==200,response.text[:100]
+            return json.loads(response.text)
+        sql("UPDATE fp_chat_players SET xp=500,premium=false WHERE uid=77")
+        sql("UPDATE fp_chat_events SET n=70 WHERE uid=77 AND kind='open'")
+        assert (await xp_claim("premium_open"))["state"]["xp"]==500
+        assert (await xp_claim("open"))["state"]["xp"]==620
+        assert (await xp_claim("open"))["state"]["xp"]==620
+        assert (await xp_claim("weekMaster"))["state"]["xp"]==770
+        assert (await xp_claim("level_5"))["state"]["xp"]==920
+        remaining=r.winter_state(77)["workshop"]["quest_xp"]
+        assert remaining>=260
+        assert (await xp_claim("all"))["state"]["xp"]==920+remaining
+        assert (await xp_claim("all"))["state"]["xp"]==920+remaining
+        assert r.winter_state(77)["workshop"]["quest_xp"]==0
+        sql("UPDATE fp_chat_players SET xp=10000 WHERE uid=77")
+        print("WEB XP PASS")
         current=r.winter_state(77)['profile']['game_id']
         sql("UPDATE users SET balance=555000000000 WHERE user_id=77")
         for tier,n in (('rare',7),('epic',6),('legendary',5)):

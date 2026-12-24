@@ -1155,24 +1155,12 @@ async def callback_claim_drop(callback: CallbackQuery):
 async def callback_drop_done(callback: CallbackQuery):
     await callback.answer("❌ Все разобрали:( ", show_alert=True)
 
-@router.message(F.text.casefold().in_(["📜 квесты", "квесты"]))
+@router.message(F.text.casefold().in_(["📜 квесты","квесты","задания","забрать xp","забрать хп","/quests"]))
 async def text_quests(message: Message):
+    if message.chat.type!="private":
+        return await message.answer("Откройте задания в личных сообщениях бота командой /quests.")
     if not await check_ban_and_register(message): return
-    user_id = message.from_user.id
-    day_num = get_current_quest_day()
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT quest_id, progress, completed FROM user_quests WHERE user_id = %s AND day_num = %s", (user_id, day_num))
-    rows = {r[0]: (r[1], r[2]) for r in cursor.fetchall()}
-    conn.close()
-
-    if day_num == 1: q1, q2, q3 = "Сыграй в казино на 1кк", "Сыграй в баскетбол на 2кк", "Введи промокод"
-    elif day_num == 2: q1, q2, q3 = "Ограбь банк в банде", "Сыграй в дартс на 2кк", "Закинь в заначку"
-    else: q1, q2, q3 = "Собери металл 5 раз", "Собери бутылки 5 раз", "Сыграй в покер на 1кк"
-
-    def mark(qid): return "✅" if qid in rows and rows[qid][1] == 1 else "❌"
-    text = f"📜 FLIPE • КВЕСТЫ · {day_num}/3\n\n1. {q1} — {mark(1)}\n2. {q2} — {mark(2)}\n3. {q3} — {mark(3)}"
-    await message.answer(text, parse_mode="MARKDOWN")
+    await winter_router.quest_menu(message,message.from_user.id,edit=False)
 
 @router.message(F.text.casefold().in_(["🥷 нычка", "нычка", "заначка"]))
 async def text_nyachka_menu(message: Message):
