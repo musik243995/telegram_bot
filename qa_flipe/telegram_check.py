@@ -164,23 +164,13 @@ async def run():
     bot.owner_nft_service.init_cases=r.winter_initialize
     bot.hub.get_db=DB
     bot.hub.initialize()
-    bot.control.install_maintenance(dp, bot.ADMIN_IDS, bot.maintenance_active)
-    gate = tg.InputGate()
-    dp.callback_query.middleware(gate)
-    dp.message.middleware(gate)
-    bot.control.install(dp, DB, r.winter_run_db, [1], lambda u: u == 1, bot.operations)
-    tg_admin.install(
-        dp, DB, r.winter_run_db, [1], lambda u: u == 1, bot.ops_monitor, bot.operations
-    )
-    bot.ADMIN_IDS = [1]
-    bot.winter_router = r
-    dp.include_router(bot.install_hub(bot.hub,[1],r.winter_run_db,bot.winter_allowed,bot.safe_audit))
-    dp.include_router(r)
-    dp.include_router(bot.router)
+    bot.winter_router=r
+    bot.operations.personal_block=bot.control.blocked
+    gate=bot.install_game_handlers()
     b = bot.bot
     from types import SimpleNamespace
     b._me = SimpleNamespace(id=b.id,username="FlipeTestBot",active_usernames=[])
-    b.session.middleware(gate.capture)
+
     user = dict(id=1, is_bot=False, first_name="Муслим", username="one")
     chat = dict(id=1, type="private")
     replies = []
@@ -269,6 +259,8 @@ async def run():
     await dispatch("fp:quest:all",f"Получено +{left} XP",True)
     assert r.winter_state(1)["xp"]==5270+left
     assert r.winter_state(1)["workshop"]["quest_xp"]==0
+    await dispatch("забрать xp","Нет доступных наград XP")
+    await dispatch("квесты","ЗАДАНИЯ")
     print("TELEGRAM XP PASS")
     await dispatch("fp:current", "Награды", True)
     await dispatch("fp:calendar", "КАЛЕНДАРЬ", True)
@@ -331,6 +323,8 @@ async def run():
     assert bot.control.blocked(2, "bank")
     await dispatch("пасс")
     await dispatch("fp:tickets", "Открытия", True)
+    await dispatch("настройки","Меню")
+    await dispatch("opt:short","Меню",True)
     await dispatch("компания", "5 000 000 000")
     await dispatch("нычка", "улучшить")
     await dispatch("бонус", "Серия")
@@ -472,6 +466,8 @@ async def run():
     print("SHARED NFT CODES PASS")
     await dispatch("инвентарь","ИНВЕНТАРЬ")
     await dispatch("fp:sell_all","Вы точно хотите",True)
+    await dispatch("fp:sell_all_cancel","отменена",True)
+    await dispatch("/sellnft","Вы точно хотите")
     await dispatch("fp:sell_all_cancel","отменена",True)
     await dispatch("fp:inv","ИНВЕНТАРЬ",True)
     await dispatch("fp:sell_all","Вы точно хотите",True)

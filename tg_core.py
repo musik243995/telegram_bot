@@ -305,6 +305,23 @@ def slow():
     return sorted(((round(sum(v) / len(v)), k, len(v)) for k, v in stats.items()), reverse=True)[:6]
 
 
+def button_name(key):
+    if not key:return None
+    if key=="admin_back":return "admin_back"
+    if key.startswith(("fp:quest","fp:milestone")):return "quest"
+    if key.startswith("fp:sell_all"):return "bulk_sale"
+    if key.startswith("fp:"):return "collectibles"
+    return "other"
+
+
+def report_button_error(op,exc):
+    # Only the action class and code location. Never include tokens, chat IDs or payloads.
+    import traceback
+    frames=traceback.extract_tb(exc.__traceback__)
+    locations=" ".join(f"{f.name}:{f.lineno}" for f in frames[-5:])
+    print("button",op,"failed",type(exc).__name__,locations,flush=True)
+
+
 class InputGate:
     def __init__(self):
         self.busy = set()
@@ -380,6 +397,7 @@ class InputGate:
             self.last_clean = now
         if q:
             key = event.data or ""
+            op=button_name(key)
             if not isinstance(msg, Message):
                 return await event.answer("Откройте меню заново.")
             public = key.startswith(("keydrop:", "claim_", "drop_done"))
@@ -398,7 +416,8 @@ class InputGate:
             if not msg.reply_markup or not any(
                 b.callback_data == key for row in msg.reply_markup.inline_keyboard for b in row
             ):
-                return await event.answer("Кнопка устарела.")
+                print("button",op,"missing keyboard",flush=True)
+                return await event.answer("Кнопка устарела. Откройте меню заново.",show_alert=True)
         else:
             key = (event.text or "")[:256]
             if event.chat.type != "private" and not key:
@@ -407,6 +426,7 @@ class InputGate:
         burst = burst + 1 if now - at < 0.25 else 1
         if uid in self.busy or (now - at < (0.4 if key == prev else 0.09)) or burst > 6:
             if q:
+                print("button",op,"busy" if uid in self.busy else "rapid",flush=True)
                 try:
                     await event.answer("Подождите завершения действия.")
                 finally:
@@ -421,8 +441,10 @@ class InputGate:
             if event.id not in self.acks:
                 try:
                     await asyncio.wait_for(event.answer(),timeout=2)
-                except (TelegramAPIError,TimeoutError):
-                    self.acks.discard(event.id)
+                except (TelegramAPIError,TimeoutError) as exc:
+                    report_button_error(op,exc)
+                    # Do not let a failed Telegram acknowledgement abort a valid action.
+                    self.acks.add(event.id)
 
         wake_ack=asyncio.Event()
         async def delayed_ack():
@@ -433,6 +455,7 @@ class InputGate:
         pending=None
         try:
             if q:
+                print("button",op,"accepted",flush=True)
                 if key.startswith(("fp:", "me:", "mg:", "pay:", "profile_open", "admin_stats", "admin_back", "go:main")):
                     await acknowledge()
                 else:
@@ -441,12 +464,14 @@ class InputGate:
             return result
         except TimeoutError:
             await msg.answer("Сервер занят. Откройте раздел заново и проверьте результат.")
-        except (OperationalError, InterfaceError, IntegrityError, DataError, PoolError):
+        except (OperationalError, InterfaceError, IntegrityError, DataError, PoolError) as exc:
+            if q:report_button_error(op,exc)
             logging.exception("Temporary database failure in Telegram")
             await msg.answer(
                 "Не удалось подтвердить операцию. Проверьте баланс и историю перед повтором."
             )
         except TelegramAPIError as exc:
+            if q:report_button_error(op,exc)
             if "message is not modified" not in str(exc).lower():
                 logging.exception("Telegram request failed")
         finally:

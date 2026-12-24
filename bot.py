@@ -1155,11 +1155,13 @@ async def callback_claim_drop(callback: CallbackQuery):
 async def callback_drop_done(callback: CallbackQuery):
     await callback.answer("❌ Все разобрали:( ", show_alert=True)
 
-@router.message(F.text.casefold().in_(["📜 квесты","квесты","задания","забрать xp","забрать хп","/quests"]))
+@dp.message(F.text.casefold().in_(["📜 квесты","квесты","задания","забрать xp","забрать хп","забрать все xp","забрать все хп","/quests","/claimxp"]))
 async def text_quests(message: Message):
     if message.chat.type!="private":
         return await message.answer("Откройте задания в личных сообщениях бота командой /quests.")
     if not await check_ban_and_register(message): return
+    if message.text.casefold().startswith(("забрать ","/claimxp")):
+        return await winter_router.take_xp(message,message.from_user.id,"all",False)
     await winter_router.quest_menu(message,message.from_user.id,edit=False)
 
 @router.message(F.text.casefold().in_(["🥷 нычка", "нычка", "заначка"]))
@@ -3261,9 +3263,11 @@ async def winter_api(request):
             elif op=="daily": a=["fp",op]
             elif op=="style": a=["fp",op,str(d["kind"]),str(d["value"])]
             else: return web.json_response({"error":"Неизвестная операция"},status=400)
+            if op in ("quest","sell_all"):print("web-action",op,"received",flush=True)
             tag=operation_context.set((u,"winter:"+op))
             try:
                 result,_,winner,photo=await winter_router.winter_run_db(winter_router.winter_mutate,u,a)
+                if op in ("quest","sell_all"):print("web-action",op,"committed",flush=True)
                 if op in ("quest","sell_all") and d.get("receipt") is True:
                     # Mutation already committed. A slow inventory read must not hide its result.
                     return web.json_response({"receipt":True,"result":result})
@@ -3534,12 +3538,16 @@ async def monitor_web_errors(request,handler):
         ok=response.status<500 or response.headers.get("X-Game-Paused")=="1"
         if not ok:ops_monitor.error("web",f"HTTP {response.status}")
         return response
-    except (TimeoutError, psycopg2.OperationalError, psycopg2.InterfaceError, psycopg2.pool.PoolError):
+    except (TimeoutError, psycopg2.OperationalError, psycopg2.InterfaceError, psycopg2.pool.PoolError) as exc:
+        tg.report_button_error("web_db",exc)
         logging.exception("Database unavailable for %s",request.path)
         return web.json_response({"error":"Сервер занят. Обновите раздел и проверьте результат действия."},status=503)
     except web.HTTPException as exc:
         ok=exc.status<500
         if not ok:ops_monitor.error("web",f"HTTP {exc.status}")
+        raise
+    except Exception as exc:
+        tg.report_button_error("web",exc)
         raise
     finally:
         if request.path.startswith("/api/") and request.path!="/api/admin/operations":
@@ -5423,19 +5431,8 @@ async def database_health_loop():
         await asyncio.to_thread(ops_monitor.probe_database,get_db)
         await asyncio.sleep(30)
 
-async def main():
-    if not ADMIN_IDS:
-        raise RuntimeError("FLIPE_ADMIN_IDS must contain the administrator IDs")
-    logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
-    await web_server()
-    await tg.startup(init_db)
-    await tg.startup(winter_router.winter_initialize)
-    await tg.startup(dashboard.initialize)
-    await tg.startup(operations.refresh)
-    await tg.startup(hub.initialize)
-    operations.personal_block=control.blocked
-    await tg.startup(lambda:control.init(get_db))
-    db_ready.set()
+def install_game_handlers():
+    """Use identical routing, role checks and session middleware in tests and production."""
     async def activity_guard(handler,event,data):
         u=getattr(event,"from_user",None)
         if not u or u.is_bot:return await handler(event,data)
@@ -5481,6 +5478,20 @@ async def main():
             tg.command_times.append((time.monotonic(),tag,(time.monotonic()-started)*1000))
             operation_context.reset(token)
 
+    @dp.update.outer_middleware()
+    async def button_trace(handler,event,data):
+        q=event.callback_query
+        op=tg.button_name(q.data if q else None)
+        if not op:return await handler(event,data)
+        print("button",op,"received",flush=True)
+        try:
+            result=await handler(event,data)
+            print("button",op,"finished",flush=True)
+            return result
+        except Exception as exc:
+            tg.report_button_error(op,exc)
+            raise
+
     async def performance_guard(handler,event,data):
         started=time.monotonic();ok=False
         try:
@@ -5510,6 +5521,23 @@ async def main():
     dp.include_router(winter_router)
     dp.include_router(router)
     
+    return gate
+
+
+async def main():
+    if not ADMIN_IDS:
+        raise RuntimeError("FLIPE_ADMIN_IDS must contain the administrator IDs")
+    logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
+    await web_server()
+    await tg.startup(init_db)
+    await tg.startup(winter_router.winter_initialize)
+    await tg.startup(dashboard.initialize)
+    await tg.startup(operations.refresh)
+    await tg.startup(hub.initialize)
+    operations.personal_block=control.blocked
+    await tg.startup(lambda:control.init(get_db))
+    db_ready.set()
+    install_game_handlers()
     from aiogram.types import MenuButtonWebApp, WebAppInfo
     # Меняем версию URL, чтобы Telegram принудительно перекачивал WebApp при деплое
     web_app_url = "https://telegram-bot-tg9i.onrender.com?v=" + str(int(time.time()))

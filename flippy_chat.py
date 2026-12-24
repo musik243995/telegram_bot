@@ -292,6 +292,16 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         rows.append([("🔄 Обновить","fp:quests"),("‹ К пассу","fp:current")])
         await market_replace(m,html_escape("\n".join(lines)),rows,edit)
     r.quest_menu=quest_menu
+
+    async def take_xp(m,uid,kind,edit=True):
+        result,_,_,_=await run_db(mutate,uid,["fp","quest",kind])
+        print("button quest committed",flush=True)
+        try:
+            await quest_menu(m,uid,result,edit=edit)
+        except Exception as exc:
+            tg.report_button_error("quest_refresh",exc)
+            await m.answer(result,reply_markup=kb([[("Обновить задания","fp:quests")]]))
+    r.take_xp=take_xp
     photo_cache={}
     def photo_file(bot_id,key,value=None):
         with tx() as c:
@@ -504,11 +514,11 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             c.execute("SELECT id,price,market_price FROM fp_chat_items WHERE uid=%s AND NOT sold AND NOT locked",(u,))
             return bulk_sale_quote(u,c.fetchall())
 
-    async def bulk_sale_view(m,u):
+    async def bulk_sale_view(m,u,edit=True):
         quote=await run_db(inventory_sale_quote,u)
         rows=[[("← Инвентарь","fp:inv")]]
         if not quote["count"]:
-            await market_replace(m,"Нет NFT, доступных для продажи. Лоты на маркете останутся.",rows,edit=True)
+            await market_replace(m,"Нет NFT, доступных для продажи. Лоты на маркете останутся.",rows,edit=edit)
             return
         text=("⚠️ <b>Вы точно хотите продать все NFT?</b>\n\n"
               f"Количество: {quote['count']}\nНа баланс: {money(int(quote['total']))} ¢\n"
@@ -516,7 +526,11 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         if quote["listed"]:text+=f"\n\nНа маркете останется NFT: {quote['listed']}."
         rows=[[("✅ Да, продать всё","fp:sell_all_confirm:"+quote["token"])],
               [("❌ Отмена","fp:sell_all_cancel")]]
-        await market_replace(m,text,rows,edit=True)
+        await market_replace(m,text,rows,edit=edit)
+
+    @r.message(F.text.casefold().in_(["продать все нфт","продать всё нфт","/sellnft"]),F.chat.type=="private")
+    async def sale_command(m):
+        await bulk_sale_view(m,m.from_user.id,edit=False)
 
     @r.message(F.text.casefold().in_(["🎒 инвентарь","инвентарь","мои нфт"]),F.chat.type=="private")
     async def inv(m): await inventory(m,m.from_user.id)
@@ -956,6 +970,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             result,_,_,_=await run_db(mutate,u,["fp","sell_all",a[2] if len(a)==3 else ""])
             await market_replace(q.message,result,[[("🎒 Инвентарь","fp:inv")]],edit=True)
             return
+        if op in ("quest","milestone") and len(a)==3:
+            return await take_xp(q.message,u,"level_"+a[2] if op=="milestone" else a[2])
         if op=="quests":
             await quest_menu(q.message,u); return
         result=""
@@ -963,7 +979,6 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         winner=None
         photo_slug=None
         result,markup,winner,photo_slug=await run_db(mutate,u,a,"open:"+str(q.message.message_id) if op=="open" else None)
-        if op in ("quest","milestone"):return await quest_menu(q.message,u,result)
         if op in ("claim","takeall","redeem"):
             for item in photo_slug or []:
                 await gift_card(q.message,item["slug"],season.desc(item),kb([[("🎒 Инвентарь","fp:inv")]]),collectible_traits(item["slug"],item["serial"],item["background"]))
