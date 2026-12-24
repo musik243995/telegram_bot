@@ -191,6 +191,7 @@ async def run():
             message_id=len(replies) + 100,
             chat=chat,
             date=int(time.time()),
+            edit_date=int(time.time()) if isinstance(method,(EditMessageText,EditMessageCaption)) else None,
             text=getattr(method, "text", None),
             caption=getattr(method, "caption", None),
             reply_markup=method.reply_markup if hasattr(method.reply_markup,"inline_keyboard") else None,

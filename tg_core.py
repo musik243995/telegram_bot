@@ -6,7 +6,7 @@ import logging
 import time
 from collections import deque
 from contextlib import contextmanager
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from secrets import token_urlsafe
 
@@ -410,8 +410,10 @@ class InputGate:
                 and self.groups.get((msg.chat.id, msg.message_id), (None,))[0] != uid
             ):
                 return await event.answer("Откройте своё меню.", show_alert=True)
-            stamp = msg.edit_date or msg.date
-            if not public and time.time() - stamp.timestamp() > 86400:
+            # aiogram can expose edit_date as Unix seconds and date as datetime.
+            stamp = msg.edit_date if msg.edit_date is not None else msg.date
+            touched = stamp.timestamp() if isinstance(stamp, datetime) else float(stamp)
+            if not public and time.time() - touched > 86400:
                 return await event.answer("Меню устарело. Откройте раздел заново.", show_alert=True)
             if not msg.reply_markup or not any(
                 b.callback_data == key for row in msg.reply_markup.inline_keyboard for b in row

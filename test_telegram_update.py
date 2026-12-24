@@ -11,11 +11,12 @@ from tg_core import InputGate, compact, kb, startup
 from tg_profile import artwork
 
 
-def event(uid=1, chat=1, age=0, key="fp:open:rare", wanted=None):
+def event(uid=1, chat=1, age=0, key="fp:open:rare", wanted=None, edited=None):
     m = Message(
         message_id=7,
         chat=dict(id=chat, type="private" if chat > 0 else "group"),
         date=int(time.time()) - age,
+        edit_date=edited,
         text="Кейсы",
         reply_markup=kb([[("Кнопка", key)]]),
     )
@@ -34,6 +35,18 @@ class Taps(unittest.IsolatedAsyncioTestCase):
         self.ack = patcher.start()
         self.addCleanup(patcher.stop)
         self.gate = InputGate()
+
+    async def test_edited_telegram_keyboard_timestamps(self):
+        # Telegram sends edit_date as Unix seconds even when date is a datetime.
+        for uid,key in enumerate(("fp:quest:all","fp:sell_all","fp:sell_all_confirm:"+"a"*32,"admin_back"),10):
+            q=event(uid=uid,chat=uid,age=90000,key=key,edited=int(time.time()))
+            apply=AsyncMock()
+            await self.gate(apply,q,{})
+            apply.assert_awaited_once()
+        stale=event(uid=20,chat=20,age=100000,edited=int(time.time())-90000)
+        apply=AsyncMock()
+        await self.gate(apply,stale,{})
+        apply.assert_not_awaited()
 
     async def test_conflicting_taps(self):
         calls = []
