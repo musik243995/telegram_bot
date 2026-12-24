@@ -80,6 +80,18 @@ class OwnerStorageTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM fp_chat_serial").fetchone()[0],0)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM fp_chat_items").fetchone()[0],0)
 
+    def test_all_models_and_stale_counter(self):
+        cases=owner.season.gift_catalog(cc.default_cases())
+        choices=owner.selections(cases)
+        self.assertEqual(len({i.slug for i in choices}),106)
+        for n,i in enumerate(choices):
+            self.assertEqual(owner.find_choice(cases,i.slug),i)
+            self.assertEqual(self.grant(choice=i,nonce=f"{n:024x}")["slug"],i.slug)
+        self.db.execute("UPDATE fp_chat_serial SET n=0")
+        self.assertEqual(self.grant()["serial"],2)
+        self.db.execute("DELETE FROM fp_chat_serial")
+        self.assertEqual(self.grant(nonce="c"*24)["serial"],3)
+
     def test_current_and_event_catalog(self):
         cases=cc.default_cases()
         self.assertEqual(len(owner.selections(cases)),70)

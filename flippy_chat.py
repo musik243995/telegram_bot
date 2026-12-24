@@ -959,6 +959,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     r.cash_costs=season.COSTS
 
     def mutate(u,a,ref=None):
+        import season
         op=a[1]
         result=""
         markup=None
@@ -1068,8 +1069,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     if ref and not tg.once(c,u,ref):raise RuntimeError("Duplicate action after player lock")
                     if ref is None:pool=cc.boosted(pool,cc.luck_state(c)["x"])
                     item=random.choices(pool,weights=[i["weight"] for i in pool])[0]
-                    c.execute("INSERT INTO fp_chat_serial VALUES(%s,1) ON CONFLICT(slug) DO UPDATE SET n=fp_chat_serial.n+1 RETURNING n",(item["slug"],))
-                    serial=c.fetchone()[0]
+                    serial=season.next_serial(c,item["slug"])
                     bg=dc.choose_background()
                     price=dc.mint_price(item,t,serial,bg)
                     c.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",(u,item["slug"],item["name"],serial,price,t,bg))

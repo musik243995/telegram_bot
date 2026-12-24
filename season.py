@@ -43,11 +43,31 @@ def special(l, b):
         return "🌈 Автокейс" if b else "🏆 Bronze · 5 т"
 
 
-def mint(c, u, slug, name, price, tier, bg):
-    c.execute(
-        "INSERT INTO fp_chat_serial VALUES(%s,1) ON CONFLICT(slug) DO UPDATE SET n=fp_chat_serial.n+1 RETURNING n",
-        (slug,),
-    )
+def gift_catalog(cases):
+    """Owner inventory, including models retired by case edits."""
+    groups = {tier: dict(case, items=case["items"] + case.get("retired", []))
+              for tier, case in cases.items()}
+    for tier, items in CASES.items():
+        groups[tier] = dict(label=NAMES[tier] + " кейс", items=[
+            dict(i, name=i["collection"] + " · " + i["name"]) for i in items])
+    groups["pass"] = dict(label="❄️ Флипи-пасс · 90 и 100", items=[
+        dict(slug="winter"+k, name=name, price=value*T)
+        for k, (name, value) in PRIZES.items()])
+    return groups
+
+
+def gift_template(group, item):
+    tier = "secret" if group == "pass" else "legendary" if group in CASES else group
+    return dict(name=item["name"], slug=item["slug"], price=int(item["price"]), tier=tier,
+                rainbow=group == "pass" and item["slug"] not in ("wintercup", "winterring"))
+
+
+def next_serial(c, slug):
+    # Serialize every issuer per model. Include sold copies if a counter is missing or stale.
+    c.execute("""INSERT INTO fp_chat_serial(slug,n)
+                 VALUES(%s,(SELECT COALESCE(MAX(serial),0)+1 FROM fp_chat_items WHERE slug=%s))
+                 ON CONFLICT(slug) DO UPDATE SET n=CASE WHEN fp_chat_serial.n>=excluded.n
+                 THEN fp_chat_serial.n+1 ELSE excluded.n END RETURNING n""", (slug, slug))
     serial = c.fetchone()[0]
     if slug == "winterring":
         # The serial counter above keeps simultaneous rolls for this model ordered.
@@ -60,8 +80,12 @@ def mint(c, u, slug, name, price, tier, bg):
             if not c.fetchone():
                 serial = candidate
                 break
-        else:
-            serial += 10000000
+        c.execute("UPDATE fp_chat_serial SET n=%s WHERE slug=%s AND n<%s", (serial,slug,serial))
+    return serial
+
+
+def mint(c, u, slug, name, price, tier, bg):
+    serial = next_serial(c, slug)
     c.execute(
         "INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",
         (u, slug, name, serial, price, tier, bg),

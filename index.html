@@ -4490,7 +4490,7 @@ async function loadLab31(data={}){
  finally{adminBusy=false}
 }
 function renderLab31(){
- const j=lab31,keys=Object.keys(j.pool),gifts=pool31(j.pool),labels={...winterState?.labels,final:'Финальный кейс'};
+ const j=lab31,keys=Object.keys(j.pool),gifts=j.gifts||pool31(j.pool),labels={...winterState?.labels,final:'Финальный кейс'};
  if(!keys.includes(simTier31))simTier31=keys[0];
  const opt=keys.map((k,i)=>'<option '+(k===simTier31?'selected':'')+' value="'+i+'">'+nftEsc(labels[k]||k)+'</option>').join('');
  const [today,...prev]=j.supply;
@@ -4507,6 +4507,7 @@ function renderLab31(){
  <p>Дубликаты NFT · ${j.duplicates}</p><button onclick="adminSelect('duplicates')">Проверить номера</button></div>
  <details class="glass31"><summary>История цен и шансов</summary>${j.logs.map(([at,changes])=>'<h4>'+nftEsc(at)+' UTC</h4>'+changes.map(([n,a,b,x,y])=>'<p>'+nftEsc(n)+'<br>'+(a==null?'—':amount31(a))+' → '+(b==null?'—':amount31(b))+'<br>'+(x??'—')+'% → '+(y??'—')+'%</p>').join('')).join('')||'<p>Изменений пока нет</p>'}</details>
  <details class="glass31"><summary>Промокоды на NFT</summary>
+ <p>Один подарок на игрока. При активации каждый получит свой номер. В боте — /nftpromo КОД.</p>
  <label>Модель<select id="model31">${gifts.map((i,k)=>'<option value="'+k+'">'+nftEsc(i.name)+' · '+amount31(i.price)+'</option>').join('')}</select></label>
  <label>Код<input id="code31" maxlength="32" placeholder="WINTER"></label><label>Активаций, от 1 до 1000<input type="number" min="1" max="1000" id="limit31" value="1"></label>
  <button onclick="makeCode31()">Создать код</button>
@@ -4522,7 +4523,7 @@ function schedule31(){
 }
 function cancel31(){if(confirm('Отменить будущий сезон?'))loadLab31({task:'cancel',starts:lab31.pending[1]})}
 function makeCode31(){
- const i=pool31(lab31.pool)[Number(we('model31').value)],code=we('code31').value.trim(),limit=Number(we('limit31').value);
+ const i=(lab31.gifts||pool31(lab31.pool))[Number(we('model31').value)],code=we('code31').value.trim(),limit=Number(we('limit31').value);
  if(confirm('Создать код '+code+' на '+i.name+' для '+limit+' игроков?'))loadLab31({task:'code',slug:i.slug,code,limit})
 }
 function testPool31(){

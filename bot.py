@@ -241,6 +241,7 @@ def admin_help_text(is_owner=False):
             ("/flippypass_grant @username","выдать премиум Флипи-пасса по нику или ID (владелец)"),
             ("/flippypass_status @username","проверить выдачу Флипи-пасса"),
             ("/flippypass_history","последние выдачи и текущий статус"),
+            ("/nftpromo КОД 10 winterpepe","создать NFT-промокод"),
             ("/nftme","выдать себе NFT из каталога (только владелец)"),
             ("выдать айди @username 7777777","назначить свободный Flipe ID"),
         ])
@@ -3165,7 +3166,18 @@ from flippy_chat import install as install_winter
 winter_router=install_winter(get_db,ADMIN_IDS,lambda u: not maintenance_active() or u in ADMIN_IDS)
 from owner_nft import OwnerNFTService, install_owner_nft
 owner_nft_service=OwnerNFTService(get_db,winter_router.winter_initialize,dashboard.initialize,is_flippy_owner)
-install_owner_nft(dp,owner_nft_service,winter_router.winter_run_db)
+
+def telegram_nft_promo(uid, data):
+    owner=is_flippy_owner(uid)
+    if data["op"]=="lab":
+        if not owner:
+            raise PermissionError("Только для владельца")
+        dashboard.initialize()
+    elif uid not in ADMIN_IDS and (control.blocked(uid,"cases") or not operations.allowed("cases")):
+        raise ValueError("Механика временно недоступна")
+    return winter_router.plus(uid,data,owner)
+
+install_owner_nft(dp,owner_nft_service,winter_router.winter_run_db,telegram_nft_promo)
 
 
 from nft_art import ART_VERSION, preview_for

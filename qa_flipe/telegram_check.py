@@ -437,6 +437,21 @@ async def run():
     await dispatch("помочь админу", "ПОМОЩЬ")
     await dispatch("/admin_help", "ПОМОЩЬ")
     await dispatch("/nftme", "Выдать NFT себе")
+    await dispatch("onft:t:pass","Флипи-пасс",True)
+    await dispatch("onft:i:pass:wintercap","/nftpromo WINTER 10 wintercap",True)
+    await dispatch("onft:yes:", "NFT выдан",True)
+    await dispatch("/nftpromo GIFT34 2 wintercap","Промокод создан")
+    await dispatch("/nftpromo GIFT34 2 wintercap","уже существует")
+    user["id"]=2
+    await dispatch("/nftpromo BAD34 2 wintercap","только владелец")
+    await dispatch("нфтпромо gift34","Подарок получен")
+    await dispatch("/nftpromo GIFT34","уже использовали")
+    assert sql("SELECT remaining FROM fp_codes WHERE code='GIFT34'")==[(1,)]
+    r.plus(3,dict(op="redeem_code",code="GIFT34"))
+    await dispatch("/nftpromo GIFT34","закончился")
+    assert sql("SELECT serial,background FROM fp_chat_items WHERE slug='wintercap' ORDER BY serial")==[(n,"Радужный") for n in (1,2,3)]
+    user["id"]=1
+    print("SHARED NFT CODES PASS")
     await dispatch("/team", "КОМАНДА")
     await dispatch("/myid","Flipe ID")
     user["id"]=2

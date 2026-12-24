@@ -204,16 +204,20 @@ def log_case(c,actor,old,new):
         c.execute("INSERT INTO fp_case_log(actor,changes) VALUES(%s,%s::jsonb)",(actor,json.dumps(changes)))
 
 
+def promo_gifts(c,owner):
+    if owner:
+        groups=season.gift_catalog(cc.snapshot(c)[1])
+        return [season.gift_template(t,i) for t,g in groups.items() for i in g["items"]]
+    return [season.gift_template(t,i) for t,items in available(c).items() for i in items]
+
+
 def lab(c,u,d,owner):
     task=d.get("task","read")
     if task=="code":
         code=promo_code(d)
-        if d["slug"] in ("winterwatch","winterskull","winterpepe"):
-            check(owner,"Финальные NFT может выдать только владелец")
-            name,value=season.PRIZES[d["slug"][6:]]
-            gift=dict(name=name,slug=d["slug"],price=value*10**12,tier="secret",rainbow=True)
-        else:
-            gift=target(available(c),d["slug"])
+        gifts=[g for g in promo_gifts(c,owner) if g["slug"]==d["slug"]]
+        check(len(gifts)==1,"Модель недоступна. Обновите каталог.")
+        gift=gifts[0]
         c.execute("INSERT INTO fp_codes VALUES(%s,%s::jsonb,%s,%s,now()) ON CONFLICT DO NOTHING RETURNING code",
                   (code,json.dumps(gift),integer(d["limit"],1,1000),u))
         check(c.fetchone(),"Код уже существует")
@@ -254,7 +258,7 @@ def lab(c,u,d,owner):
     pools["final"]=[dict(name=season.PRIZES[k][0],price=season.PRIZES[k][1]*10**12,
                          slug="winter"+k,weight=w) for k,w in zip(("watch","skull","pepe"),(60,30,10))]
     return dict(pending=pending,logs=logs,codes=codes,supply=supply,owner=owner,
-                duplicates=duplicates,pool=pools,costs=season.COSTS,inflation=inflation)
+                duplicates=duplicates,gifts=promo_gifts(c,owner),pool=pools,costs=season.COSTS,inflation=inflation)
 
 
 def tick(c):

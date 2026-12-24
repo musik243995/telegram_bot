@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from html import escape
 import case_catalog as cc
 import daily_case as dc
+import season
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ def find_choice(cases, query):
     q=query.strip().casefold()
     if not q:return None
     matches=[i for i in selections(cases) if q in
-             (i.slug.casefold(),i.name.casefold(),i.name.split(" • ")[-1].casefold())]
+             (i.slug.casefold(),i.name.casefold(),re.split(" • | · ",i.name)[-1].casefold())]
     return matches[0] if len(matches)==1 else None
 
 
@@ -51,20 +52,20 @@ def mint_self(c, actor, is_owner, choice, nonce):
     c.execute("SELECT 1 FROM game_admin_audit WHERE actor=%s AND action='owner_nft_grant' AND detail LIKE %s LIMIT 1",(actor,prefix+"%"))
     if c.fetchone():
         raise ValueError("Эта выдача уже выполнена. Проверьте инвентарь.")
-    _,cases=cc.snapshot(c)
+    cases=season.gift_catalog(cc.snapshot(c)[1])
     case=cases.get(choice.tier)
     item=next((i for i in case["items"] if i["slug"]==choice.slug),None) if case else None
     if not item or Selection(choice.tier,item["slug"],item["name"],int(item["price"]))!=choice:
         raise ValueError("Каталог изменился. Выберите NFT заново.")
-    c.execute("INSERT INTO fp_chat_serial VALUES(%s,1) ON CONFLICT(slug) DO UPDATE SET n=fp_chat_serial.n+1 RETURNING n",(item["slug"],))
-    serial=c.fetchone()[0]
-    background=dc.choose_background()
-    price=dc.mint_price(item,choice.tier,serial,background)
-    c.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",(actor,item["slug"],item["name"],serial,price,choice.tier,background))
+    gift=season.gift_template(choice.tier,item)
+    serial=season.next_serial(c,choice.slug)
+    background="Радужный" if gift["rainbow"] else dc.choose_background()
+    price=choice.price if choice.tier in (*season.CASES,"pass") else dc.mint_price(item,choice.tier,serial,background)
+    c.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",(actor,item["slug"],item["name"],serial,price,gift["tier"],background))
     item_id=c.fetchone()[0]
     c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,%s,%s)",
               (actor,"owner_nft_grant",f"{prefix} ID {actor}; {item['slug']} #{serial}; NFT ID {item_id}; {price} ¢"))
-    return dict(id=item_id,slug=item["slug"],name=item["name"],serial=serial,price=price,background=background,tier=choice.tier)
+    return dict(id=item_id,slug=item["slug"],name=item["name"],serial=serial,price=price,background=background,tier=gift["tier"])
 
 
 class OwnerNFTService:
@@ -78,7 +79,7 @@ class OwnerNFTService:
         require_owner(uid,self.is_owner)
         self.init_cases()
         with self.get_db() as conn:
-            return cc.snapshot(conn.cursor())[1]
+            return season.gift_catalog(cc.snapshot(conn.cursor())[1])
 
     def grant(self, uid, choice, nonce):
         require_owner(uid,self.is_owner)
@@ -115,7 +116,7 @@ class Confirmation:
         return row[1] if self.now()<=row[2] else None
 
 
-def install_owner_nft(dp, service, run_db):
+def install_owner_nft(dp, service, run_db, plus=None):
     """Register on the dispatcher before stateful child routers consume commands."""
     from aiogram import F
     from aiogram.filters import Command
@@ -144,20 +145,54 @@ def install_owner_nft(dp, service, run_db):
         rows.append([("← Админ-панель","admin_back")])
         await render(m,"🎁 <b>Выдать NFT себе</b>\nВыберите кейс или коллекцию. Предмет попадёт только в ваш инвентарь.",rows,edit)
 
-    async def category(m,uid,cases,tier):
+    async def category(m,uid,cases,tier,page=0):
         confirms.clear(uid)
         case=cases.get(tier)
         if not case:return await menu(m,uid,cases,True)
-        rows=[[(i["name"],"onft:i:"+tier+":"+i["slug"])] for i in case["items"]]
+        start=page*20
+        rows=[[(i["name"],"onft:i:"+tier+":"+i["slug"])] for i in case["items"][start:start+20]]
+        nav=[]
+        if page:nav.append(("←",f"onft:t:{tier}:{page-1}"))
+        if start+20<len(case["items"]):nav.append(("→",f"onft:t:{tier}:{page+1}"))
+        if nav:rows.append(nav)
         rows.append([("← Выбрать кейс","onft:menu")])
         await render(m,f"🎁 <b>{escape(case['label'])}</b>\nВыберите NFT для выдачи себе.",rows,True)
 
     async def confirm(m,uid,choice,edit=False):
         nonce=confirms.open(uid,choice)
         price=f"{choice.price:,}".replace(","," ")
+        bg="Радужный" if choice.tier=="pass" and choice.slug not in ("winterring","wintercup") else "случайный"
         await render(m,f"Вы точно хотите получить этот NFT?\n\n💎 <b>{escape(choice.name)}</b>\nБазовая цена: {price} ¢"+
-                     "\nБудет создан новый серийный номер и случайный фон.",
+                     f"\nФон · {bg} · Новый серийный номер\n\nПример создания промокода на 10 игроков\n<code>/nftpromo WINTER 10 {escape(choice.slug)}</code>",
                      [[("✅ Получить NFT","onft:yes:"+nonce)],[("❌ Отмена","onft:menu")]],edit)
+
+    @dp.message(Command("nftpromo"),F.chat.type=="private")
+    @dp.message(F.text.regexp(r"(?i)^(?:нфт\s*промо|промо\s+нфт)(?:\s|$)"),F.chat.type=="private")
+    async def promo(message):
+        uid=message.from_user.id
+        args=re.sub(r"(?i)^(?:нфт\s*промо|промо\s+нфт|/\S+)","",message.text).split(maxsplit=2)
+        try:
+            if len(args)==1:
+                _,items=await run_db(plus,uid,dict(op="redeem_code",code=args[0]))
+                item=items[0]
+                await render(message,f"🎁 <b>Подарок получен</b>\n{escape(item['name'])} #{item['serial']}\nФон · {escape(item['background'])}",
+                             [[("💎 Открыть NFT","fp:item:"+str(item["id"]))]])
+                return
+            if not service.is_owner(uid):
+                raise ValueError("Создавать промокоды в боте может только владелец. Активация — /nftpromo КОД")
+            if len(args)!=3 or not re.fullmatch("[0-9]{1,4}",args[1]) or not 1<=int(args[1])<=1000:
+                raise ValueError("Пример — /nftpromo WINTER 10 winterpepe\nОт 1 до 1000 игроков. Выберите модель в /nftme.")
+            code,limit,query=args
+            choice=find_choice(await run_db(service.catalog,uid),query)
+            if not choice:
+                raise ValueError("Уточните модель. В /nftme выберите NFT и скопируйте пример команды.")
+            await run_db(plus,uid,dict(op="lab",task="code",code=code,limit=int(limit),slug=choice.slug))
+            await message.answer(f"✅ Промокод создан · {choice.name}\nИгроков · {int(limit)} · по одному NFT с новым номером\n/nftpromo {code.upper()}",parse_mode=None)
+        except (ValueError,PermissionError) as exc:
+            await message.answer(str(exc),parse_mode=None)
+        except Exception:
+            logging.exception("NFT promo failed")
+            await message.answer("Не удалось проверить операцию. Проверьте инвентарь или список кодов.")
 
     @dp.message(Command("nftme"),F.chat.type=="private")
     async def nftme(message):
@@ -210,8 +245,8 @@ def install_owner_nft(dp, service, run_db):
         confirms.clear(uid)
         try:
             cases=await run_db(service.catalog,uid)
-            if action=="t" and len(data)==3:
-                await category(q.message,uid,cases,data[2])
+            if action=="t" and (len(data)==3 or len(data)==4 and data[3].isdigit()):
+                await category(q.message,uid,cases,data[2],int(data[3]) if len(data)==4 else 0)
             elif action=="i" and len(data)==4:
                 choice=next((i for i in selections(cases) if i.tier==data[2] and i.slug==data[3]),None)
                 if choice:await confirm(q.message,uid,choice,True)
