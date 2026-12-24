@@ -21,11 +21,50 @@ def current(c, uid):
     query = "SELECT game_id FROM fp_identity WHERE uid=%s"
     c.execute(query, (uid,))
     row = c.fetchone()
-    if not row:
-        c.execute("INSERT INTO fp_identity(uid) VALUES(%s) ON CONFLICT(uid) DO NOTHING", (uid,))
+    if row:
+        return row[0]
+    # A manually assigned number can be ahead of the default sequence.
+    for _ in range(64):
+        c.execute("""WITH candidate AS (
+                       SELECT nextval(pg_get_serial_sequence('fp_identity','game_id')) AS n
+                     )
+                     INSERT INTO fp_identity(uid,game_id)
+                     SELECT %s,n FROM candidate
+                     WHERE NOT EXISTS (SELECT 1 FROM fp_reserved_ids WHERE game_id=n)
+                     ON CONFLICT DO NOTHING""", (uid,))
         c.execute(query, (uid,))
         row = c.fetchone()
-    return row[0]
+        if row:
+            return row[0]
+    raise RuntimeError("No available default Flipe ID")
+
+
+def assign(c, actor, target, number):
+    """Owner authorization is checked by the private Telegram command."""
+    from flippy_pass_admin import resolve_player
+    uid, name = resolve_player(c, target)
+    c.execute("SELECT username FROM users WHERE user_id=%s FOR UPDATE", (uid,))
+    row = c.fetchone()
+    if not row or not row[0] or row[0].casefold() != target[1:].casefold():
+        raise ValueError("Юзернейм изменился. Проверьте получателя.")
+    c.execute("SELECT game_id FROM fp_identity WHERE uid=%s FOR UPDATE", (uid,))
+    old = (c.fetchone() or (None,))[0]
+    if old == number:
+        return f"У @{name} уже стоит Flipe ID {number}."
+    c.execute("""INSERT INTO fp_reserved_ids(game_id,uid,cost)
+                 SELECT %s,%s,0 WHERE NOT EXISTS
+                 (SELECT 1 FROM fp_identity WHERE game_id=%s)
+                 ON CONFLICT DO NOTHING RETURNING game_id""", (number,uid,number))
+    if not c.fetchone():
+        raise ValueError(f"Flipe ID {number} уже занят или зарезервирован. Выберите другой.")
+    c.execute("""INSERT INTO fp_identity(uid,game_id) VALUES(%s,%s)
+                 ON CONFLICT(uid) DO UPDATE SET game_id=excluded.game_id
+                 RETURNING game_id""", (uid,number))
+    if c.fetchone() != (number,):
+        raise RuntimeError("Flipe ID assignment failed")
+    c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,'assign_flipe_id',%s)",
+              (actor, f"Telegram ID {uid} · {old} → {number}"))
+    return f"✅ Flipe ID выдан\nИгрок · @{name}\nПрежний ID · {old or '—'}\nНовый ID · {number}"
 
 
 def roll(c, uid, tier, expected):

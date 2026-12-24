@@ -439,6 +439,28 @@ async def run():
     await dispatch("/nftme", "Выдать NFT себе")
     await dispatch("/team", "КОМАНДА")
     await dispatch("/myid","Flipe ID")
+    user["id"]=2
+    await dispatch("выдать айди @three 7777777","только владелец")
+    user["id"]=1
+    await dispatch("выдать айди @two 0007","Пример")
+    await dispatch("выдать айди @unknown_name 7777777","не найден")
+    await dispatch(f"выдать айди @three {r.identity_number(2)}","занят")
+    before_id = r.identity_number(2)
+    balance_before = sql("SELECT balance FROM users WHERE user_id=3")
+    await dispatch("ВЫДАТЬ ID @THREE #7777777","Новый ID · 7777777")
+    await dispatch("выдать айди @two 7777777","занят")
+    await dispatch("выдать айди three 7777777","уже стоит")
+    assert r.identity_number(2)==before_id
+    assert r.winter_state(3)["profile"]["game_id"]==7777777
+    assert profile.profile(DB,3,"QA")["gid"]==7777777
+    assert sql("SELECT balance FROM users WHERE user_id=3")==balance_before
+    assert sql("SELECT count(*) FROM game_admin_audit WHERE action='assign_flipe_id'")==[(1,)]
+    next_id = sql("SELECT last_value+1 FROM fp_identity_game_id_seq")[0][0]
+    await dispatch(f"выдать айди @three {next_id}","выдан")
+    await dispatch("выдать айди @two 7777777","зарезервирован")
+    assert r.identity_number(26)!=next_id
+    await dispatch("выдать айди @three 7","Новый ID · 7")
+    print("OWNER ID ASSIGNMENT PASS")
     await dispatch("/cancel","отменён")
     await dispatch("/fpkeys @TWO common 2", "Ключи выданы")
     await dispatch("/keydrop legendary 3", "РАЗДАЧА")

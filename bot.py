@@ -242,6 +242,7 @@ def admin_help_text(is_owner=False):
             ("/flippypass_status @username","проверить выдачу Флипи-пасса"),
             ("/flippypass_history","последние выдачи и текущий статус"),
             ("/nftme","выдать себе NFT из каталога (только владелец)"),
+            ("выдать айди @username 7777777","назначить свободный Flipe ID"),
         ])
     text=["🛡 <b>ПОМОЩЬ АДМИНИСТРАТОРУ</b>","Команды ниже доступны в соответствии с твоими правами. Примеры заменяй на нужного игрока и количество."]
     for title,commands in sections:
@@ -3242,7 +3243,7 @@ async def winter_api(request):
             elif op=="roll_id":
                 tier=d.get("tier")
                 expected=str(d.get("expected",""))
-                if tier not in ("rare","epic","legendary") or not re.fullmatch(r"[1-9][0-9]{4,17}",expected):
+                if tier not in ("rare","epic","legendary") or not re.fullmatch(r"[1-9][0-9]{0,17}",expected):
                     raise ValueError()
                 a=["fp",op,tier,expected]
             elif op=="sell_all":

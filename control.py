@@ -532,6 +532,38 @@ def install_maintenance(dp, admins, active):
 
 
 def install(dp, db, run, admins, owner, ops):
+    issue_id = r"(?i)^\s*выдать\s+(?:айди|ид|id)(?:\s|$)"
+
+    @dp.message(F.text.regexp(issue_id), F.chat.type == "private")
+    async def assign_flipe_id(message):
+        import flipe_identity
+        from psycopg2.errors import UniqueViolation
+        actor = message.from_user.id
+        if not owner(actor):
+            return await message.answer("Выдавать Flipe ID может только владелец.")
+        parts = message.text.split()
+        if (len(parts) != 4 or not re.fullmatch(r"@?[A-Za-z0-9_]{1,32}",parts[2])
+                or not re.fullmatch(r"#?[1-9][0-9]{0,11}",parts[3])):
+            return await message.answer("Пример: выдать айди @username 7777777\nОт 1 до 12 цифр без нуля в начале.")
+        target = "@" + parts[2].lstrip("@")
+        number = int(parts[3].lstrip("#"))
+
+        def save():
+            with tg.transaction(db) as c:
+                if not tg.once(c,actor,f"assign_id:{message.chat.id}:{message.message_id}"):
+                    return "Эта команда уже обработана."
+                return flipe_identity.assign(c,actor,target,number)
+        try:
+            reply = await run(save)
+        except ValueError as exc:
+            reply = str(exc)
+        except UniqueViolation:
+            reply = "Flipe ID уже занят. Выберите другой."
+        except Exception:
+            logging.exception("Flipe ID assignment failed")
+            reply = "Не удалось подтвердить выдачу. Проверьте карточку игрока."
+        await message.answer(reply,parse_mode=None)
+
     async def correct(handler, event, data):
         if data.get("game_paused"):
             return await handler(event, data)
@@ -541,7 +573,7 @@ def install(dp, db, run, admins, owner, ops):
         current = data.get("state")
         active = data.get("raw_state")
         if event.from_user and event.from_user.id in admins and re.match(
-            r"^(?:разбан|бан|история|действия|промокод|промо|обнулить|/ban|/unban|выдавать\s+креатора|забрать\s+креатора|админ|помочь\s+админу|/admin|/admin_help|/transfer_\w+|/test_\w+|/tech_\w+|/monitor|/fpkeys|/keydrop|/flippypass_\w+)(?:\s|$)", text
+            r"^(?:выдать\s+(?:айди|ид|id)|разбан|бан|история|действия|промокод|промо|обнулить|/ban|/unban|выдавать\s+креатора|забрать\s+креатора|админ|помочь\s+админу|/admin|/admin_help|/transfer_\w+|/test_\w+|/tech_\w+|/monitor|/fpkeys|/keydrop|/flippypass_\w+)(?:\s|$)", text
         ):
             if active and current:
                 await current.clear()
