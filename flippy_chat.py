@@ -1036,7 +1036,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                 c.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s AND COALESCE(banned,0)=0 AND balance>=%s RETURNING balance",(cost,u,cost))
                 if not c.fetchone():
                     return "Недостаточно средств для открытия кейса.",None,None,None
-                pool=cc.boosted(season.CASES[t],cc.luck_state(c)["x"])
+                pool=cc.boosted(season.PAID_CASES[t],cc.luck_state(c)["x"])
                 item=random.choices(pool,weights=[i["weight"] for i in pool])[0]
                 prize=season.mint(c,u,item["slug"],item["collection"]+" · "+item["name"],item["price"],"legendary",dc.choose_background())
                 event(c,u,"open",(prize["id"],prize["slug"],t,prize["serial"]))
@@ -1189,8 +1189,17 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             c.execute("SELECT extract(epoch from ends)::bigint FROM tg_season WHERE id=1")
             season_end=c.fetchone()[0]
         quote=bulk_sale_quote(u,((i["id"],i["price"],i["market_price"]) for i in items if not i["locked"]))
-        extra["paid"]={t:[i["weight"] for i in cc.boosted(pool,luck["x"])] for t,pool in season.CASES.items() if keys.get(t,0)>0}
-        web_catalog={**cc.active_catalog(definitions),**season.CASES}
+        extra["paid"]={}
+        extra["paid_prices"]={}
+        web_catalog=cc.active_catalog(definitions)
+        for t,pool in season.PAID_CASES.items():
+            if keys.get(t,0)>0:
+                web_catalog[t]=season.CASES[t]
+                extra["paid"][t]=[i["weight"] for i in cc.boosted(pool,luck["x"])]
+                extra["paid_prices"][t]=[i["price"] for i in pool]
+            else:
+                web_catalog[t]=[dict(i,upgrade_price=original["price"])
+                                for i,original in zip(pool,season.CASES[t])]
         web_labels={**cc.labels(definitions),**{t:n+" кейс" for t,n in season.NAMES.items()}}
         return dict(workshop=extra,cash_costs=season.COSTS,bulk_sale=quote,free_case=free,profile=profile,album=album,calendar=cal,notifications=feed,xp=xp,premium=p,keys=keys,items=items,claims=claims,luck=luck,catalog={t:cc.boosted(items,1 if t in season.COSTS and keys.get(t,0)>0 else luck["x"]) for t,items in web_catalog.items()},labels=web_labels,case_events={t:{"start":d["start"],"end":d["end"],"active":cc.is_open(d)} for t,d in definitions.items() if d["start"] is not None},quests=quests,counts=counts,done=done,last=str(last),rewards=[[reward(l,False),reward(l,True)] for l in range(1,101)],ticket_names=season.NAMES,season_end=season_end)
     r.case_luck=case_luck

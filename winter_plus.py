@@ -96,7 +96,7 @@ def batch(c,u,d,event):
     else:
         c.execute("UPDATE fp_chat_keys SET n=n-%s WHERE uid=%s AND tier=%s AND n>=%s RETURNING n",(n,u,t,n))
         check(c.fetchone(),"Недостаточно ключей")
-    boosted=cc.boosted(pool,cc.luck_state(c)["x"])
+    boosted=cc.boosted(season.PAID_CASES.get(t,pool),cc.luck_state(c)["x"])
     prizes=[]
     for ix in range(n):
         choices=pool if ix<free else boosted
@@ -254,7 +254,7 @@ def lab(c,u,d,owner):
         common=series[0].keys() & series[-1].keys()
         if common:
             inflation=round(100*(sum(series[0][k] for k in common)/sum(series[-1][k] for k in common)-1),3)
-    pools=available(c)
+    pools={**available(c), **season.PAID_CASES}
     pools["final"]=[dict(name=season.PRIZES[k][0],price=season.PRIZES[k][1]*10**12,
                          slug="winter"+k,weight=w) for k,w in zip(("watch","skull","pepe"),(60,30,10))]
     return dict(pending=pending,logs=logs,codes=codes,supply=supply,owner=owner,

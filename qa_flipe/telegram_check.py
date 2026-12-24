@@ -666,9 +666,20 @@ with tg.transaction(DB) as c:
 print("DISTRICT AND ADMIN PASS")
 # Exercise both Web App payment methods against a disposable account.
 sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',6500000000000)")
+import case_catalog as paid_cc
 for num,(tier,fee) in enumerate(season.COSTS.items()):
+    paid=season.PAID_CASES[tier]
+    assert all(i["slug"]==old["slug"] and i["price"]==old["price"]*91//100
+               for i,old in zip(paid,season.CASES[tier],strict=True))
+    for x in (1,2,4):
+        pool=paid_cc.boosted(paid,x)
+        assert abs(sum(i["weight"] for i in pool)-100)<1e-8
+        share=sum(i["weight"] for i in pool if i["price"]>=fee)
+        assert abs(share-18)<1e-8 if x==1 else share<20
+        assert sum(i["price"]*i["weight"] for i in pool)<100*fee
     view=r.winter_state(77)
     assert view["cash_costs"][tier]==fee and len(view["catalog"][tier])==10
+    assert [i["price"] for i in view["catalog"][tier]]==[i["price"] for i in paid]
     args=["fp","open",tier,"cash",str(num)*32]
     sql("UPDATE tg_once SET at=now()-interval '3 seconds' WHERE uid=77")
     won=r.winter_mutate(77,args)[2]
@@ -703,7 +714,14 @@ sql("UPDATE fp_chat_keys SET n=1 WHERE uid=77 AND tier='cats'")
 fail31(lambda:batch31('cats',3,tickets=0,cost=1500000000000))
 fail31(lambda:batch31('cats',5,tickets=1,cost=2000000000000))
 assert r.winter_state(77)["keys"]["cats"]==1
-assert len(batch31("cats",3,tickets=1,cost=1000000000000))==3
+mixed=r.winter_state(77)
+assert mixed["workshop"]["paid_prices"]["cats"]==[i["price"] for i in season.PAID_CASES["cats"]]
+assert mixed["catalog"]["cats"]==season.CASES["cats"]
+prizes=batch31("cats",3,tickets=1,cost=1000000000000)
+assert len(prizes)==3
+for idx,prize in enumerate(prizes):
+    pool=(season.PAID_CASES if idx else season.CASES)["cats"]
+    assert prize["price"]==next(i["price"] for i in pool if i["slug"]==prize["slug"])
 assert r.winter_state(77)["profile"]["balance"]==0
 fail31(lambda:batch31("dailyfree",2))
 assert len(batch31("dailyfree",10))==10

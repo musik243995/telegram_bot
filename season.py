@@ -10,6 +10,18 @@ CASES = json.loads(
 )
 NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий"}
 COSTS = {"cats": 500_000_000_000, "peaches": 10**12, "dogs": 5*10**12}
+# Balance purchases only. Tickets, upgrades and gifts retain the original catalog.
+PAID_WEIGHTS = (44, 25, 13, 9, 4.8, 2.3, 1.2, 0.45, 0.20, 0.05)
+
+
+def paid_pool(items):
+    # Rank by price, but keep the display order aligned with the ticket odds.
+    ranked = sorted(items, key=lambda i: i["price"])
+    weights = {i["slug"]: w for i,w in zip(ranked, PAID_WEIGHTS, strict=True)}
+    return [dict(i, price=i["price"]*91//100, weight=weights[i["slug"]]) for i in items]
+
+
+PAID_CASES = {t: paid_pool(items) for t,items in CASES.items()}
 PASSES = {60: ("cats", 5), 70: ("peaches", 3), 80: ("dogs", 3)}
 T = 10**12
 PRIZES = {

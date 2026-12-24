@@ -2975,7 +2975,7 @@ function winterCase(t){
     const freeInfo=free?'<section class="free-case-summary"><span>Ежедневный бесплатный кейс</span><strong>'+quota.remaining+' / '+quota.limit+'</strong>'+nftProgress(quota.remaining,quota.limit)+'<small>Ключи не нужны · обновление в 00:00 UTC</small></section>':'';
     const buttonLabel=fee?(tickets?'Открыть бесплатно · осталось '+tickets:(available?'Открыть за ':'Не хватает средств · цена ')+liveMoney(fee)):free?(available?'🎁 Открыть бесплатно':'🔒 Лимит исчерпан до завтра'):'🔑 Открыть кейс • 1 ключ';
     body.innerHTML=(typeof batchOptions31==="function"?batchOptions31(s,t):"")+freeInfo+(event?'<div class="ops-card"><b>Временная коллекция</b><p class="tool-intro">До '+nftEsc(new Date(event.end*1000).toLocaleString('ru-RU'))+' · после окончания ключи не используются</p></div>':'')
-        +'<div id="live-roll"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+wi(i)+nftEsc(i.name)+'<p>'+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.'+(free?' В бесплатном кейсе до 20 млрд; конь — ровно 5 трлн.':'')+'</p>';
+        +'<div id="live-roll"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+wi(i)+nftEsc(i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.'+(free?' В бесплатном кейсе до 20 млрд; конь — ровно 5 трлн.':'')+'</p>';
 }
 
 async function winterOpen(t){if(winterBusy)return;winterBusy=true;try{let j=await winterRequest({op:'open',tier:t});if(j.winner){let pool=winterState.catalog[t],win=pool.find(i=>i.name===j.winner[1]),arr=Array.from({length:30},()=>pool[Math.floor(Math.random()*pool.length)]);arr[25]=win;let tr=we('winter-track');tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+i.name+'</div>').join('');tr.querySelectorAll('img').forEach(i=>i.loading='eager');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let target=tr.children[25];tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-we('winter-spin').clientWidth/2))+'px)';await new Promise(r=>setTimeout(r,4200))}nftNotice(j.result);appToast(j.result);syncCollectibleBalances(j.state);winterCase(t)}catch(e){nftNotice(e.message,true);appToast(e.message,true)}finally{winterBusy=false;winterCase(t)}}
@@ -4366,7 +4366,11 @@ function choose31(n){
  we('open29').textContent='Открыть ×'+n+' · '+q.label;
  we('cost31').textContent=(q.tickets&&q.cost?'Сначала расходуются билеты. Удача действует только на платные открытия. ':'')+(q.cost?'Будет списано '+wm(q.cost):'');
  const odds=winterState.workshop?.paid?.[t];
- if(odds)document.querySelectorAll('#winter-body .paid31').forEach((b,i)=>b.textContent=q.cost?' · за баланс '+Number(odds[i]).toFixed(3)+'%':'');
+ const prices=winterState.workshop?.paid_prices?.[t];
+ if(odds)document.querySelectorAll('#winter-body .paid31').forEach((b,i)=>{
+   b.style.display='block';
+   b.textContent=q.cost?'За баланс · '+(prices?wm(prices[i])+' · ':'')+Number(odds[i]).toFixed(3)+'%':'';
+ });
 }
 function bag31(items){
  const box=document.createElement('dialog');box.className='popup31';
@@ -4385,7 +4389,7 @@ function prepare31(){
  const owned=winterState.items.filter(i=>!i.market_price&&!i.locked);
  const inputs=owned.filter(i=>selected31.has(i.id));
  const stake=inputs.reduce((v,i)=>v+Number(i.price),0);
- const targets=pool31(winterState.catalog).filter(i=>stake>0&&odds31(stake,Number(i.price))>0);
+ const targets=pool31(winterState.catalog).map(i=>i.upgrade_price?{...i,price:i.upgrade_price}:i).filter(i=>stake>0&&odds31(stake,Number(i.price))>0);
  const goal=targets.find(x=>x.slug===goal31)||targets.reduce((r,i)=>!r||Math.abs(i.price-stake*ratio31)<Math.abs(r.price-stake*ratio31)?i:r,null);
  return {owned,inputs,stake,targets,goal}
 }
