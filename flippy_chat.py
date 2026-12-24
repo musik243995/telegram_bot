@@ -50,8 +50,12 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     async def run_db(fn, *args):
         # The new operations do not block the Telegram/aiohttp event loop.
-        async with db_slots:
+        # Reject an overloaded queue before starting the operation. Never replay a write.
+        await asyncio.wait_for(db_slots.acquire(),timeout=4)
+        try:
             return await asyncio.to_thread(fn, *args)
+        finally:
+            db_slots.release()
 
     def initialize():
         nonlocal schema_ready

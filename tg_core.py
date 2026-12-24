@@ -417,15 +417,30 @@ class InputGate:
         self.recent[uid] = (now, key, burst)
         self.busy.add(uid)
         token = session_actor.set(uid)
-        try:
-            if q and key.startswith(
-                ("fp:", "me:", "mg:", "pay:", "profile_open", "admin_stats", "admin_back", "go:main")
-            ):
+        async def acknowledge():
+            if event.id not in self.acks:
                 try:
-                    await event.answer()
-                except TelegramAPIError:
-                    pass
-            return await handler(event, data)
+                    await asyncio.wait_for(event.answer(),timeout=2)
+                except (TelegramAPIError,TimeoutError):
+                    self.acks.discard(event.id)
+
+        wake_ack=asyncio.Event()
+        async def delayed_ack():
+            try:await asyncio.wait_for(wake_ack.wait(),timeout=.45)
+            except TimeoutError:pass
+            await acknowledge()
+
+        pending=None
+        try:
+            if q:
+                if key.startswith(("fp:", "me:", "mg:", "pay:", "profile_open", "admin_stats", "admin_back", "go:main")):
+                    await acknowledge()
+                else:
+                    pending=asyncio.create_task(delayed_ack())
+            result=await handler(event, data)
+            return result
+        except TimeoutError:
+            await msg.answer("Сервер занят. Откройте раздел заново и проверьте результат.")
         except (OperationalError, InterfaceError, IntegrityError, DataError, PoolError):
             logging.exception("Temporary database failure in Telegram")
             await msg.answer(
@@ -435,6 +450,9 @@ class InputGate:
             if "message is not modified" not in str(exc).lower():
                 logging.exception("Telegram request failed")
         finally:
+            if pending:
+                wake_ack.set()
+                await asyncio.gather(pending,return_exceptions=True)
             self.busy.discard(uid)
             session_actor.reset(token)
             if q:

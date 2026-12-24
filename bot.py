@@ -370,7 +370,7 @@ def _init_pool():
                 _db_pool = ThreadedConnectionPool(
                     2, 12,
                     dsn=DATABASE_URL,
-                    connect_timeout=10,
+                    connect_timeout=5, tcp_user_timeout=15000,
                     keepalives=1, keepalives_idle=30,
                     keepalives_interval=10, keepalives_count=3,
                 )
@@ -1572,12 +1572,7 @@ async def text_top_coins(message: Message):
 async def text_work(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
-    u = cursor.fetchone()
-    title,_=district.career(cursor,user_id)
-    conn.commit();conn.close()
+    title,u=await winter_router.winter_run_db(work_snapshot,user_id)
     balance, bottles, metal, stolen = (u[0], u[1], u[2], u[3] or 0) if u else (10000, 0, 0, 0)
 
     text = (f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n"
@@ -1593,6 +1588,37 @@ async def text_work(message: Message):
     ])
     await message.answer(text, reply_markup=keyboard, parse_mode="MARKDOWN")
 
+def work_snapshot(user_id,work=None,username=None):
+    with tg.transaction(get_db) as cursor:
+        if work:
+            column,points,quest,detail={
+                "bottles":("bottles",1,2,"Собрал 1 бутылку"),
+                "metal":("metal",2,1,"Собрал 1 металл"),
+                "steal":("stolen",3,None,"Украл 1 предмет стоимостью 10 000 ¢")
+            }[work]
+            cursor.execute(f"UPDATE users SET {column}=COALESCE({column},0)+1 WHERE user_id=%s",(user_id,))
+        title,_=district.career(cursor,user_id,points if work else None)
+        cursor.execute("SELECT balance,bottles,metal,COALESCE(stolen,0) FROM users WHERE user_id=%s",(user_id,))
+        row=cursor.fetchone()
+    if work:
+        if quest:update_quest_progress(user_id,quest,1)
+        log_user_action(user_id,username,"Работа",detail)
+    return title,row
+
+
+def sell_work_resources(user_id,username):
+    with tg.transaction(get_db) as cursor:
+        cursor.execute("SELECT bottles,metal,COALESCE(stolen,0) FROM users WHERE user_id=%s FOR UPDATE",(user_id,))
+        row=cursor.fetchone()
+        if not row:return "❌ Игрок не найден!"
+        if not any(row):return "❌ Нет ресурсов для продажи!"
+        payout,title=district.sell(cursor,user_id,row)
+        cursor.execute("SELECT balance,bottles,metal,stolen FROM users WHERE user_id=%s",(user_id,))
+        after=cursor.fetchone()
+    log_user_action(user_id,username,"Работа",f"Продал ресурсы на {payout} ¢")
+    return payout,title,after
+
+
 @router.callback_query(F.data == "work_bottles")
 async def work_bottles(callback: CallbackQuery):
     user_id = callback.from_user.id
@@ -1602,15 +1628,7 @@ async def work_bottles(callback: CallbackQuery):
         await callback.answer(f"⏳ Подождите еще {round(2 - (now - last), 1)} сек.!", show_alert=True)
         return
     work_cooldowns[f"b_{user_id}"] = now
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET bottles = bottles + 1 WHERE user_id = %s", (user_id,))
-    title,_=district.career(cursor,user_id,1)
-    cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
-    bal, b, m, st = cursor.fetchone()
-    conn.commit(); conn.close()
-    update_quest_progress(user_id, 2, 1)
-    log_user_action(user_id, callback.from_user.username or callback.from_user.first_name, "Работа", "Собрал 1 бутылку")
+    title,(bal,b,m,st)=await winter_router.winter_run_db(work_snapshot,user_id,"bottles",callback.from_user.username or callback.from_user.first_name)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🍾 Собирать бутылки", callback_data="work_bottles")],
         [InlineKeyboardButton(text="⚙ Собирать металл", callback_data="work_metal")],
@@ -1630,14 +1648,7 @@ async def work_metal(callback: CallbackQuery):
         await callback.answer(f"⏳ Подождите еще {round(4 - (now - last), 1)} сек.!", show_alert=True)
         return
     work_cooldowns[f"m_{user_id}"] = now
-    conn = get_db(); cursor = conn.cursor()
-    cursor.execute("UPDATE users SET metal = metal + 1 WHERE user_id = %s", (user_id,))
-    title,_=district.career(cursor,user_id,2)
-    cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
-    bal, b, m, st = cursor.fetchone()
-    conn.commit(); conn.close()
-    update_quest_progress(user_id, 1, 1)
-    log_user_action(user_id, callback.from_user.username or callback.from_user.first_name, "Работа", "Собрал 1 металл")
+    title,(bal,b,m,st)=await winter_router.winter_run_db(work_snapshot,user_id,"metal",callback.from_user.username or callback.from_user.first_name)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🍾 Собирать бутылки", callback_data="work_bottles")],
         [InlineKeyboardButton(text="⚙ Собирать металл", callback_data="work_metal")],
@@ -1657,13 +1668,7 @@ async def work_steal(callback: CallbackQuery):
         await callback.answer(f"⏳ Подождите еще {round(6 - (now - last), 1)} сек.!", show_alert=True)
         return
     work_cooldowns[f"s_{user_id}"] = now
-    conn = get_db(); cursor = conn.cursor()
-    cursor.execute("UPDATE users SET stolen = COALESCE(stolen, 0) + 1 WHERE user_id = %s", (user_id,))
-    title,_=district.career(cursor,user_id,3)
-    cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
-    bal, b, m, st = cursor.fetchone()
-    conn.commit(); conn.close()
-    log_user_action(user_id, callback.from_user.username or callback.from_user.first_name, "Работа", "Украл 1 предмет стоимостью 10 000 ¢")
+    title,(bal,b,m,st)=await winter_router.winter_run_db(work_snapshot,user_id,"steal",callback.from_user.username or callback.from_user.first_name)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🍾 Собирать бутылки", callback_data="work_bottles")],
         [InlineKeyboardButton(text="⚙ Собирать металл", callback_data="work_metal")],
@@ -1677,19 +1682,9 @@ async def work_steal(callback: CallbackQuery):
 @router.callback_query(F.data == "sell_resources")
 async def sell_resources(callback: CallbackQuery):
     user_id = callback.from_user.id
-    conn = get_db(); cursor = conn.cursor()
-    cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    row = cursor.fetchone()
-    if not row:
-        conn.close(); await callback.answer("❌ Игрок не найден!", show_alert=True); return
-    bal, b, m, st = row[0], row[1], row[2], row[3]
-    if b == 0 and m == 0 and st == 0:
-        conn.close(); await callback.answer("❌ Нет ресурсов для продажи!", show_alert=True); return
-    payout,title=district.sell(cursor,user_id,(b,m,st))
-    cursor.execute("SELECT balance, bottles, metal, stolen FROM users WHERE user_id = %s", (user_id,))
-    new_bal, nb, nm, ns = cursor.fetchone()
-    conn.commit(); conn.close()
-    log_user_action(user_id, callback.from_user.username or callback.from_user.first_name, "Работа", f"Продал ресурсы на {payout:,} ¢")
+    sale=await winter_router.winter_run_db(sell_work_resources,user_id,callback.from_user.username or callback.from_user.first_name)
+    if isinstance(sale,str):return await callback.answer(sale,show_alert=True)
+    payout,title,(new_bal,nb,nm,ns)=sale
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🍾 Собирать бутылки", callback_data="work_bottles")],
         [InlineKeyboardButton(text="⚙ Собирать металл", callback_data="work_metal")],
@@ -2249,15 +2244,18 @@ async def pay_action(q:CallbackQuery):
     await replace_screen(q.message,text,markup)
 
 # --- ФЛИПИНГ И КВАРТИРЫ ---
+def apartment_count(uid):
+    with get_db() as db:
+        c=db.cursor()
+        c.execute("SELECT COUNT(*) FROM user_apartments WHERE user_id=%s",(uid,))
+        return c.fetchone()[0]
+
+
 @router.message(F.text.casefold().in_(["💸 флипинг", "флипинг"]))
 async def text_flipping(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM user_apartments WHERE user_id = %s", (user_id,))
-    apt_count = cursor.fetchone()[0]
-    conn.close()
+    apt_count = await winter_router.winter_run_db(apartment_count,user_id)
     
     price = random.randint(5000,50000)*10**6
     apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
@@ -2283,11 +2281,7 @@ async def refresh_flipping(callback: CallbackQuery):
     apt_name = APARTMENT_NAMES[apt_index]
     
     user_id = callback.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM user_apartments WHERE user_id = %s", (user_id,))
-    apt_count = cursor.fetchone()[0]
-    conn.close()
+    apt_count = await winter_router.winter_run_db(apartment_count,user_id)
 
     text = (
         f"🏢 FLIPE • ФЛИПИНГ\nРынок меняется каждый час · от −3% до +3%\n\n"
@@ -2849,12 +2843,21 @@ async def admin_stats_callback(callback:CallbackQuery):
             logging.exception("Admin overview failed")
             await callback.message.answer("⚠️ Статистика временно недоступна.",reply_markup=kb)
 
-@router.callback_query(F.data == "admin_back")
+@dp.callback_query(F.data == "admin_back")
 async def admin_back_callback(callback: CallbackQuery,state:FSMContext):
+    uid=callback.from_user.id
+    if uid not in ADMIN_IDS:return await callback.answer("Нет доступа",show_alert=True)
     await state.clear()
     await callback.answer()
-    if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.edit_text("🛠 FLIPE • АДМИН-ПАНЕЛЬ", reply_markup=get_admin_keyboard(callback.message.chat.type=="private",str(callback.from_user.id)==os.getenv("FLIPPY_OWNER_ID","")))
+    msg=callback.message
+    title="🛠 FLIPE • АДМИН-ПАНЕЛЬ"
+    keyboard=get_admin_keyboard(msg.chat.type=="private",is_flippy_owner(uid))
+    if msg.text:
+        try:
+            return await msg.edit_text(title,reply_markup=keyboard)
+        except TelegramAPIError as exc:
+            if "message is not modified" in str(exc).lower():return
+    await msg.answer(title,reply_markup=keyboard)
 
 @router.callback_query(F.data == "admin_broadcast")
 async def admin_broadcast_start(callback: CallbackQuery, state: FSMContext):
@@ -3261,6 +3264,9 @@ async def winter_api(request):
             tag=operation_context.set((u,"winter:"+op))
             try:
                 result,_,winner,photo=await winter_router.winter_run_db(winter_router.winter_mutate,u,a)
+                if op in ("quest","sell_all") and d.get("receipt") is True:
+                    # Mutation already committed. A slow inventory read must not hide its result.
+                    return web.json_response({"receipt":True,"result":result})
                 if op in ("takeall","claim","redeem") and photo:winner=photo
             finally:operation_context.reset(tag)
         except (ValueError,KeyError,TypeError,OverflowError):
@@ -3528,6 +3534,9 @@ async def monitor_web_errors(request,handler):
         ok=response.status<500 or response.headers.get("X-Game-Paused")=="1"
         if not ok:ops_monitor.error("web",f"HTTP {response.status}")
         return response
+    except (TimeoutError, psycopg2.OperationalError, psycopg2.InterfaceError, psycopg2.pool.PoolError):
+        logging.exception("Database unavailable for %s",request.path)
+        return web.json_response({"error":"Сервер занят. Обновите раздел и проверьте результат действия."},status=503)
     except web.HTTPException as exc:
         ok=exc.status<500
         if not ok:ops_monitor.error("web",f"HTTP {exc.status}")
@@ -3545,29 +3554,31 @@ async def index_handler(request):
 
 async def api_get_data(request):
     user_id = api_uid(request)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance, COALESCE(coins, 0), COALESCE(cases_opened, 0) FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    balance = (row[0] or 0) if row else 10000
-    coins = row[1] if row else 0
-    cases_opened = row[2] if row else 0
-    check_achievements(cursor, user_id)
-    medals = get_user_medals(cursor, user_id)
-    season = bp_season(cursor)
-    boost = bp_get_boost(cursor, user_id)
-    cursor.execute("SELECT COALESCE(free_cases, 0) FROM battle_pass WHERE user_id = %s", (user_id,))
-    fr = cursor.fetchone()
-    conn.commit()
-    conn.close()
-    return web.json_response({
-        "balance": balance, "coins": coins, "cases_opened": cases_opened, "medals": medals,
-        "free_cases": fr[0] if fr else 0,
-        "bp_boost": boost,
-        "bp_season": season,
-        "is_admin": user_id in ADMIN_IDS,
-        "server_now": time.time()
-    })
+    return await winter_router.winter_run_db(_api_get_data, user_id)
+
+def _api_get_data(user_id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT balance, COALESCE(coins, 0), COALESCE(cases_opened, 0) FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        balance = (row[0] or 0) if row else 10000
+        coins = row[1] if row else 0
+        cases_opened = row[2] if row else 0
+        check_achievements(cursor, user_id)
+        medals = get_user_medals(cursor, user_id)
+        season = bp_season(cursor)
+        boost = bp_get_boost(cursor, user_id)
+        cursor.execute("SELECT COALESCE(free_cases, 0) FROM battle_pass WHERE user_id = %s", (user_id,))
+        fr = cursor.fetchone()
+        conn.commit()
+        return web.json_response({
+            "balance": balance, "coins": coins, "cases_opened": cases_opened, "medals": medals,
+            "free_cases": fr[0] if fr else 0,
+            "bp_boost": boost,
+            "bp_season": season,
+            "is_admin": user_id in ADMIN_IDS,
+            "server_now": time.time()
+        })
 
 # --- АДМИН: выдача везения всем игрокам через WebApp ---
 async def api_admin_boost(request):
@@ -3617,24 +3628,27 @@ async def api_music_state(request):
     Клиенты опрашивают это каждые ~3-5 сек — буст появляется/исчезает у всех
     сразу, без перезагрузки страницы."""
     user_id = api_uid(request)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT value FROM app_settings WHERE key = 'boost_music'")
-    r = cursor.fetchone()
-    boost = bp_get_boost(cursor, user_id) if user_id else None
-    # Объявление админа: живёт 10 секунд с момента отправки
-    cursor.execute("SELECT value FROM app_settings WHERE key = 'admin_msg'")
-    m = cursor.fetchone()
-    banner = None
-    if m and "\n" in m[0]:
-        ts_s, text = m[0].split("\n", 1)
-        try:
-            if time.time() - float(ts_s) < 10:
-                banner = text
-        except ValueError:
-            pass
-    conn.close()
-    return web.json_response({"on": bool(r and r[0] == '1'), "bp_boost": boost, "banner": banner})
+    return await winter_router.winter_run_db(_api_music_state, user_id)
+
+def _api_music_state(user_id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""SELECT (SELECT value FROM app_settings WHERE key='boost_music'),
+                              (SELECT value FROM app_settings WHERE key='admin_msg'),
+                              boost,until_ts FROM (SELECT 1) t
+                              LEFT JOIN battle_pass_boosts ON user_id=%s""",(user_id,))
+        music,message,amount,end=cursor.fetchone()
+        now=time.time()
+        boost=dict(boost=amount,until=end,left=end-now) if amount in (2,4,6,10) and end and end>now else None
+        banner = None
+        if message and "\n" in message:
+            ts_s, text = message.split("\n", 1)
+            try:
+                if time.time() - float(ts_s) < 10:
+                    banner = text
+            except ValueError:
+                pass
+        return web.json_response({"on": music=="1", "bp_boost": boost, "banner": banner})
 
 async def api_admin_broadcast(request):
     """Объявление админа всем игрокам: баннер сверху на 10 секунд."""
@@ -3678,12 +3692,14 @@ async def api_admin_music_off(request):
 
 async def api_get_inventory(request):
     user_id = api_uid(request)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, item_name, price, COALESCE(item_type, 'normal') FROM user_inventory WHERE user_id = %s AND sold = 0", (user_id,))
-    items = [{"id": r[0], "name": r[1], "price": r[2], "item_type": r[3], "emoji": "💻" if r[3] == "electronics" else "🎁"} for r in cursor.fetchall()]
-    conn.close()
-    return web.json_response(items)
+    return await winter_router.winter_run_db(_api_get_inventory, user_id)
+
+def _api_get_inventory(user_id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, item_name, price, COALESCE(item_type, 'normal') FROM user_inventory WHERE user_id = %s AND sold = 0", (user_id,))
+        items = [{"id": r[0], "name": r[1], "price": r[2], "item_type": r[3], "emoji": "💻" if r[3] == "electronics" else "🎁"} for r in cursor.fetchall()]
+        return web.json_response(items)
 
 # --- БАТЛ-ПАСС (Хэллоуин, сезон 31 день, 50 уровней) ---
 BP_MAX_LEVEL = 50
@@ -3866,13 +3882,15 @@ def bp_full_state(cursor, user_id, season=None):
 
 async def api_battle_pass(request):
     user_id = api_uid(request)
-    conn = get_db()
-    cursor = conn.cursor()
-    state = bp_full_state(cursor, user_id)
-    state["success"] = True
-    conn.commit()
-    conn.close()
-    return web.json_response(state)
+    return await winter_router.winter_run_db(_api_battle_pass, user_id)
+
+def _api_battle_pass(user_id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        state = bp_full_state(cursor, user_id)
+        state["success"] = True
+        conn.commit()
+        return web.json_response(state)
 
 
 async def api_bp_claim(request):
@@ -4419,16 +4437,18 @@ async def api_buy_phone(request):
 
 async def api_get_sims(request):
     user_id = api_uid(request)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT has_phone FROM users WHERE user_id = %s", (user_id,))
-    u_row = cursor.fetchone()
-    has_phone = u_row[0] if u_row else 0
+    return await winter_router.winter_run_db(_api_get_sims, user_id)
 
-    cursor.execute("SELECT id, number, price, category FROM user_sims WHERE user_id = %s", (user_id,))
-    sims = [{"id": r[0], "number": r[1], "price": r[2], "category": r[3]} for r in cursor.fetchall()]
-    conn.close()
-    return web.json_response({"has_phone": has_phone, "sims": sims})
+def _api_get_sims(user_id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT has_phone FROM users WHERE user_id = %s", (user_id,))
+        u_row = cursor.fetchone()
+        has_phone = u_row[0] if u_row else 0
+
+        cursor.execute("SELECT id, number, price, category FROM user_sims WHERE user_id = %s", (user_id,))
+        sims = [{"id": r[0], "number": r[1], "price": r[2], "category": r[3]} for r in cursor.fetchall()]
+        return web.json_response({"has_phone": has_phone, "sims": sims})
 
 async def api_save_sim(request):
     try:
@@ -4550,26 +4570,28 @@ async def api_market_get_listings(request):
     page = max(1, page)
     page_size = 8
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COUNT(*) FROM market_sims")
-    total = cursor.fetchone()[0]
-    pages = max(1, (total + page_size - 1) // page_size)
-    if page > pages:
-        page = pages
-    cursor.execute(
-        "SELECT id, seller_id, seller_name, sim_id, number, price, category FROM market_sims "
-        "ORDER BY id DESC LIMIT %s OFFSET %s",
-        (page_size, (page - 1) * page_size))
-    listings = [
-        {
-            "id": r[0], "seller_id": r[1], "seller_name": r[2], 
-            "sim_id": r[3], "number": r[4], "price": r[5], "category": r[6]
-        } 
-        for r in cursor.fetchall()
-    ]
-    conn.close()
-    return web.json_response({"listings": listings, "page": page, "pages": pages, "total": total})
+    return await winter_router.winter_run_db(_api_market_get_listings, page,page_size)
+
+def _api_market_get_listings(page,page_size):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT COUNT(*) FROM market_sims")
+        total = cursor.fetchone()[0]
+        pages = max(1, (total + page_size - 1) // page_size)
+        if page > pages:
+            page = pages
+        cursor.execute(
+            "SELECT id, seller_id, seller_name, sim_id, number, price, category FROM market_sims "
+            "ORDER BY id DESC LIMIT %s OFFSET %s",
+            (page_size, (page - 1) * page_size))
+        listings = [
+            {
+                "id": r[0], "seller_id": r[1], "seller_name": r[2], 
+                "sim_id": r[3], "number": r[4], "price": r[5], "category": r[6]
+            } 
+            for r in cursor.fetchall()
+        ]
+        return web.json_response({"listings": listings, "page": page, "pages": pages, "total": total})
 
 async def api_market_list_sim(request):
     data = await request.json()
@@ -4996,27 +5018,29 @@ def _battle_roll(case_ids):
     return items, total
 
 async def api_battles_list(request):
-    conn = get_db()
-    cursor = conn.cursor()
-    # Показываем только живые битвы: открытые и те, что прямо сейчас крутятся.
-    # Законченные — исчезают, смотреть их нельзя.
-    cursor.execute(
-        "SELECT id, creator_id, creator_name, opponent_id, opponent_name, vs_bot, "
-        "cases, status, creator_total, opp_total, winner_id, created_at "
-        "FROM case_battles WHERE status = 'open' "
-        "OR (status = 'playing' AND finished_at IS NOT NULL AND finished_at > %s) "
-        "ORDER BY id DESC LIMIT 30",
-        (time.time(),)
-    )
-    battles = [{
-        "id": r[0], "creator_id": r[1], "creator_name": r[2],
-        "opponent_id": r[3], "opponent_name": r[4], "vs_bot": r[5],
-        "case_ids": json.loads(r[6] or "[]"), "status": r[7],
-        "creator_total": r[8] or 0, "opp_total": r[9] or 0,
-        "winner_id": r[10], "created_at": float(r[11] or 0)
-    } for r in cursor.fetchall()]
-    conn.close()
-    return web.json_response({"battles": battles, "user_id": api_uid(request)})
+    return await winter_router.winter_run_db(_api_battles_list, api_uid(request))
+
+def _api_battles_list(user_id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        # Показываем только живые битвы: открытые и те, что прямо сейчас крутятся.
+        # Законченные — исчезают, смотреть их нельзя.
+        cursor.execute(
+            "SELECT id, creator_id, creator_name, opponent_id, opponent_name, vs_bot, "
+            "cases, status, creator_total, opp_total, winner_id, created_at "
+            "FROM case_battles WHERE status = 'open' "
+            "OR (status = 'playing' AND finished_at IS NOT NULL AND finished_at > %s) "
+            "ORDER BY id DESC LIMIT 30",
+            (time.time(),)
+        )
+        battles = [{
+            "id": r[0], "creator_id": r[1], "creator_name": r[2],
+            "opponent_id": r[3], "opponent_name": r[4], "vs_bot": r[5],
+            "case_ids": json.loads(r[6] or "[]"), "status": r[7],
+            "creator_total": r[8] or 0, "opp_total": r[9] or 0,
+            "winner_id": r[10], "created_at": float(r[11] or 0)
+        } for r in cursor.fetchall()]
+        return web.json_response({"battles": battles, "user_id": user_id})
 
 async def api_battle_create(request):
     user_id = api_uid(request)
@@ -5141,31 +5165,33 @@ async def api_battle_state(request):
         bid = 0
     if bid <= 0:
         return web.json_response({"error": "Некорректные данные"}, status=400)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT id, creator_id, creator_name, opponent_id, opponent_name, vs_bot, cases, status, "
-        "creator_items, opp_items, creator_total, opp_total, winner_id, created_at, finished_at "
-        "FROM case_battles WHERE id = %s", (bid,))
-    r = cursor.fetchone()
-    conn.close()
-    if not r:
-        return web.json_response({"error": "Битва не найдена"}, status=404)
-    status = r[7]
-    finished_at = float(r[14] or 0)
-    # Если время показа истекло — битва считается законченной (смотреть нельзя)
-    if status == "playing" and finished_at and time.time() >= finished_at:
-        status = "done"
-    return web.json_response({
-        "id": r[0], "creator_id": r[1], "creator_name": r[2],
-        "opponent_id": r[3], "opponent_name": r[4], "vs_bot": r[5],
-        "case_ids": json.loads(r[6] or "[]"), "status": status,
-        "creator_items": json.loads(r[8]) if r[8] else None,
-        "opp_items": json.loads(r[9]) if r[9] else None,
-        "creator_total": r[10] or 0, "opp_total": r[11] or 0,
-        "winner_id": r[12], "created_at": float(r[13] or 0),
-        "user_id": api_uid(request)
-    })
+    return await winter_router.winter_run_db(_api_battle_state, api_uid(request),bid)
+
+def _api_battle_state(user_id,bid):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, creator_id, creator_name, opponent_id, opponent_name, vs_bot, cases, status, "
+            "creator_items, opp_items, creator_total, opp_total, winner_id, created_at, finished_at "
+            "FROM case_battles WHERE id = %s", (bid,))
+        r = cursor.fetchone()
+        if not r:
+            return web.json_response({"error": "Битва не найдена"}, status=404)
+        status = r[7]
+        finished_at = float(r[14] or 0)
+        # Если время показа истекло — битва считается законченной (смотреть нельзя)
+        if status == "playing" and finished_at and time.time() >= finished_at:
+            status = "done"
+        return web.json_response({
+            "id": r[0], "creator_id": r[1], "creator_name": r[2],
+            "opponent_id": r[3], "opponent_name": r[4], "vs_bot": r[5],
+            "case_ids": json.loads(r[6] or "[]"), "status": status,
+            "creator_items": json.loads(r[8]) if r[8] else None,
+            "opp_items": json.loads(r[9]) if r[9] else None,
+            "creator_total": r[10] or 0, "opp_total": r[11] or 0,
+            "winner_id": r[12], "created_at": float(r[13] or 0),
+            "user_id": user_id
+        })
 
 db_ready=asyncio.Event()
 
@@ -5459,6 +5485,10 @@ async def main():
         started=time.monotonic();ok=False
         try:
             result=await handler(event,data)
+            if isinstance(event,CallbackQuery):
+                from aiogram.dispatcher.event.bases import UNHANDLED
+                if result is UNHANDLED:
+                    await event.answer("Кнопка устарела. Откройте меню заново.",show_alert=True)
             ok=True
             return result
         finally:

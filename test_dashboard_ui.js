@@ -86,7 +86,7 @@ fetch:async(url,opts)=>{
       state.items=state.items.filter(i=>i.market_price);
       state.bulk_sale={count:0,total:'0',listed:state.items.length,token:'b'.repeat(32)};
       state.profile.balance+=1000;state.profile.favorite=null;state.profile.nft_count=state.items.length;
-      data={state,result:'Продано NFT: 1. На баланс зачислено 1000 ¢.',winner:null}
+      data={receipt:body.receipt,result:'Продано NFT: 1. На баланс зачислено 1000 ¢.'}
     }else{state.items.unshift({...base,id:2,serial:2});data={state,result:'Новый NFT',winner:[state.items[0]]}}
   }else data={state}
  }
@@ -170,6 +170,9 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  assert.match(we('winter-body').innerHTML,/Открыть за 500 млрд/);
  run("winterState.keys.cats=2;winterCase('cats')");
  assert.match(we('winter-body').innerHTML,/Открыть бесплатно · осталось 2/);
+ run("adminBusy=true;closeAdminStats()");
+ assert.equal(we('admin-stats-modal').style.display,'none');
+ run("adminBusy=false");
  // Confirm/cancel flow for bulk collectible sales, not the old item inventory.
  state.items=[base,{...base,id:15,market_price:3000}];
  state.bulk_sale={count:1,total:'1000',listed:1,token:'a'.repeat(32)};
@@ -206,4 +209,25 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  console.log('New operations UI workflows passed.');
  console.log('Previous dashboard flows + settings/theme persistence, news, voting, subscriptions, daily summary, records, rarity and unique reveal passed.');
 
+})().catch(e=>{console.error(e);process.exitCode=1});
+
+// A stalled GET or response body must not hold the shared action lock indefinitely.
+(async()=>{
+ let calls=0,expire,signal;
+ const win={fetch:async(url,opts)=>{
+   calls++;signal=opts.signal;
+   if(calls===1)return new Promise(()=>{});
+   if(calls===2)return {status:200,arrayBuffer:()=>new Promise(()=>{})};
+   return new Response('{"ok":true}',{status:200});
+ }};
+ const ctx={window:win,tg:{initData:'test'},location:new URL("https://example.org/"),URL,Headers,Response,AbortController,
+   setTimeout(fn){expire=fn;return 1},clearTimeout(){}};
+ vm.runInNewContext(html.slice(html.indexOf('const rawFetch ='),html.indexOf('const tgUser =')),ctx);
+ const read=win.fetch('/api/winter');
+ expire();await assert.rejects(read,/Обновите раздел/);assert.ok(signal.aborted);
+ const write=win.fetch('/api/winter',{method:'POST'});
+ await Promise.resolve();expire();await assert.rejects(write,/перед повтором/);
+ assert.ok(signal.aborted);assert.equal(calls,2);
+ assert.equal((await (await win.fetch('/api/winter')).json()).ok,true);
+ console.log('Read and write timeout recovery without duplicate requests passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});

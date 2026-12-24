@@ -947,10 +947,37 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
 
         // Все запросы к API подписываем initData Telegram — сервер проверяет подпись
         const rawFetch = window.fetch.bind(window);
-        window.fetch = (input, init = {}) => {
-            init = init || {};
-            init.headers = Object.assign({}, init.headers, { 'X-Init-Data': tg.initData || '' });
-            return rawFetch(input, init);
+        window.fetch = async (input, init = {}) => {
+            const url=new URL(typeof input==='string'?input:input.url||input,location.href);
+            if(url.origin!==location.origin || !url.pathname.startsWith('/api/'))return rawFetch(input,init);
+            const opts={...init,headers:new Headers(init?.headers||input.headers)};
+            opts.headers.set('X-Init-Data',tg.initData||'');
+            if(url.pathname==='/api/admin/backup')return rawFetch(input,opts);
+            const write=(opts.method||input.method||'GET').toUpperCase()!=='GET';
+            const ctrl=new AbortController(), external=opts.signal||input.signal;
+            const stop=()=>ctrl.abort();
+            if(external?.aborted)stop();
+            external?.addEventListener('abort',stop,{once:true});
+            opts.signal=ctrl.signal;
+            let timer;
+            const deadline=new Promise((_,reject)=>{
+                timer=setTimeout(()=>{
+                    reject(Error(write?'Ответ задержался. Проверьте результат перед повтором.':'Сервер не ответил. Обновите раздел.'));
+                    stop();
+                },write?20000:12000);
+            });
+            try{
+                // Bound both headers and body, even if the WebView ignores abort().
+                return await Promise.race([deadline,(async()=>{
+                    const res=await rawFetch(input,opts);
+                    if(res.status===204||res.status===205||res.status===304)return res;
+                    const bytes=await res.arrayBuffer();
+                    return new Response(bytes,{status:res.status,statusText:res.statusText,headers:res.headers});
+                })()]);
+            }finally{
+                clearTimeout(timer);
+                external?.removeEventListener('abort',stop);
+            }
         };
 
         const tgUser = tg.initDataUnsafe?.user;
@@ -2596,7 +2623,10 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
             }
         }, true);
 
+        let musicPolling=false;
         async function pollMusicState() {
+            if(musicPolling)return;
+            musicPolling=true;
             try {
                 const res = await fetch('/api/music_state');
                 const data = await res.json();
@@ -2609,7 +2639,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 }
                 // Объявление админа: баннер сверху на 10 секунд
                 if ('banner' in data) showAdminBanner(data.banner || null);
-            } catch (e) {}
+            } catch (e) {} finally {musicPolling=false}
         }
         setInterval(()=>{if(!document.hidden)pollMusicState()}, 6000);
         pollMusicState();
@@ -3148,6 +3178,7 @@ winterRequest=async function(d, fresh=false){
         const response=await fetch('/api/winter',{method:d?'POST':'GET',headers:nftHeader(),...(d?{body:JSON.stringify(d)}:{})});
         const data=await response.json();
         if(!response.ok)throw Error(data.error||'Не удалось загрузить данные');
+        if(data.receipt===true && d?.receipt===true)return data;
         if(revision===nftRevision){
             winterState=data.state;
             if(data.state?.luck)syncCaseLuck(data.state.luck);
@@ -3191,7 +3222,14 @@ winterShow=async function(tier=null){
         if(epoch!==nftShowEpoch||panel.hidden)return;
         if(tier){we('winter-title').textContent=winterState.labels[tier];winterCase(tier)}
         else winterRender();
-    }catch(e){if(epoch===nftShowEpoch&&!panel.hidden)we('winter-body').textContent=e.message}
+    }catch(e){
+        if(epoch!==nftShowEpoch||panel.hidden)return;
+        const body=we('winter-body');
+        body.textContent=e.message;
+        const retry=document.createElement('button');
+        retry.textContent='Обновить раздел';retry.onclick=()=>winterShow(tier);
+        body.appendChild(retry);
+    }
 };
 winterRender=function(){
     if(!winterState)return;
@@ -3417,16 +3455,37 @@ function nftSellDirect(id){
 async function nftAction(data){
     if(winterBusy)return;
     winterBusy=true;
-    nftNotice('Выполняется…');
+    let released=false;
     try{
-        const j=await winterRequest(data);
+        nftNotice('Выполняется…');
+        const receipt=data.op==='quest'||data.op==='sell_all';
+        const j=await winterRequest(receipt?{...data,receipt:true}:data);
+        if(j.receipt){
+            const view=winterView,epoch=nftShowEpoch,revision=nftRevision;
+            nftNotice(j.result);appToast(j.result);
+            const body=we('winter-body');
+            body.textContent=j.result+' · Обновляем данные…';
+            // Only the refresh is retried. Release navigation immediately after the receipt.
+            released=true;winterBusy=false;
+            try{
+                const fresh=await winterRequest(undefined,true);
+                if(epoch!==nftShowEpoch||revision!==nftRevision||view!==winterView)return;
+                winterRender();
+                syncCollectibleBalances(fresh.state);
+                if(we('section-profile').classList.contains('active'))nftProfileRender();
+            }catch(e){
+                if(epoch!==nftShowEpoch||revision!==nftRevision||view!==winterView)return;
+                body.innerHTML='<p>'+nftEsc(j.result)+'</p><button onclick="winterShow()">Обновить раздел</button>';
+            }
+            return;
+        }
         winterRender();
         syncCollectibleBalances(j.state);
         if(we('section-profile').classList.contains('active'))nftProfileRender();
         nftNotice(j.result);
         appToast(j.result);
     }catch(e){nftNotice(e.message,true);appToast(e.message,true)}
-    finally{winterBusy=false}
+    finally{if(!released)winterBusy=false}
 }
 function nftProfileRender(){
     if(!winterState?.profile||!we('nft-profile-summary'))return;
@@ -3731,9 +3790,10 @@ function showNftReveal(i){
 function closeNftReveal(){we('nft-reveal').hidden=true}
 function revealDetails(){closeNftReveal();nftOpen('item',revealItemId)}
 winterOpen=async function(t){
-    if(winterBusy)return;winterBusy=true;prepareRevealAudio();
+    if(winterBusy)return;winterBusy=true;
     let won=null,bag=[];
     try{
+        prepareRevealAudio();
         const count=count31,{tickets,cost,available}=batchQuote31(winterState,t,count);
         if(!available)throw Error("Не хватает открытий");
         const open=we('open29');if(open){open.disabled=true;open.textContent='Открываем…'}
@@ -3764,7 +3824,7 @@ const oldAdminStatsLoad=loadAdminStats;
 const oldAdminStatsOpen=openAdminStats;
 const oldAdminStatsClose=closeAdminStats;
 openAdminStats=function(){if(!webIsAdmin||adminBusy)return;adminTab='overview';return oldAdminStatsOpen()};
-closeAdminStats=function(){if(adminBusy)return;++adminPanelEpoch;++adminStatsEpoch;oldAdminStatsClose()};
+closeAdminStats=function(){++adminPanelEpoch;++adminStatsEpoch;oldAdminStatsClose()};
 function adminSelect(tab){
     if(adminBusy||!webIsAdmin||!['overview','players','rewards','flags','audit','charts'].includes(tab))return;
     adminTab=tab;adminSelectedUid='';adminCursor=null;loadAdminStats();
@@ -4434,9 +4494,10 @@ function pick31(k){
 async function spin31(){
  if(winterBusy)return;
  const {stake,inputs,goal}=prepare31();if(!goal)return;
- winterBusy=true;we('spin31').disabled=true;we('winter-panel').scrollTop=0;
+ winterBusy=true;
  let won=null;
  try{
+  we('spin31').disabled=true;we('winter-panel').scrollTop=0;
   const j=await winterRequest({op:'upgrade',nonce:nonce31(),ids:inputs.map(i=>i.id),slug:goal.slug,stake,cost:Number(goal.price)});
   const w=j.winner;won=w.prize;
   const needle=we('needle31'),stage=we('stage31'),animated=animate31();

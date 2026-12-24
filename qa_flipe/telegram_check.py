@@ -272,6 +272,14 @@ async def run():
     print("TELEGRAM XP PASS")
     await dispatch("fp:current", "Награды", True)
     await dispatch("fp:calendar", "КАЛЕНДАРЬ", True)
+    await dispatch("работа","РАБОТА")
+    await dispatch("work_bottles","РАБОТА",True)
+    await dispatch("work_metal","РАБОТА",True)
+    await dispatch("work_steal","РАБОТА",True)
+    await dispatch("sell_resources","РАБОТА",True)
+    await dispatch("флипинг","ФЛИПИНГ")
+    await dispatch("refresh_flip","ФЛИПИНГ",True)
+    print("WORK BUTTONS PASS")
     await dispatch("инвентарь", "пуст")
     await dispatch("fp:market", "МАРКЕТ", True)
     r.winter_mutate(2, ["fp", "list", i, 150])
@@ -462,6 +470,13 @@ async def run():
     assert sql("SELECT serial,background FROM fp_chat_items WHERE slug='wintercap' ORDER BY serial")==[(n,"Радужный") for n in (1,2,3)]
     user["id"]=1
     print("SHARED NFT CODES PASS")
+    await dispatch("инвентарь","ИНВЕНТАРЬ")
+    await dispatch("fp:sell_all","Вы точно хотите",True)
+    await dispatch("fp:sell_all_cancel","отменена",True)
+    await dispatch("fp:inv","ИНВЕНТАРЬ",True)
+    await dispatch("fp:sell_all","Вы точно хотите",True)
+    await dispatch("fp:sell_all_confirm:","Продано",True)
+    print("BULK SALE BUTTON PASS")
     await dispatch("/team", "КОМАНДА")
     await dispatch("/myid","Flipe ID")
     user["id"]=2
@@ -499,6 +514,8 @@ async def run():
     await dispatch(f"/support_reply {tid} Проверено", "Ответ сохранён")
     await dispatch("/admin")
     await dispatch("admin_stats", "СТАТИСТИКА", True)
+    await dispatch("admin_back","АДМИН-ПАНЕЛЬ",True)
+    await dispatch("mg:search","Telegram ID",True)
     await dispatch("admin_back","АДМИН-ПАНЕЛЬ",True)
     await dispatch("admin_balance", "Введите", True)
     await dispatch("@QA26 1кк", "изменён")
@@ -788,6 +805,11 @@ async def workshop_api_tests():
         bot.api_uid=lambda request:uid
         return await bot.winter_api(SimpleNamespace(method="POST",json=body))
     try:
+        bot.api_uid=lambda request:77
+        for endpoint in (bot.api_music_state,bot.api_get_data,bot.api_get_sims,bot.api_get_inventory,bot.api_market_get_listings,bot.api_battles_list):
+            reply=await endpoint(SimpleNamespace(query={}))
+            assert reply.status==200, endpoint.__name__
+        print("BACKGROUND READS PASS")
         assert (await req31(77,{"op":"lab"})).status==403
         assert (await req31(1,{"op":"lab"})).status==200
         request=dict(op="batch",tier="common",count=1,tickets=0,cost=0,nonce=secrets.token_hex(16))
@@ -812,6 +834,10 @@ async def workshop_api_tests():
         assert (await xp_claim("all"))["state"]["xp"]==920+remaining
         assert r.winter_state(77)["workshop"]["quest_xp"]==0
         sql("UPDATE fp_chat_players SET xp=10000 WHERE uid=77")
+        for payload in [dict(op="quest",kind="all"),dict(op="sell_all",token="f"*32)]:
+            with patch.object(r,"winter_state",side_effect=AssertionError("Receipt must not wait for profile")):
+                response=await req31(77,dict(payload,receipt=True))
+                assert json.loads(response.text)["receipt"]
         print("WEB XP PASS")
         current=r.winter_state(77)['profile']['game_id']
         sql("UPDATE users SET balance=555000000000 WHERE user_id=77")
