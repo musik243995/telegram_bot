@@ -94,7 +94,12 @@ game_cooldowns = {}
 gang_rob_cooldowns = {}
 BIG_TRANSFER_THRESHOLD = 10_000_000
 
-ADMIN_IDS = [int(x) for x in os.environ.get("FLIPE_ADMIN_IDS","").split(",") if x.strip().isdigit()]
+ADMIN_IDS = list(dict.fromkeys(
+    int(value)
+    for key in ("FLIPE_ADMIN_IDS", "FLIPE_EXTRA_ADMIN_IDS")
+    for value in os.getenv(key, "").split(",")
+    if value.strip().isascii() and value.strip().isdigit() and int(value) > 0
+))
 tg.ALERT_ADMINS=tuple(ADMIN_IDS)
 tg.ALERT_LIMIT=BIG_TRANSFER_THRESHOLD
 RED_NUMBERS = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
