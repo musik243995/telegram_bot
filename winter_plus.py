@@ -8,6 +8,7 @@ from random import SystemRandom
 import case_catalog as cc
 import daily_case as dc
 import season
+import limited_nft
 import tg_core as tg
 
 SCHEMA = """
@@ -68,7 +69,7 @@ def target(pool, slug):
 
 
 def mint(c,u,gift):
-    return season.mint(c,u,gift["slug"],gift["name"],gift["price"],gift["tier"],"Радужный" if gift.get("rainbow") else dc.choose_background())
+    return season.mint(c,u,gift["slug"],gift["name"],gift["price"],gift["tier"],"Чёрный" if gift.get("limited") else "Радужный" if gift.get("rainbow") else dc.choose_background())
 
 
 def batch(c,u,d,event):
@@ -213,9 +214,11 @@ def promo_gifts(c,owner):
 
 def lab(c,u,d,owner):
     task=d.get("task","read")
-    if task=="code":
+    if task in ("code","limited"):
+        check(task!="limited" or owner,"Только для владельца")
         code=promo_code(d)
-        gifts=[g for g in promo_gifts(c,owner) if g["slug"]==d["slug"]]
+        models=limited_nft.catalog() if task=="limited" else promo_gifts(c,owner)
+        gifts=[g for g in models if g["slug"]==d["slug"]]
         check(len(gifts)==1,"Модель недоступна. Обновите каталог.")
         gift=gifts[0]
         c.execute("INSERT INTO fp_codes VALUES(%s,%s::jsonb,%s,%s,now()) ON CONFLICT DO NOTHING RETURNING code",
@@ -236,12 +239,14 @@ def lab(c,u,d,owner):
     else:
         check(task=="read")
     if task!="read":
-        c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,%s,%s)",(u,"lab:"+task,code if task=="code" else str(d["starts"])))
+        detail=code if task=="code" else f"{gift['slug']} x{d['limit']}" if task=="limited" else str(d["starts"])
+        c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,%s,%s)",(u,"lab:"+task,detail))
     c.execute("SELECT label,starts,days FROM fp_next WHERE id=1")
     pending=c.fetchone()
     c.execute("SELECT to_char(made AT TIME ZONE 'UTC','DD.MM HH24:MI'),changes FROM fp_case_log ORDER BY id DESC LIMIT 25")
     logs=c.fetchall()
-    c.execute("SELECT code,gift->>'name',remaining FROM fp_codes ORDER BY created DESC LIMIT 20")
+    c.execute("""SELECT code,gift->>'name',remaining FROM fp_codes
+                 WHERE %s OR NOT (gift ? 'limited') ORDER BY created DESC LIMIT 20""",(owner,))
     codes=c.fetchall()
     c.execute("SELECT day::text,amount::text,people FROM fp_supply ORDER BY day DESC LIMIT 30")
     supply=c.fetchall()
@@ -257,7 +262,7 @@ def lab(c,u,d,owner):
     pools={**available(c), **season.PAID_CASES}
     pools["final"]=[dict(name=season.PRIZES[k][0],price=season.PRIZES[k][1]*10**12,
                          slug="winter"+k,weight=w) for k,w in zip(("watch","skull","pepe"),(60,30,10))]
-    return dict(pending=pending,logs=logs,codes=codes,supply=supply,owner=owner,
+    return dict(pending=pending,logs=logs,codes=codes,supply=supply,owner=owner,limited=limited_nft.catalog() if owner else [],
                 duplicates=duplicates,gifts=promo_gifts(c,owner),pool=pools,costs=season.COSTS,inflation=inflation)
 
 

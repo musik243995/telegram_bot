@@ -474,6 +474,21 @@ async def run():
     await dispatch("fp:sell_all","Вы точно хотите",True)
     await dispatch("fp:sell_all_confirm:","Продано",True)
     print("BULK SALE BUTTON PASS")
+    assert all(b.callback_data!="lim:menu" for row in bot.get_admin_keyboard(True,False).inline_keyboard for b in row)
+    await dispatch("/admin","АДМИН")
+    await dispatch("lim:menu","BLACK EDITION",True)
+    await dispatch("lim:durovblackfigure","Фигурка",True)
+    await dispatch("BLACK28 2","Создать?")
+    await dispatch("lim:ok:", "Промокод создан",True)
+    user["id"]=2
+    await dispatch("Нфтпромо black28","Подарок получен")
+    await dispatch("Нфтпромо black28","уже использовали")
+    assert sql("SELECT remaining FROM fp_codes WHERE code='BLACK28'")==[(1,)]
+    r.plus(3,dict(op="redeem_code",code="BLACK28"))
+    await dispatch("Нфтпромо black28","закончился")
+    user["id"]=1
+    assert sql("SELECT serial,price,background FROM fp_chat_items WHERE slug='durovblackfigure' ORDER BY serial")==[(1,40*10**12,"Чёрный"),(2,40*10**12,"Чёрный")]
+    print("LIMITED PROMO PASS")
     await dispatch("/team", "КОМАНДА")
     await dispatch("/myid","Flipe ID")
     user["id"]=2
@@ -784,6 +799,20 @@ r.winter_mutate(77,["fp","sell_all",quote["token"]])
 assert [item["id"] for item in r.winter_state(77)['items']]==[a['id']]
 play31('protect',id=a["id"],locked=False)
 fail31(lambda:play31("lab"))
+from nft_art import preview_for
+admin=r.plus(1,dict(op="lab"))[1]
+ownerlab=r.plus(1,dict(op="lab"),True)[1]
+assert len(ownerlab["limited"])==10 and not admin["limited"]
+assert not any(row[0]=="BLACK28" for row in admin["codes"])
+assert any(row[0]=="BLACK28" for row in ownerlab["codes"])
+for item in ownerlab["limited"]:
+    assert preview_for(item["slug"]).startswith(b"RIFF")
+    assert item["slug"] not in str(ownerlab["gifts"])
+bad=dict(op="lab",task="limited",limit=1,slug="durovblackcap",code="TESTLIMIT")
+fail31(lambda:r.plus(1,bad))
+fail31(lambda:r.plus(1,dict(bad,task="code"),True))
+fail31(lambda:r.plus(1,dict(bad,limit=0),True))
+fail31(lambda:r.plus(1,dict(bad,code="BLACK28"),True))
 r.plus(1,dict(op="lab",task="code",limit=2,slug=goal["slug"],code="WINTER31"))
 play31("redeem_code",code="winter31")
 fail31(lambda:play31("redeem_code",code="WINTER31"))

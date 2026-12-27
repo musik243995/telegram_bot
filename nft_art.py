@@ -56,6 +56,10 @@ def load_previews():
 
 @lru_cache(maxsize=64)
 def preview_for(slug):
+    if slug.startswith("durovblack") and slug.isascii() and slug.isalnum():
+        with ZipFile(PACK_DIR/"durovblack.zip") as pack:
+            if slug+".webp" in pack.namelist():return pack.read(slug+".webp")
+        return None
     if slug.startswith("ui29-") and slug.isascii() and slug.replace("-","").isalnum():
         with ZipFile(PACK_DIR/"interface.zip") as pack:
             if slug+".webp" in pack.namelist():return pack.read(slug+".webp")

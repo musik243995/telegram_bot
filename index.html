@@ -4579,6 +4579,7 @@ function renderLab31(){
  <small>Индекс цен сравнивает одинаковые модели каталога. Сумма балансов не включает банк.</small>
  <p>Дубликаты NFT · ${j.duplicates}</p><button onclick="adminSelect('duplicates')">Проверить номера</button></div>
  <details class="glass31"><summary>История цен и шансов</summary>${j.logs.map(([at,changes])=>'<h4>'+nftEsc(at)+' UTC</h4>'+changes.map(([n,a,b,x,y])=>'<p>'+nftEsc(n)+'<br>'+(a==null?'—':amount31(a))+' → '+(b==null?'—':amount31(b))+'<br>'+(x??'—')+'% → '+(y??'—')+'%</p>').join('')).join('')||'<p>Изменений пока нет</p>'}</details>
+ ${j.owner&&j.limited?.length?limitedForm():''}
  <details class="glass31"><summary>Промокоды на NFT</summary>
  <p>Один подарок на игрока. При активации каждый получит свой номер. В боте — /nftpromo КОД.</p>
  <label>Модель<select id="model31">${gifts.map((i,k)=>'<option value="'+k+'">'+nftEsc(i.name)+' · '+amount31(i.price)+'</option>').join('')}</select></label>
@@ -4595,6 +4596,22 @@ function schedule31(){
  if(confirm('Запустить «'+label+'» '+new Date(starts*1000).toLocaleString('ru-RU')+'? При запуске все игроки начнут пасс с нуля без премиума.'))loadLab31({task:'schedule',starts,days,label})
 }
 function cancel31(){if(confirm('Отменить будущий сезон?'))loadLab31({task:'cancel',starts:lab31.pending[1]})}
+function limitedForm(){
+ return `<details class="glass31"><summary>🖤 Создать промокод с лимитным NFT</summary>
+ <p>BLACK EDITION · Каждый игрок получит один экземпляр с собственным номером.</p>
+ <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+ ${lab31.limited.map((i,k)=>`<label style="display:grid;text-align:center;padding:8px;border-radius:16px;background:#101622"><input type="radio" name="blackModel" value="${k}" ${k?'':'checked'}><img width="88" height="88" style="margin:auto" src="/winter-image/${i.slug}"><b>${nftEsc(i.name.replace('Black Edition · ',''))}</b>${amount31(i.price)}</label>`).join('')}</div>
+ <label>Промокод<input id="blackCode" maxlength="32" placeholder="BLACK28"></label>
+ <label>Количество игроков<input id="blackLimit" type="number" min="1" max="1000" value="1"></label>
+ <button onclick="createLimited()">Создать промокод</button></details>`
+}
+function createLimited(){
+ if(adminBusy||!lab31?.owner)return;
+ const item=lab31.limited[document.querySelector('input[name="blackModel"]:checked')?.value];
+ const code=we('blackCode').value.trim().toUpperCase(),limit=Number(we('blackLimit').value);
+ if(!item||!/^[A-Z0-9_-]{4,32}$/.test(code)||!Number.isInteger(limit)||limit<1||limit>1000)return appToast('Проверьте код и число игроков',true);
+ if(confirm(item.name+' · '+code+' · игроков '+limit+'?'))loadLab31({task:'limited',slug:item.slug,code,limit})
+}
 function makeCode31(){
  const i=(lab31.gifts||pool31(lab31.pool))[Number(we('model31').value)],code=we('code31').value.trim(),limit=Number(we('limit31').value);
  if(confirm('Создать код '+code+' на '+i.name+' для '+limit+' игроков?'))loadLab31({task:'code',slug:i.slug,code,limit})

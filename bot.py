@@ -346,6 +346,7 @@ def get_admin_keyboard(private=False,owner=False):
             [InlineKeyboardButton(text="💰 Изменить баланс", callback_data="admin_balance")],
             *([[InlineKeyboardButton(text="👑 Выдать Флипи-пасс", callback_data="admin_flippy_pass")]] if private and owner else []),
             *([[InlineKeyboardButton(text="🎁 Выдать NFT себе", callback_data="onft:menu")]] if private and owner else []),
+            *([[InlineKeyboardButton(text="🖤 Создать промокод с лимитным NFT",callback_data="lim:menu")]] if private and owner else []),
             [InlineKeyboardButton(text="🔑 Выдать ключи", callback_data="fp:admin_keys")],
             [InlineKeyboardButton(text="🚫 Баны / Креаторы", callback_data="admin_ban_menu")],
             [InlineKeyboardButton(text="🎟 Промо для кр", callback_data="admin_creator_promo")],
@@ -3171,6 +3172,8 @@ def telegram_nft_promo(uid, data):
     return winter_router.plus(uid,data,owner)
 
 install_owner_nft(dp,owner_nft_service,winter_router.winter_run_db,telegram_nft_promo)
+import limited_nft
+limited_nft.install(dp,is_flippy_owner,winter_router.winter_run_db,telegram_nft_promo)
 
 
 from nft_art import ART_VERSION, preview_for
