@@ -5,7 +5,7 @@ import control
 import tg_profile
 import tg_admin
 import progress_reset
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
 from collectibles import parse_price
 import re
 import time
@@ -5552,6 +5552,19 @@ def verify_existing_game():
                 raise RuntimeError("Expected the existing Flipe database")
 
 
+async def connect_telegram():
+    # Cache the identity used by aiogram polling, including after a cold start.
+    for attempt in range(6):
+        try:
+            await asyncio.wait_for(bot.me(), timeout=15)
+            return
+        except (TelegramNetworkError, asyncio.TimeoutError):
+            if attempt == 5:
+                raise
+            logging.warning("Telegram unavailable at startup, retrying")
+            await asyncio.sleep(2 ** attempt)
+
+
 async def main():
     if not ADMIN_IDS:
         raise RuntimeError("FLIPE_ADMIN_IDS must contain the administrator IDs")
@@ -5561,7 +5574,7 @@ async def main():
         if not DATABASE_URL or not any(is_flippy_owner(uid) for uid in ADMIN_IDS):
             raise RuntimeError("Check Railway database and owner settings")
         await tg.startup(verify_existing_game)
-        await asyncio.wait_for(bot.get_me(), timeout=15)
+    await connect_telegram()
     await tg.startup(init_db)
     await tg.startup(winter_router.winter_initialize)
     await tg.startup(dashboard.initialize)
@@ -5569,15 +5582,24 @@ async def main():
     await tg.startup(hub.initialize)
     operations.personal_block=control.blocked
     await tg.startup(lambda:control.init(get_db))
-    db_ready.set()
     install_game_handlers()
+    db_ready.set()
+    logging.getLogger("aiogram.dispatcher").setLevel(logging.INFO)
+    logging.warning("Flipe database and Telegram ready")
     from aiogram.types import MenuButtonWebApp, WebAppInfo
     # Меняем версию URL, чтобы Telegram принудительно перекачивал WebApp при деплое
     web_app_url = WEB_ORIGIN + "/?v=" + str(int(time.time()))
     async def menu_update():
-        try:
-            await asyncio.wait_for(bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🎰 Кейсы",web_app=WebAppInfo(url=web_app_url))),timeout=8)
-        except Exception:logging.exception("Could not update menu button")
+        for attempt in range(5):
+            try:
+                await asyncio.wait_for(bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🎰 Кейсы",web_app=WebAppInfo(url=web_app_url))),timeout=8)
+                logging.warning("Telegram Web App menu updated")
+                return
+            except (TelegramNetworkError, asyncio.TimeoutError):
+                await asyncio.sleep(2 ** attempt)
+            except TelegramAPIError:
+                break
+        logging.warning("Could not update menu button")
     await asyncio.gather(
         menu_update(),
         tg.delivery(get_db,bot),
