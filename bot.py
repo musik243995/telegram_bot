@@ -107,7 +107,7 @@ BIG_TRANSFER_THRESHOLD = 10_000_000
 
 ADMIN_IDS = list(dict.fromkeys(
     int(value)
-    for key in ("FLIPE_ADMIN_IDS", "FLIPE_EXTRA_ADMIN_IDS")
+    for key in ("FLIPE_ADMIN_IDS", "FLIPE_EXTRA_ADMIN_IDS", "FLIPE_ADDITIONAL_ADMIN_IDS")
     for value in os.getenv(key, "").split(",")
     if value.strip().isascii() and value.strip().isdigit() and int(value) > 0
 ))
