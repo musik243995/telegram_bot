@@ -18,7 +18,7 @@ def load_handlers():
         node.decorator_list=[]
         if isinstance(node,ast.AsyncFunctionDef):
             for arg in node.args.args:arg.annotation=None
-    env={"os":os,"ADMIN_IDS":[10,20],"InlineKeyboardMarkup":lambda **kw:kw,
+    env={"os":os,"WEB_ORIGIN":"https://test.up.railway.app","ADMIN_IDS":[10,20],"InlineKeyboardMarkup":lambda **kw:kw,
          "InlineKeyboardButton":lambda **kw:kw,"WebAppInfo":lambda **kw:kw}
     exec(compile(ast.Module(body=functions,type_ignores=[]),"bot.py","exec"),env)
     return env

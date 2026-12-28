@@ -38,9 +38,19 @@ from aiohttp import web
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
+def web_origin():
+    domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+    if not domain and os.getenv("RAILWAY_SERVICE_ID"):
+        raise RuntimeError("Generate a public Railway domain before starting Flipe")
+    if domain and not re.fullmatch(r"[a-zA-Z0-9.-]+", domain):
+        raise RuntimeError("Invalid Railway public domain")
+    return "https://" + (domain or "telegram-bot-tg9i.onrender.com")
+
+
+WEB_ORIGIN = web_origin()
 API_TOKEN = os.getenv("BOT_TOKEN")
 if not API_TOKEN:
-    raise RuntimeError("BOT_TOKEN не задан в переменных окружения Render")
+    raise RuntimeError("BOT_TOKEN не задан в переменных окружения")
 
 bot = Bot(token=API_TOKEN)
 router = Router()
@@ -267,7 +277,7 @@ def admin_help_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="🛠 Админ-панель",callback_data="admin_back")
     ],[
-        InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url="https://telegram-bot-tg9i.onrender.com/?admin=1"))
+        InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url=WEB_ORIGIN + "/?admin=1"))
     ]])
 
 
@@ -340,7 +350,7 @@ def get_other_keyboard():
 def get_admin_keyboard(private=False,owner=False):
     return InlineKeyboardMarkup(
         inline_keyboard=([[
-            InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url="https://telegram-bot-tg9i.onrender.com/?admin=1"))
+            InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url=WEB_ORIGIN + "/?admin=1"))
         ],[InlineKeyboardButton(text="🔍 Игрок",callback_data="mg:search"),InlineKeyboardButton(text="🎁 Выдачи",callback_data="mg:audit")],
         [InlineKeyboardButton(text="📡 Скорость и БД",callback_data="mg:health"),InlineKeyboardButton(text="⚙️ Функции",callback_data="mg:features")],
         [InlineKeyboardButton(text="📖 Помощь админу",callback_data="admin_help")],
@@ -2499,7 +2509,7 @@ async def activate_promo_code(message: Message):
     update_quest_progress(user_id, 3, 1)
     await message.answer(f"🎉 Промокод активирован! Получено: +{reward:,} ¢".replace(",", " "))
 
-CREATOR_SITE_URL = "https://telegram-bot-tg9i.onrender.com/creator"
+CREATOR_SITE_URL = WEB_ORIGIN + "/creator"
 
 def get_creator_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
@@ -5532,11 +5542,26 @@ def install_game_handlers():
     return gate
 
 
+def verify_existing_game():
+    # Fail before any schema initialization if Railway points at a blank database.
+    with get_db() as db:
+        with db.cursor() as c:
+            c.execute("SELECT EXISTS (SELECT 1 FROM public.users), "
+                      "to_regclass('public.fp_chat_items') IS NOT NULL")
+            if not all(c.fetchone()):
+                raise RuntimeError("Expected the existing Flipe database")
+
+
 async def main():
     if not ADMIN_IDS:
         raise RuntimeError("FLIPE_ADMIN_IDS must contain the administrator IDs")
     logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
     await web_server()
+    if os.getenv("RAILWAY_SERVICE_ID"):
+        if not DATABASE_URL or not any(is_flippy_owner(uid) for uid in ADMIN_IDS):
+            raise RuntimeError("Check Railway database and owner settings")
+        await tg.startup(verify_existing_game)
+        await asyncio.wait_for(bot.get_me(), timeout=15)
     await tg.startup(init_db)
     await tg.startup(winter_router.winter_initialize)
     await tg.startup(dashboard.initialize)
@@ -5548,7 +5573,7 @@ async def main():
     install_game_handlers()
     from aiogram.types import MenuButtonWebApp, WebAppInfo
     # Меняем версию URL, чтобы Telegram принудительно перекачивал WebApp при деплое
-    web_app_url = "https://telegram-bot-tg9i.onrender.com?v=" + str(int(time.time()))
+    web_app_url = WEB_ORIGIN + "/?v=" + str(int(time.time()))
     async def menu_update():
         try:
             await asyncio.wait_for(bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🎰 Кейсы",web_app=WebAppInfo(url=web_app_url))),timeout=8)
