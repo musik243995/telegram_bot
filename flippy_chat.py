@@ -1,6 +1,7 @@
 """Shared Telegram and Web App collectible game features."""
 import os
 import tg_core as tg
+import load_guard
 import season
 import winter_plus as wp
 import tg_market
@@ -46,16 +47,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     r = Router(name="flippy_chat")
     schema_ready = False
     schema_lock = threading.Lock()
-    db_slots = asyncio.Semaphore(4)
-
-    async def run_db(fn, *args):
-        # The new operations do not block the Telegram/aiohttp event loop.
-        # Reject an overloaded queue before starting the operation. Never replay a write.
-        await asyncio.wait_for(db_slots.acquire(),timeout=4)
-        try:
-            return await asyncio.to_thread(fn, *args)
-        finally:
-            db_slots.release()
+    run_db = load_guard.db.run
 
     def initialize():
         nonlocal schema_ready
@@ -197,13 +189,6 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     quests.update(weekly)
     week_start="date_trunc('week', NOW() AT TIME ZONE 'UTC')::date"
 
-    def weekly_state(c,u,counts,claimed):
-        c.execute(f"SELECT COALESCE(SUM(n),0) FROM fp_chat_events WHERE uid=%s AND kind='open' AND day>={week_start}",(u,))
-        n=int(c.fetchone()[0])
-        counts.update({k:n for k in weekly})
-        c.execute(f"SELECT kind FROM fp_chat_quests WHERE uid=%s AND day={week_start}",(u,))
-        claimed.update(k for k, in c.fetchall() if k in weekly)
-
     def event(c,u,k,drop=None):
         if k=="open":
             c.execute("""INSERT INTO fp_chat_events SELECT uid,(NOW() AT TIME ZONE 'UTC')::date,'after_open',1
@@ -216,13 +201,21 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,1) ON CONFLICT(uid,day,kind) DO UPDATE SET n=fp_chat_events.n+1",(u,k))
     milestones={5:150,15:250,25:350,35:450,45:550}
     def quest_state(c,u,xp):
-        c.execute("SELECT kind,n FROM fp_chat_events WHERE uid=%s AND day=(NOW() AT TIME ZONE 'UTC')::date",(u,))
-        counts=dict(c.fetchall())
+        c.execute(f"""WITH params AS (SELECT %s::bigint AS owner,
+                         (NOW() AT TIME ZONE 'UTC')::date AS today,{week_start} AS monday)
+          SELECT kind, n, 'event' FROM fp_chat_events,params WHERE uid=owner AND day=today
+          UNION ALL SELECT kind,0,'claim' FROM fp_chat_quests,params
+             WHERE uid=owner AND day IN (today,DATE '1970-01-01')
+          UNION ALL SELECT kind,0,'weekly' FROM fp_chat_quests,params WHERE uid=owner AND day=monday
+          UNION ALL SELECT 'open',coalesce(sum(n),0),'total' FROM fp_chat_events,params
+             WHERE uid=owner AND kind='open' AND day>=monday""",(u,))
+        counts,claimed={},set()
+        for k,n,group in c.fetchall():
+            if group=="event":counts[k]=int(n)
+            elif group=="total":counts.update({q:int(n) for q in weekly})
+            elif group=="claim" or k in weekly:claimed.add(k)
         counts["practice"]=counts.get("open",0)
         counts["level"]=min(100,xp//100)
-        c.execute("SELECT kind FROM fp_chat_quests WHERE uid=%s AND day IN ((NOW() AT TIME ZONE 'UTC')::date,DATE '1970-01-01')",(u,))
-        claimed={k for k, in c.fetchall()}
-        weekly_state(c,u,counts,claimed)
         return counts,claimed
 
     def eligible_quests(counts,claimed,premium):
@@ -418,7 +411,9 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     def calendar_state(c,u,last):
         # The server's UTC date and real claims are authoritative in both clients.
         c.execute("SELECT COUNT(*),MAX(day),(NOW() AT TIME ZONE 'UTC')::date FROM fp_chat_calendar WHERE uid=%s",(u,))
-        count,last_claim,today=c.fetchone()
+        return calendar_values(last,*c.fetchone())
+
+    def calendar_values(last,count,last_claim,today):
         collected=min(31,count)
         ready=collected<31 and (last is None or last<today) and (last_claim is None or last_claim<today)
         return dict(claimed=collected,total=31,ready=ready,next_day=collected+1 if collected<31 else None,
@@ -546,36 +541,43 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         t,total=p[1].lower(),int(p[2])
         if definitions[t]["end"] is not None and definitions[t]["end"]<=time.time():
             await m.answer("Коллекция завершена.");return
-        with tx() as c:
-            c.execute("INSERT INTO fp_keydrops(tier,total,remaining,chat_id) VALUES(%s,%s,%s,%s) RETURNING id",(t,total,total,m.chat.id))
-            d=c.fetchone()[0]
+        def transaction():
+            with tx() as c:
+                c.execute("INSERT INTO fp_keydrops(tier,total,remaining,chat_id) VALUES(%s,%s,%s,%s) RETURNING id",(t,total,total,m.chat.id))
+                d=c.fetchone()[0]
+            return d
+        d=await run_db(transaction)
         await m.answer(drop_text(definitions[t]["label"],total,total),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]))
     @r.callback_query(F.data.regexp(r"^keydrop:[0-9]{1,18}$"))
     async def keydrop_claim(q):
         if not q.message: return
         d=int(q.data.split(":")[1])
         u=q.from_user.id
-        with tx() as c:
-            c.execute("SELECT tier,total,remaining FROM fp_keydrops WHERE id=%s AND chat_id=%s FOR UPDATE",(d,q.message.chat.id))
-            row=c.fetchone()
-            status="Раздача не найдена."
-            if row:
-                t,total,left=row
-                definition=cc.snapshot(c)[1].get(t)
-                label=definition["label"] if definition else t
-                c.execute("SELECT 1 FROM fp_keydrop_claims WHERE drop_id=%s AND uid=%s",(d,u))
-                if c.fetchone(): status="Вы уже получили ключ."
-                elif not left: status="Все ключи разобраны."
-                elif not definition or (definition["end"] is not None and definition["end"]<=time.time()): status="Коллекция завершена."
-                else:
-                    c.execute("SELECT 1 FROM users WHERE user_id=%s",(u,))
-                    if not c.fetchone(): status="Сначала зарегистрируйтесь через /start в личке бота."
+        def transaction():
+            label=total=left=None
+            with tx() as c:
+                c.execute("SELECT tier,total,remaining FROM fp_keydrops WHERE id=%s AND chat_id=%s FOR UPDATE",(d,q.message.chat.id))
+                row=c.fetchone()
+                status="Раздача не найдена."
+                if row:
+                    t,total,left=row
+                    definition=cc.snapshot(c)[1].get(t)
+                    label=definition["label"] if definition else t
+                    c.execute("SELECT 1 FROM fp_keydrop_claims WHERE drop_id=%s AND uid=%s",(d,u))
+                    if c.fetchone(): status="Вы уже получили ключ."
+                    elif not left: status="Все ключи разобраны."
+                    elif not definition or (definition["end"] is not None and definition["end"]<=time.time()): status="Коллекция завершена."
                     else:
-                        c.execute("INSERT INTO fp_keydrop_claims VALUES(%s,%s)",(d,u))
-                        key(c,u,t)
-                        c.execute("UPDATE fp_keydrops SET remaining=remaining-1 WHERE id=%s",(d,))
-                        left-=1
-                        status="✅ Получен ключ: "+label
+                        c.execute("SELECT 1 FROM users WHERE user_id=%s",(u,))
+                        if not c.fetchone(): status="Сначала зарегистрируйтесь через /start в личке бота."
+                        else:
+                            c.execute("INSERT INTO fp_keydrop_claims VALUES(%s,%s)",(d,u))
+                            key(c,u,t)
+                            c.execute("UPDATE fp_keydrops SET remaining=remaining-1 WHERE id=%s",(d,))
+                            left-=1
+                            status="✅ Получен ключ: "+label
+            return status,row,label,total,left
+        status,row,label,total,left=await run_db(transaction)
         await q.answer(status,show_alert=True)
         if row:
             try:
@@ -619,12 +621,15 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         t=(m.text or "").strip()
         if t.casefold() in ("отмена","/cancel","/start","я","профиль"):
             await state.clear(); await m.answer("Передача отменена."); return
-        with tx() as c:
-            c.execute("SELECT user_id,username FROM users WHERE LOWER(username)=LOWER(%s) AND COALESCE(banned,0)=0 LIMIT 2",(t.lstrip("@"),))
-            targets=c.fetchall()
-            row=targets[0] if len(targets)==1 else None
-            c.execute("SELECT id,name,serial FROM fp_chat_items WHERE uid=%s AND NOT sold AND NOT locked AND market_price IS NULL ORDER BY id DESC",(m.from_user.id,))
-            items=c.fetchall()
+        def transaction():
+            with tx() as c:
+                c.execute("SELECT user_id,username FROM users WHERE LOWER(username)=LOWER(%s) AND COALESCE(banned,0)=0 LIMIT 2",(t.lstrip("@"),))
+                targets=c.fetchall()
+                row=targets[0] if len(targets)==1 else None
+                c.execute("SELECT id,name,serial FROM fp_chat_items WHERE uid=%s AND NOT sold AND NOT locked AND market_price IS NULL ORDER BY id DESC",(m.from_user.id,))
+                items=c.fetchall()
+            return row,items
+        row,items=await run_db(transaction)
         if not row or row[0]==m.from_user.id:
             await m.answer("Получатель не найден или это вы. Введите другой @username."); return
         if not items:
@@ -697,20 +702,24 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     def profile_data(c,u,items,xp,definitions=None):
         definitions=cc.snapshot(c)[1] if definitions is None else definitions
         for item in items:decorate(item)
-        c.execute("SELECT tier FROM fp_album_claims WHERE uid=%s",(u,))
-        claimed={row[0] for row in c.fetchall()}
+        c.execute("""SELECT p.favorite_id,s.theme,s.frame,s.title,coalesce(a.balance,0),
+               coalesce(a.coins,0),a.custom_name,a.username,coalesce(a.ref_count,0),g.game_id,
+               ARRAY(SELECT tier FROM fp_album_claims WHERE uid=u.uid)
+            FROM (SELECT %s::bigint AS uid) u LEFT JOIN fp_profiles p ON p.uid=u.uid
+            LEFT JOIN fp_profile_style s ON s.uid=u.uid LEFT JOIN users a ON a.user_id=u.uid
+            LEFT JOIN fp_identity g ON g.uid=u.uid""",(u,))
+        data=c.fetchone()
+        row=data[:4]
+        balance,coins,custom,username,refs,gid,tiers=data[4:]
+        claimed=set(tiers)
         album=album_state(cc.album_catalog(definitions,(i["tier"] for i in items),claimed),items,claimed,cc.xp_for(definitions))
         for a in album:
             d=definitions[a["tier"]]
             a.update(label=d["label"],end=d["end"],active=cc.is_open(d))
-        c.execute("SELECT p.favorite_id,s.theme,s.frame,s.title FROM (SELECT %s::bigint AS uid) u LEFT JOIN fp_profiles p ON p.uid=u.uid LEFT JOIN fp_profile_style s ON s.uid=u.uid",(u,))
-        row=c.fetchone()
         favorite=next((i for i in items if row and i["id"]==row[0]),None)
         complete=sum(a["claimed"] for a in album)
         style=style_state(row[1:] if row and row[1] else None,complete,profile_title(album),xp>=10000)
-        c.execute("SELECT COALESCE(balance,0),COALESCE(coins,0),custom_name,username,COALESCE(ref_count,0) FROM users WHERE user_id=%s",(u,))
-        balance,coins,custom,username,refs=c.fetchone() or (0,0,None,None,0)
-        profile=dict(game_id=identity.current(c,u),telegram_id=u,title=style["display_title"],style=style,favorite=favorite,
+        profile=dict(game_id=gid if gid is not None else identity.current(c,u),telegram_id=u,title=style["display_title"],style=style,favorite=favorite,
                      nft_count=len(items),nft_value=sum(i["price"] for i in items),
                      unique_count=sum(a["owned"] for a in album),catalog_count=sum(a["total"] for a in album),
                      collections_claimed=complete,collections_total=len(album),balance=balance,coins=coins,
@@ -1175,12 +1184,14 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     def notification_summary(u,include_luck=False):
         with tx() as c:
-            c.execute("SELECT COALESCE(banned,0) FROM users WHERE user_id=%s",(u,))
+            c.execute("""SELECT coalesce(banned,0),p.last_day,
+                (SELECT count(*) FROM fp_chat_calendar WHERE uid=a.user_id),
+                (SELECT max(day) FROM fp_chat_calendar WHERE uid=a.user_id),
+                (NOW() AT TIME ZONE 'UTC')::date
+                FROM users a LEFT JOIN fp_chat_players p ON p.uid=a.user_id WHERE a.user_id=%s""",(u,))
             user=c.fetchone()
             if not user or user[0]:return ([],None) if include_luck else []
-            c.execute("SELECT last_day FROM fp_chat_players WHERE uid=%s",(u,))
-            row=c.fetchone()
-            feed=notifications(c,u,calendar_state(c,u,row[0] if row else None))
+            feed=notifications(c,u,calendar_values(*user[1:]))
             return (feed,cc.luck_state(c)) if include_luck else feed
 
     def latest_drops():
@@ -1202,13 +1213,30 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     def web_state(u):
         with tx() as c:
-            xp,p,last=player(c,u,False)
-            c.execute("SELECT tier,n FROM fp_chat_keys WHERE uid=%s",(u,))
-            keys=dict(c.fetchall())
+            # One coherent snapshot for inventory, tickets, claims and progression.
+            c.execute("""SELECT coalesce(p.xp,0),coalesce(p.premium,false),p.last_day,
+                (SELECT jsonb_object_agg(tier,n) FROM fp_chat_keys WHERE uid=t.uid),
+                (SELECT jsonb_agg(jsonb_build_array(level,premium)) FROM fp_chat_claims WHERE uid=t.uid),
+                (SELECT extract(epoch FROM ends)::bigint FROM tg_season WHERE id=1),
+                (SELECT count(*) FROM fp_chat_calendar WHERE uid=t.uid),
+                (SELECT max(day) FROM fp_chat_calendar WHERE uid=t.uid),
+                (NOW() AT TIME ZONE 'UTC')::date,
+                coalesce((SELECT used FROM fp_free_case_quota
+                    WHERE uid=t.uid AND day=(NOW() AT TIME ZONE 'UTC')::date),0),
+                extract(epoch FROM (date_trunc('day',NOW() AT TIME ZONE 'UTC')+
+                    interval '1 day') AT TIME ZONE 'UTC')::bigint,
+                (SELECT multiplier FROM fp_case_luck WHERE id=1),
+                (SELECT expires FROM fp_case_luck WHERE id=1)
+                FROM (SELECT %s::bigint uid) t LEFT JOIN fp_chat_players p ON p.uid=t.uid""",(u,))
+            xp,p,last,keys,claims,season_end,num,latest,today,used,reset,mult,end=c.fetchone()
+            keys=keys or {}
+            claims=[tuple(pair) for pair in claims or []]
+            cal=calendar_values(last,num,latest,today)
+            free=dict(limit=dc.LIMIT,used=used,remaining=dc.LIMIT-used,reset_at=int(reset))
+            now=int(time.time())
+            luck=dict(x=mult,end=end,now=now) if end and end>now else dict(x=1,end=0,now=now)
             c.execute("SELECT id,slug,name,serial,price,tier,background,market_price,locked FROM fp_chat_items WHERE uid=%s AND NOT sold ORDER BY id DESC",(u,))
             items=[dict(zip(("id","slug","name","serial","price","tier","background","market_price","locked"),row)) for row in c.fetchall()]
-            c.execute("SELECT level,premium FROM fp_chat_claims WHERE uid=%s",(u,))
-            claims=c.fetchall()
             counts,claimed=quest_state(c,u,xp)
             done=sorted(claimed)
             extra=wp.state(c,u,xp,counts,done)
@@ -1216,15 +1244,10 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             extra["quest_xp"]=sum(b for _,b in eligible_quests(counts,claimed,p))
             definitions=cc.snapshot(c)[1]
             profile,album=profile_data(c,u,items,xp,definitions)
-            cal=calendar_state(c,u,last)
             settings=reward_settings(c)
             cal["reward_xp"]=daily_xp(settings,p)
             cal["event"]=settings["event_name"] if settings["event_active"] else ""
             feed=notifications(c,u,cal)
-            free=dc.state(c,u)
-            luck=cc.luck_state(c)
-            c.execute("SELECT extract(epoch from ends)::bigint FROM tg_season WHERE id=1")
-            season_end=c.fetchone()[0]
         quote=bulk_sale_quote(u,((i["id"],i["price"],i["market_price"]) for i in items if not i["locked"]))
         extra["paid"]={}
         extra["paid_prices"]={}

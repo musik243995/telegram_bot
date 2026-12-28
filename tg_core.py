@@ -450,7 +450,7 @@ class InputGate:
 
         wake_ack=asyncio.Event()
         async def delayed_ack():
-            try:await asyncio.wait_for(wake_ack.wait(),timeout=.45)
+            try:await asyncio.wait_for(wake_ack.wait(),timeout=.25)
             except TimeoutError:pass
             await acknowledge()
 
@@ -459,7 +459,8 @@ class InputGate:
             if q:
                 print("button",op,"accepted",flush=True)
                 if key.startswith(("fp:", "me:", "mg:", "pay:", "profile_open", "admin_stats", "admin_back", "go:main")):
-                    await acknowledge()
+                    pending=asyncio.create_task(acknowledge())
+                    await asyncio.sleep(0)
                 else:
                     pending=asyncio.create_task(delayed_ack())
             result=await handler(event, data)

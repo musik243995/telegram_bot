@@ -1,5 +1,6 @@
 import random
 import tg_core as tg
+import load_guard
 import district
 import control
 import tg_profile
@@ -144,6 +145,8 @@ async def monitor_command(message: Message):
     for key,label in (("bot","Telegram"),("web","Web App")):
         m=s["latency"][key]
         lines.extend(["",label+" · последние 5 минут",f"Запросов: {m['count']} · ошибок: {m['errors']}",f"Среднее: {fmt(m['avg'])}",f"P95: {fmt(m['p95'])}"])
+    q=load_guard.stats()
+    lines.extend(["",f"CPU {q['cpu']}% · память {q['ram']} МиБ",f"Запросов/с {q['rps']} · очередь {q['waiting']} · занято {q['active']}/{q['limit']}",f"Отказов до запуска {q['rejected']}"])
     lines.extend(["","Замер обработки событий, включая анимации. База проверяется каждые 30 секунд."])
     await message.answer("\n".join(lines))
 
@@ -384,7 +387,7 @@ def _init_pool():
         with _pool_lock:
             if _db_pool is None:
                 _db_pool = ThreadedConnectionPool(
-                    2, 12,
+                    5, 12,
                     dsn=DATABASE_URL,
                     connect_timeout=5, tcp_user_timeout=15000,
                     keepalives=1, keepalives_idle=30,
@@ -847,12 +850,14 @@ async def check_ban_and_register(message: Message, command: CommandObject = None
 
 async def is_creator(user_id: int) -> bool:
     if user_id in ADMIN_IDS: return True
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT is_creator FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    conn.close()
-    return row and row[0] == 1
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT is_creator FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        return row and row[0] == 1
+    return await winter_router.winter_run_db(execute_db)
 
 async def smart_answer(message: Message, text: str, reply_markup=None, parse_mode="MARKDOWN"):
     user_id = message.from_user.id
@@ -973,36 +978,22 @@ async def process_coin_exchange(message: Message, state: FSMContext):
         await message.answer("❌ Количество должно быть больше нуля!")
         return
 
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
-        row = cursor.fetchone()
-        current_coins = row[0] if row else 0
-
-        if current_coins < coins_to_exchange:
-            await message.answer(f"❌ У вас недостаточно койнов! У вас в наличии: {current_coins} койнов.")
-            return
-
+    def exchange():
         added_balance = coins_to_exchange * 500_000
-
-        cursor.execute("""
-            UPDATE users 
-            SET coins = COALESCE(coins, 0) - %s, balance = balance + %s 
-            WHERE user_id = %s AND COALESCE(coins, 0) >= %s
-        """, (coins_to_exchange, added_balance, user_id, coins_to_exchange))
-        conn.commit()
-
-        await message.answer(f"Вам начислено {added_balance:,}¢ за {coins_to_exchange} койнов".replace(",", " "))
-        await state.clear()
-        await smart_answer(message, "💎 FLIPE • ГЛАВНАЯ")
-
-    except Exception as e:
-        conn.rollback()
-        await message.answer("❌ Произошла ошибка при обмене.")
-        await state.clear()
-    finally:
-        conn.close()
+        with tg.transaction(get_db) as cursor:
+            cursor.execute("""UPDATE users SET coins=coalesce(coins,0)-%s,balance=balance+%s
+                WHERE user_id=%s AND coalesce(coins,0)>=%s RETURNING coins""",
+                (coins_to_exchange,added_balance,user_id,coins_to_exchange))
+            if cursor.fetchone() is None:
+                cursor.execute("SELECT coalesce(coins,0) FROM users WHERE user_id=%s",(user_id,))
+                return None,(cursor.fetchone() or (0,))[0]
+            return added_balance,None
+    added_balance,current_coins=await load_guard.db.run(exchange)
+    if added_balance is None:
+        return await message.answer(f"❌ У вас недостаточно койнов! У вас в наличии: {current_coins} койнов.")
+    await state.clear()
+    await message.answer(f"Вам начислено {added_balance:,}¢ за {coins_to_exchange} койнов".replace(",", " "))
+    await smart_answer(message, "💎 FLIPE • ГЛАВНАЯ")
 
 HELP_TEXT = (
     "📖 FLIPE • ПОМОЩЬ\n\n💎 Профиль и коллекция\n• я · баланс · инвентарь · нфт маркет\n• флипи-пасс · календарь · коллекции\n• история переводов · повторить перевод\n• 1к · 1кк · 1ккк · 1т = 1кккк\n\n"
@@ -1051,11 +1042,14 @@ async def text_donate(message: Message):
 async def text_shop(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT has_pet, has_connections FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT has_pet, has_connections FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        return row
+    row = await load_guard.db.run(db_action)
     
     has_pet = row[0] if row else 0
     has_conn = row[1] if row else 0
@@ -1083,32 +1077,36 @@ async def shop_buy_callback(callback: CallbackQuery):
     cost = 35_000_000 if is_pet else 50_000_000
     field_name = "has_pet" if is_pet else "has_connections"
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(f"SELECT balance, {field_name} FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    row = cursor.fetchone()
-    if not row:
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(f"SELECT balance, {field_name} FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        row = cursor.fetchone()
+        if not row:
+            conn.close()
+            return "❌ Пользователь не найден"
+
+        balance, already_bought = row[0], row[1]
+        if already_bought == 1:
+            conn.close()
+            return "⚠️ У вас это уже куплено!"
+
+        if balance < cost:
+            conn.close()
+            return "У тя денег нет, ты шо 🤡"
+
+        cursor.execute(f"UPDATE users SET balance = balance - %s, {field_name} = 1 WHERE user_id = %s", (cost, user_id))
+        conn.commit()
+
+        cursor.execute(f"SELECT has_pet, has_connections FROM users WHERE user_id = %s", (user_id,))
+        r_new = cursor.fetchone()
         conn.close()
-        await callback.answer("❌ Пользователь не найден", show_alert=True)
-        return
+        return r_new
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await callback.answer(result, show_alert=True)
+    r_new = result
 
-    balance, already_bought = row[0], row[1]
-    if already_bought == 1:
-        conn.close()
-        await callback.answer("⚠️ У вас это уже куплено!", show_alert=True)
-        return
-
-    if balance < cost:
-        conn.close()
-        await callback.answer("У тя денег нет, ты шо 🤡", show_alert=True)
-        return
-
-    cursor.execute(f"UPDATE users SET balance = balance - %s, {field_name} = 1 WHERE user_id = %s", (cost, user_id))
-    conn.commit()
-
-    cursor.execute(f"SELECT has_pet, has_connections FROM users WHERE user_id = %s", (user_id,))
-    r_new = cursor.fetchone()
-    conn.close()
 
     hp, hc = r_new[0], r_new[1]
     kb = InlineKeyboardMarkup(inline_keyboard=[
@@ -1149,7 +1147,7 @@ async def cmd_obran(message: Message):
         return await message.answer("❌ Слишком большая сумма!")
 
     effective=per_person*count
-    drop_id=await asyncio.to_thread(tg.drop_create,get_db,message.from_user.id,message.chat.id,message.message_id,count,per_person)
+    drop_id=await load_guard.db.run(tg.drop_create,get_db,message.from_user.id,message.chat.id,message.message_id,count,per_person)
     if not drop_id:return await message.answer("Недостаточно средств или запрос уже обработан.")
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🤲 Подобрать", callback_data=f"claim_{drop_id}")]
@@ -1157,13 +1155,13 @@ async def cmd_obran(message: Message):
 
     uname = message.from_user.username or message.from_user.first_name
     await message.answer(f"🎁 FLIPE • РАЗДАЧА\n\nОрганизатор · {uname}\nВсего · {tg.fmt(effective)} ¢\nМест · {count}\nКаждому · {tg.fmt(per_person)} ¢",reply_markup=kb)
-    await asyncio.to_thread(tg.published,get_db,message.from_user.id,drop_id)
+    await load_guard.db.run(tg.published,get_db,message.from_user.id,drop_id)
 
 @router.callback_query(F.data.startswith("claim_"))
 async def callback_claim_drop(callback: CallbackQuery):
     drop_id = callback.data.split("_", 1)[1]
     if not drop_id.isdigit() or len(drop_id)>18:return await callback.answer("Устаревшая раздача.")
-    text,done=await asyncio.to_thread(tg.drop_claim,get_db,callback.from_user.id,callback.message.chat.id,int(drop_id))
+    text,done=await load_guard.db.run(tg.drop_claim,get_db,callback.from_user.id,callback.message.chat.id,int(drop_id))
     await callback.answer(text,show_alert=True)
     if done:await callback.message.edit_text("🎁 FLIPE • Раздача завершена. Все места заняты.")
 
@@ -1184,13 +1182,16 @@ async def text_quests(message: Message):
 async def text_nyachka_menu(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT nyachka FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    level,cap=district.capacity(cursor,user_id)
-    nyachka = row[0] if row and row[0] is not None else 0
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT nyachka FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        level,cap=district.capacity(cursor,user_id)
+        nyachka = row[0] if row and row[0] is not None else 0
+        conn.close()
+        return level,cap,nyachka
+    level,cap,nyachka = await load_guard.db.run(db_action)
     text = f"🥷 FLIPE • НЫЧКА\n\nУр. {level}/10 · нычка улучшить\n💰 В нычке: {nyachka:,} / {cap:,} ¢ (скрыто от топа)\n\nКоманды:\n• нычка положить [сумма]\n• нычка взять [сумма]".replace(",", " ")
     await message.answer(text, parse_mode="MARKDOWN")
 
@@ -1203,45 +1204,49 @@ async def nyachka_actions(message: Message):
     if not amount or amount <= 0:
         await message.answer("❌ Неверная сумма!")
         return
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance, nyachka FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    u_row = cursor.fetchone()
-    bal, nyach = u_row[0], (u_row[1] or 0)
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT balance, nyachka FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        u_row = cursor.fetchone()
+        bal, nyach = u_row[0], (u_row[1] or 0)
     
-    if action == "положить":
-        if nyach+amount>district.capacity(cursor,user_id)[1]:
+        if action == "положить":
+            if nyach+amount>district.capacity(cursor,user_id)[1]:
+                conn.close()
+                return "Лимит нычки. Команда «нычка улучшить»."
+            if bal < amount:
+                conn.close()
+                return "❌ Недостаточно наличных!"
+            cursor.execute("UPDATE users SET balance = balance - %s, nyachka = coalesce(nyachka,0) + %s WHERE user_id = %s", (amount, amount, user_id))
+            conn.commit()
             conn.close()
-            return await message.answer("Лимит нычки. Команда «нычка улучшить».")
-        if bal < amount:
+            update_quest_progress(user_id, 3, amount if get_current_quest_day() == 2 else 1)
+            return f"🥷 Спрятано в нычку: {amount:,} ¢".replace(",", " ")
+        else:
+            if nyach < amount:
+                conn.close()
+                return "❌ В нычке нет столько!"
+            cursor.execute("UPDATE users SET nyachka = nyachka - %s, balance = balance + %s WHERE user_id = %s", (amount, amount, user_id))
+            conn.commit()
             conn.close()
-            await message.answer("❌ Недостаточно наличных!")
-            return
-        cursor.execute("UPDATE users SET balance = balance - %s, nyachka = coalesce(nyachka,0) + %s WHERE user_id = %s", (amount, amount, user_id))
-        conn.commit()
-        conn.close()
-        update_quest_progress(user_id, 3, amount if get_current_quest_day() == 2 else 1)
-        await message.answer(f"🥷 Спрятано в нычку: {amount:,} ¢".replace(",", " "))
-    else:
-        if nyach < amount:
-            conn.close()
-            await message.answer("❌ В нычке нет столько!")
-            return
-        cursor.execute("UPDATE users SET nyachka = nyachka - %s, balance = balance + %s WHERE user_id = %s", (amount, amount, user_id))
-        conn.commit()
-        conn.close()
-        await message.answer(f"🥷 Забрано из нычки: {amount:,} ¢".replace(",", " "))
+            return f"🥷 Забрано из нычки: {amount:,} ¢".replace(",", " ")
+    text=await load_guard.db.run(db_action)
+    await message.answer(text)
 
 @router.message(F.text.casefold().in_(["🔫 банда", "банда"]))
 async def text_gang_menu(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT gang_name FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    gang = row[0] if row else None
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT gang_name FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        gang = row[0] if row else None
+        conn.close()
+        return gang
+    gang = await load_guard.db.run(db_action)
     
     gang_text = f"Ваша банда: {gang}" if gang else "Вы не состоите в банде."
     
@@ -1257,11 +1262,13 @@ async def text_gang_menu(message: Message):
 @router.callback_query(F.data == "join_gang")
 async def callback_join_gang(callback: CallbackQuery):
     user_id = callback.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE users SET gang_name = 'Уличные волки' WHERE user_id = %s", (user_id,))
-    conn.commit()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("UPDATE users SET gang_name = 'Уличные волки' WHERE user_id = %s", (user_id,))
+        conn.commit()
+        conn.close()
+    await load_guard.db.run(db_action)
     
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="👥 Братья", callback_data="gang_brothers")],
@@ -1274,11 +1281,14 @@ async def callback_join_gang(callback: CallbackQuery):
 
 @router.callback_query(F.data == "gang_brothers")
 async def callback_gang_brothers(callback: CallbackQuery):
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT custom_name, username FROM users WHERE gang_name = 'Уличные волки'")
-    members = cursor.fetchall()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT custom_name, username FROM users WHERE gang_name = 'Уличные волки'")
+        members = cursor.fetchall()
+        conn.close()
+        return members
+    members = await load_guard.db.run(db_action)
     
     text = "👥 Братья по банде 'Уличные волки':\n\n"
     for idx, (c_name, uname) in enumerate(members, 1):
@@ -1296,11 +1306,14 @@ async def callback_gang_brothers(callback: CallbackQuery):
 @router.callback_query(F.data == "gang_back")
 async def callback_gang_back(callback: CallbackQuery):
     user_id = callback.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT gang_name FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT gang_name FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        conn.close()
+        return row
+    row = await load_guard.db.run(db_action)
     gang = row[0] if row else None
     
     gang_text = f"Ваша банда: {gang}" if gang else "Вы не состоите в банде."
@@ -1322,18 +1335,21 @@ async def callback_gang_rob(callback: CallbackQuery):
         return
     gang_rob_cooldowns[user_id] = now
     success = random.random() < 0.8
-    conn = get_db()
-    cursor = conn.cursor()
-    if success:
-        payout = 1_500_000
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (payout, user_id))
-        conn.commit()
-        conn.close()
-        update_quest_progress(user_id, 1, 1)
-        await callback.answer(f"🎉 Успех! Украдено {payout:,} ¢!".replace(",", " "), show_alert=True)
-    else:
-        conn.close()
-        await callback.answer("🚨 Вас поймала полиция!", show_alert=True)
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        if success:
+            payout = 1_500_000
+            cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (payout, user_id))
+            conn.commit()
+            conn.close()
+            update_quest_progress(user_id, 1, 1)
+            return f"🎉 Успех! Украдено {payout:,} ¢!".replace(",", " ")
+        else:
+            conn.close()
+            return "🚨 Вас поймала полиция!"
+    text=await load_guard.db.run(db_action)
+    await callback.answer(text,show_alert=True)
 
 # --- ПРОФИЛЬ (ВКЛЮЧАЯ КОИНЫ) ---
 def format_profile(user_data):
@@ -1358,25 +1374,26 @@ ACHIEVEMENTS = {
 }
 
 
-def check_achievements(cursor, user_id, extra=()):
-    """Отмечает выполненные достижения. Вызывать внутри открытой транзакции."""
-    codes = {c for c in extra if c in ACHIEVEMENTS}
-    cursor.execute("SELECT COALESCE(cases_opened, 0), COALESCE(balance, 0) FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    if row:
-        if row[0] >= 1: codes.add("first_case")
-        if row[0] >= 10: codes.add("cases_10")
-        if row[0] >= 100: codes.add("cases_100")
-        if row[1] >= 1_000_000: codes.add("rich_1m")
-        if row[1] >= 100_000_000: codes.add("rich_100m")
-    cursor.execute("SELECT 1 FROM user_sims WHERE user_id = %s LIMIT 1", (user_id,))
-    if cursor.fetchone():
-        codes.add("first_sim")
-    for code in codes:
-        cursor.execute(
-            "INSERT INTO user_achievements (user_id, code, claimed, achieved_at) VALUES (%s, %s, 0, %s) "
-            "ON CONFLICT (user_id, code) DO NOTHING",
-            (user_id, code, time.time()))
+def achievement_codes(opened,balance,sim):
+    return {code for code,ready in (("first_case",opened>=1),("cases_10",opened>=10),
+        ("cases_100",opened>=100),("rich_1m",balance>=10**6),("rich_100m",balance>=10**8),
+        ("first_sim",sim)) if ready}
+
+
+def grant_achievements(cursor,user_id,codes):
+    if not codes:return
+    rows=",".join(["(%s,%s,0,%s)"]*len(codes))
+    now=time.time()
+    cursor.execute("INSERT INTO user_achievements (user_id,code,claimed,achieved_at) VALUES "+rows+
+                   " ON CONFLICT (user_id,code) DO NOTHING",
+                   tuple(v for code in sorted(codes) for v in (user_id,code,now)))
+
+
+def check_achievements(cursor,user_id,extra=()):
+    cursor.execute("""SELECT COALESCE(cases_opened,0),COALESCE(balance,0),
+                   EXISTS(SELECT 1 FROM user_sims WHERE user_id=%s) FROM users WHERE user_id=%s""",(user_id,user_id))
+    row=cursor.fetchone()
+    if row:grant_achievements(cursor,user_id,achievement_codes(*row)|set(extra).intersection(ACHIEVEMENTS))
 
 
 def get_user_medals(cursor, user_id, limit=3):
@@ -1457,7 +1474,7 @@ def build_achievements_menu(user_id):
 
 @router.callback_query(F.data == "achievements_menu")
 async def cb_achievements_menu(callback: CallbackQuery):
-    text, kb = await asyncio.to_thread(build_achievements_menu,callback.from_user.id)
+    text, kb = await load_guard.db.run(build_achievements_menu,callback.from_user.id)
     try:
         await replace_screen(callback.message,text,kb)
     except Exception:
@@ -1476,20 +1493,25 @@ async def cb_ach_claim(callback: CallbackQuery):
         return
     user_id = callback.from_user.id
     a = ACHIEVEMENTS[code]
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("UPDATE user_achievements SET claimed = 1 WHERE user_id = %s AND code = %s AND claimed = 0",
-                   (user_id, code))
-    if cursor.rowcount == 0:
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("UPDATE user_achievements SET claimed = 1 WHERE user_id = %s AND code = %s AND claimed = 0",
+                       (user_id, code))
+        if cursor.rowcount == 0:
+            conn.close()
+            return "❌ Это достижение уже забрано или ещё не выполнено"
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (a["reward"], user_id))
+        check_achievements(cursor, user_id)  # новые достижения могли разблокироваться
+        conn.commit()
         conn.close()
-        await callback.answer("❌ Это достижение уже забрано или ещё не выполнено", show_alert=True)
-        return
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (a["reward"], user_id))
-    check_achievements(cursor, user_id)  # новые достижения могли разблокироваться
-    conn.commit()
-    conn.close()
+        return True
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await callback.answer(result, show_alert=True)
+
     await callback.answer(f"🎉 «{a['name']}» получено! +{a['reward']:,} ¢".replace(",", " "), show_alert=True)
-    text, kb = await asyncio.to_thread(build_achievements_menu,user_id)
+    text, kb = await load_guard.db.run(build_achievements_menu,user_id)
     try:
         await replace_screen(callback.message,text,kb)
     except Exception:
@@ -1526,26 +1548,32 @@ async def set_custom_nickname(message: Message):
         await message.answer("❌ Укажи ник. Пример: +ник чапа")
         return
     user_id = message.from_user.id
-    conn = get_db(); cursor = conn.cursor()
-    cursor.execute("INSERT INTO nick_log(uid,old_name,name) SELECT user_id,custom_name,%s FROM users WHERE user_id=%s AND custom_name IS DISTINCT FROM %s FOR UPDATE",(new_name,user_id,new_name))
-    cursor.execute("UPDATE users SET custom_name = %s WHERE user_id = %s", (new_name, user_id))
-    conn.commit(); conn.close()
-    log_user_action(user_id, message.from_user.username or message.from_user.first_name, "Профиль", f"Установил ник: {new_name}")
+    def db_action():
+        conn = get_db(); cursor = conn.cursor()
+        cursor.execute("INSERT INTO nick_log(uid,old_name,name) SELECT user_id,custom_name,%s FROM users WHERE user_id=%s AND custom_name IS DISTINCT FROM %s FOR UPDATE",(new_name,user_id,new_name))
+        cursor.execute("UPDATE users SET custom_name = %s WHERE user_id = %s", (new_name, user_id))
+        conn.commit(); conn.close()
+        return None
+    await winter_router.winter_run_db(db_action)
+    await load_guard.db.run(log_user_action,user_id, message.from_user.username or message.from_user.first_name, "Профиль", f"Установил ник: {new_name}")
     await message.answer(f"✅ Твой ник теперь: {new_name}\n🏆 В топе будет показываться именно он.")
 
 @router.message(F.text.casefold().in_(["🏆 топ", "топ", "топ игроков"]))
 async def text_top(message: Message):
     if not await check_ban_and_register(message): return
-    conn = get_db()
-    cursor = conn.cursor()
-    placeholders = ','.join(['%s'] * len(ADMIN_IDS)) if ADMIN_IDS else '0'
-    cursor.execute(
-        f"SELECT custom_name, username, (balance + bank_balance + invested) as total, is_creator "
-        f"FROM users WHERE user_id NOT IN ({placeholders}) ORDER BY total DESC LIMIT 10", 
-        tuple(ADMIN_IDS)
-    )
-    top_list = cursor.fetchall()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        placeholders = ','.join(['%s'] * len(ADMIN_IDS)) if ADMIN_IDS else '0'
+        cursor.execute(
+            f"SELECT custom_name, username, (balance + bank_balance + invested) as total, is_creator "
+            f"FROM users WHERE user_id NOT IN ({placeholders}) ORDER BY total DESC LIMIT 10", 
+            tuple(ADMIN_IDS)
+        )
+        top_list = cursor.fetchall()
+        conn.close()
+        return top_list
+    top_list = await winter_router.winter_run_db(db_action)
     
     text = "🏆 FLIPE • ТОП ИГРОКОВ\n\n"
     if not top_list:
@@ -1574,8 +1602,9 @@ def coin_leaderboard():
 
 @router.message(F.text.regexp(r"(?i)^\s*топ\s+ко[ий]н(?:ы|ов|а)?\s*$"))
 async def text_top_coins(message: Message):
+    import load_guard
     if not await check_ban_and_register(message): return
-    rows = await asyncio.to_thread(coin_leaderboard)
+    rows = await load_guard.db.run(coin_leaderboard)
     lines = ["🪙 Топ-10 игроков по койнам", ""]
     if not rows:
         lines.append("Пока ни у кого из игроков нет койнов.")
@@ -1798,7 +1827,7 @@ async def refresh_company_view(callback: CallbackQuery, user_id: int):
     """Обновляет сообщение компании ТОЛЬКО правкой текста.
     Никаких повторных отправок: если правка не удалась (устаревшее сообщение и т.п.) —
     просто молча пропускаем, чтобы не спамить новыми сообщениями."""
-    text, keyboard = await asyncio.to_thread(get_company_data_and_keyboard,user_id)
+    text, keyboard = await load_guard.db.run(get_company_data_and_keyboard,user_id)
     try:
         await callback.message.edit_text(text, reply_markup=keyboard)
     except Exception:
@@ -1807,93 +1836,98 @@ async def refresh_company_view(callback: CallbackQuery, user_id: int):
 @router.message(F.text.casefold().in_(["компания", "компания по флипингу", "🏢 компания по флипингу 💸"]))
 async def text_company_menu(message: Message):
     if not await check_ban_and_register(message): return
-    text, keyboard = await asyncio.to_thread(get_company_data_and_keyboard,message.from_user.id)
+    text, keyboard = await load_guard.db.run(get_company_data_and_keyboard,message.from_user.id)
     await message.answer(text, reply_markup=keyboard, parse_mode="MARKDOWN")
 
 @router.callback_query(F.data == "buy_company")
 async def callback_buy_company(callback: CallbackQuery):
     user_id = callback.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        # Блокируем строку пользователя до конца транзакции
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-        row = cursor.fetchone()
-        if not row:
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            # Блокируем строку пользователя до конца транзакции
+            cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            row = cursor.fetchone()
+            if not row:
+                conn.rollback()
+                return "❌ Пользователь не найден"
+            bal = row[0]
+            cursor.execute("SELECT 1 FROM user_companies WHERE user_id = %s", (user_id,))
+            if cursor.fetchone():
+                conn.rollback()
+                return "⚠️ У вас уже есть компания!"
+            cost = COMPANY_LEVELS[1]["cost"]
+            if bal < cost:
+                conn.rollback()
+                return "❌ У вас недостаточно наличных для покупки компании (нужно 5 млрд ¢)!"
+            cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (cost, user_id, cost))
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return "❌ Недостаточно средств"
+            cursor.execute("INSERT INTO user_companies (user_id, level, last_claim, earned_balance) VALUES (%s, 1, %s, 0)", (user_id, time.time()))
+            conn.commit()
+        except Exception as e:
             conn.rollback()
-            await callback.answer("❌ Пользователь не найден", show_alert=True)
-            return
-        bal = row[0]
-        cursor.execute("SELECT 1 FROM user_companies WHERE user_id = %s", (user_id,))
-        if cursor.fetchone():
-            conn.rollback()
-            await callback.answer("⚠️ У вас уже есть компания!", show_alert=True)
-            return
-        cost = COMPANY_LEVELS[1]["cost"]
-        if bal < cost:
-            conn.rollback()
-            await callback.answer("❌ У вас недостаточно наличных для покупки компании (нужно 5 млрд ¢)!", show_alert=True)
-            return
-        cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (cost, user_id, cost))
-        if cursor.rowcount == 0:
-            conn.rollback()
-            await callback.answer("❌ Недостаточно средств", show_alert=True)
-            return
-        cursor.execute("INSERT INTO user_companies (user_id, level, last_claim, earned_balance) VALUES (%s, 1, %s, 0)", (user_id, time.time()))
-        conn.commit()
-        await callback.answer("🎉 Вы успешно купили компанию по флипингу 1 уровня!", show_alert=True)
-        await refresh_company_view(callback, user_id)
-    except Exception as e:
-        conn.rollback()
-        await callback.answer("❌ Ошибка при покупке компании", show_alert=True)
-    finally:
-        conn.close()
+            return "❌ Ошибка при покупке компании"
+        finally:
+            conn.close()
+        return True
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await callback.answer(result, show_alert=True)
+    await callback.answer("🎉 Вы успешно купили компанию по флипингу 1 уровня!", show_alert=True)
+    await refresh_company_view(callback, user_id)
+
 
 @router.callback_query(F.data == "company_get_profit")
 async def callback_claim_company(callback: CallbackQuery):
     user_id = callback.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            "SELECT earned_balance FROM user_companies WHERE user_id = %s FOR UPDATE",
-            (user_id,)
-        )
-        row = cursor.fetchone()
-        if not row:
-            conn.rollback()
-            await callback.answer("❌ У вас нет компании.", show_alert=True)
-            return
-        earned_bal = row[0]
-        if earned_bal <= 0:
-            conn.rollback()
-            await callback.answer("❌ Пока еще ничего не накопилось!", show_alert=True)
-            return
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "SELECT earned_balance FROM user_companies WHERE user_id = %s FOR UPDATE",
+                (user_id,)
+            )
+            row = cursor.fetchone()
+            if not row:
+                conn.rollback()
+                return "❌ У вас нет компании."
+            earned_bal = row[0]
+            if earned_bal <= 0:
+                conn.rollback()
+                return "❌ Пока еще ничего не накопилось!"
 
-        # Забираем накопленную прибыль
-        cursor.execute(
-            "UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s",
-            (int(earned_bal), user_id)
-        )
-        if cursor.rowcount == 0:
+            # Забираем накопленную прибыль
+            cursor.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s",
+                (int(earned_bal), user_id)
+            )
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return "❌ Не удалось найти ваш баланс."
+            district.row(cursor,user_id)
+            cursor.execute("UPDATE district SET collected=collected+%s WHERE uid=%s",(earned_bal,user_id))
+            # Сбрасываем накопления и ставим отметку времени, чтобы посекундный счет шел с нуля
+            cursor.execute(
+                "UPDATE user_companies SET last_claim = %s, earned_balance = 0 WHERE user_id = %s",
+                (time.time(), user_id)
+            )
+            conn.commit()
+        except Exception as e:
             conn.rollback()
-            await callback.answer("❌ Не удалось найти ваш баланс.", show_alert=True)
-            return
-        district.row(cursor,user_id)
-        cursor.execute("UPDATE district SET collected=collected+%s WHERE uid=%s",(earned_bal,user_id))
-        # Сбрасываем накопления и ставим отметку времени, чтобы посекундный счет шел с нуля
-        cursor.execute(
-            "UPDATE user_companies SET last_claim = %s, earned_balance = 0 WHERE user_id = %s",
-            (time.time(), user_id)
-        )
-        conn.commit()
-    except Exception as e:
-        conn.rollback()
-        print(f"[company] Ошибка клейма для {user_id}: {e!r}")
-        await callback.answer("❌ Не удалось забрать прибыль. Попробуйте ещё раз.", show_alert=True)
-        return
-    finally:
-        conn.close()
+            print(f"[company] Ошибка клейма для {user_id}: {e!r}")
+            return "❌ Не удалось забрать прибыль. Попробуйте ещё раз."
+        finally:
+            conn.close()
+        return earned_bal
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await callback.answer(result, show_alert=True)
+    earned_bal = result
+
 
     await callback.answer(
         f"💶 Вы успешно забрали прибыль: +{int(earned_bal):,} ¢!".replace(",", " ")
@@ -1904,60 +1938,61 @@ async def callback_claim_company(callback: CallbackQuery):
 @router.callback_query(F.data == "upgrade_company")
 async def callback_upgrade_company(callback: CallbackQuery):
     user_id = callback.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT level, last_claim, earned_balance FROM user_companies WHERE user_id = %s FOR UPDATE", (user_id,))
-        comp = cursor.fetchone()
-        if not comp:
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("SELECT level, last_claim, earned_balance FROM user_companies WHERE user_id = %s FOR UPDATE", (user_id,))
+            comp = cursor.fetchone()
+            if not comp:
+                conn.rollback()
+                return "❌ У вас нет компании."
+            level, last_claim, earned_bal = comp
+            if level >= 5:
+                conn.rollback()
+                return "⭐️ У вас уже максимальный уровень компании!"
+            now = time.time()
+            next_level = level + 1
+            upgrade_cost = COMPANY_LEVELS[next_level]["cost"]
+            cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            bal_row = cursor.fetchone()
+            if not bal_row:
+                conn.rollback()
+                return "❌ Пользователь не найден"
+            bal = bal_row[0]
+            if bal < upgrade_cost:
+                conn.rollback()
+                return f"❌ Недостаточно средств для прокачки! Нужно {upgrade_cost:,} ¢".replace(",", " ")
+            cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (upgrade_cost, user_id, upgrade_cost))
+            if cursor.rowcount == 0:
+                conn.rollback()
+                return "❌ Недостаточно средств"
+            # При прокачке: накопленный баланс остаётся ровно тот же, что был до этого.
+            # Ничего не доначисляем — дальше прибыль копится уже по ставке нового уровня, с нуля секунд.
+            saved_earned = max(0, int(earned_bal or 0))
+            cursor.execute(
+                "UPDATE user_companies SET level = %s, last_claim = %s, earned_balance = %s "
+                "WHERE user_id = %s RETURNING level, earned_balance",
+                (next_level, now, saved_earned, user_id)
+            )
+            up_row = cursor.fetchone()
+            if not up_row or up_row[0] != next_level:
+                conn.rollback()
+                return "❌ Не удалось прокачать компанию. Попробуйте ещё раз."
+            conn.commit()
+        except Exception as e:
             conn.rollback()
-            await callback.answer("❌ У вас нет компании.", show_alert=True)
-            return
-        level, last_claim, earned_bal = comp
-        if level >= 5:
-            conn.rollback()
-            await callback.answer("⭐️ У вас уже максимальный уровень компании!", show_alert=True)
-            return
-        now = time.time()
-        next_level = level + 1
-        upgrade_cost = COMPANY_LEVELS[next_level]["cost"]
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-        bal_row = cursor.fetchone()
-        if not bal_row:
-            conn.rollback()
-            await callback.answer("❌ Пользователь не найден", show_alert=True)
-            return
-        bal = bal_row[0]
-        if bal < upgrade_cost:
-            conn.rollback()
-            await callback.answer(f"❌ Недостаточно средств для прокачки! Нужно {upgrade_cost:,} ¢".replace(",", " "), show_alert=True)
-            return
-        cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (upgrade_cost, user_id, upgrade_cost))
-        if cursor.rowcount == 0:
-            conn.rollback()
-            await callback.answer("❌ Недостаточно средств", show_alert=True)
-            return
-        # При прокачке: накопленный баланс остаётся ровно тот же, что был до этого.
-        # Ничего не доначисляем — дальше прибыль копится уже по ставке нового уровня, с нуля секунд.
-        saved_earned = max(0, int(earned_bal or 0))
-        cursor.execute(
-            "UPDATE user_companies SET level = %s, last_claim = %s, earned_balance = %s "
-            "WHERE user_id = %s RETURNING level, earned_balance",
-            (next_level, now, saved_earned, user_id)
-        )
-        up_row = cursor.fetchone()
-        if not up_row or up_row[0] != next_level:
-            conn.rollback()
-            await callback.answer("❌ Не удалось прокачать компанию. Попробуйте ещё раз.", show_alert=True)
-            return
-        conn.commit()
-        await callback.answer(f"📈 Компания успешно прокачана до {next_level} уровня!", show_alert=True)
-        await refresh_company_view(callback, user_id)
-    except Exception as e:
-        conn.rollback()
-        await callback.answer("❌ Ошибка при прокачке компании", show_alert=True)
-    finally:
-        conn.close()
+            return "❌ Ошибка при прокачке компании"
+        finally:
+            conn.close()
+        return next_level
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await callback.answer(result, show_alert=True)
+    next_level = result
+    await callback.answer(f"📈 Компания успешно прокачана до {next_level} уровня!", show_alert=True)
+    await refresh_company_view(callback, user_id)
+
 
 @router.message(F.text.casefold().in_(["🎰 казино", "казино"]))
 async def text_casino(message: Message):
@@ -2010,46 +2045,52 @@ async def casino_roulette(message: Message):
         await message.answer("❌ Неверная ставка! Пишите строго: рул кра, рул чер, рул мал, рул бол, рул 1-12, или число от 0 до 36.")
         return
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    bal = cursor.fetchone()[0]
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        bal = cursor.fetchone()[0]
 
-    amount = bal if raw_amount_str in ["вб", "все", "all"] else parse_sum(raw_amount_str)
-    if not amount or amount <= 0 or bal < amount:
+        amount = bal if raw_amount_str in ["вб", "все", "all"] else parse_sum(raw_amount_str)
+        if not amount or amount <= 0 or bal < amount:
+            conn.close()
+            return "❌ Неверная сумма или недостаточно средств."
+
+        rolled_num = random.randint(0, 36)
+        rolled_color = "🟢" if rolled_num == 0 else ("🔴" if rolled_num in RED_NUMBERS else "⚫")
+
+        won, payout = False, 0
+        if target_str == "кра" and rolled_num != 0 and rolled_num in RED_NUMBERS: won, payout = True, amount * 2
+        elif target_str == "чер" and rolled_num != 0 and rolled_num not in RED_NUMBERS: won, payout = True, amount * 2
+        elif target_str == "чет" and rolled_num != 0 and rolled_num % 2 == 0: won, payout = True, amount * 2
+        elif target_str == "нечет" and rolled_num != 0 and rolled_num % 2 != 0: won, payout = True, amount * 2
+        elif target_str == "мал" and 1 <= rolled_num <= 18: won, payout = True, amount * 2
+        elif target_str == "бол" and 19 <= rolled_num <= 36: won, payout = True, amount * 2
+        elif target_str == "1-12" and 1 <= rolled_num <= 12: won, payout = True, amount * 3
+        elif target_str == "13-24" and 13 <= rolled_num <= 24: won, payout = True, amount * 3
+        elif target_str == "25-36" and 25 <= rolled_num <= 36: won, payout = True, amount * 3
+        elif target_str == "ряд 1" and rolled_num in [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34]: won, payout = True, amount * 3
+        elif target_str == "ряд 2" and rolled_num in [2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35]: won, payout = True, amount * 3
+        elif target_str == "ряд 3" and rolled_num in [3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36]: won, payout = True, amount * 3
+        else:
+            try:
+                if int(target_str) == rolled_num: won, payout = True, amount * 36
+            except: pass
+
+        net_profit = payout - amount if won else -amount
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net_profit, user_id))
+        conn.commit()
+        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
+        new_bal = cursor.fetchone()[0]
         conn.close()
-        await message.answer("❌ Неверная сумма или недостаточно средств.")
-        return
 
-    rolled_num = random.randint(0, 36)
-    rolled_color = "🟢" if rolled_num == 0 else ("🔴" if rolled_num in RED_NUMBERS else "⚫")
+        update_quest_progress(user_id, 1, amount if get_current_quest_day() == 1 else 0)
+        return amount,won,rolled_num,rolled_color,payout,new_bal
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await message.answer(result)
+    amount,won,rolled_num,rolled_color,payout,new_bal = result
 
-    won, payout = False, 0
-    if target_str == "кра" and rolled_num != 0 and rolled_num in RED_NUMBERS: won, payout = True, amount * 2
-    elif target_str == "чер" and rolled_num != 0 and rolled_num not in RED_NUMBERS: won, payout = True, amount * 2
-    elif target_str == "чет" and rolled_num != 0 and rolled_num % 2 == 0: won, payout = True, amount * 2
-    elif target_str == "нечет" and rolled_num != 0 and rolled_num % 2 != 0: won, payout = True, amount * 2
-    elif target_str == "мал" and 1 <= rolled_num <= 18: won, payout = True, amount * 2
-    elif target_str == "бол" and 19 <= rolled_num <= 36: won, payout = True, amount * 2
-    elif target_str == "1-12" and 1 <= rolled_num <= 12: won, payout = True, amount * 3
-    elif target_str == "13-24" and 13 <= rolled_num <= 24: won, payout = True, amount * 3
-    elif target_str == "25-36" and 25 <= rolled_num <= 36: won, payout = True, amount * 3
-    elif target_str == "ряд 1" and rolled_num in [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 31, 34]: won, payout = True, amount * 3
-    elif target_str == "ряд 2" and rolled_num in [2, 5, 8, 11, 14, 17, 20, 23, 26, 29, 32, 35]: won, payout = True, amount * 3
-    elif target_str == "ряд 3" and rolled_num in [3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36]: won, payout = True, amount * 3
-    else:
-        try:
-            if int(target_str) == rolled_num: won, payout = True, amount * 36
-        except: pass
-
-    net_profit = payout - amount if won else -amount
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net_profit, user_id))
-    conn.commit()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-    new_bal = cursor.fetchone()[0]
-    conn.close()
-
-    update_quest_progress(user_id, 1, amount if get_current_quest_day() == 1 else 0)
 
     if won:
         await send_result_media(message, True, f"🎉 Выпало {rolled_num} {rolled_color}\nВыигрыш: +{payout - amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
@@ -2065,24 +2106,30 @@ async def casino_poker(message: Message):
         await message.answer("❌ Формат: покер 10к")
         return
     amount = parse_sum(args[1])
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    bal = cursor.fetchone()[0]
-    if not amount or amount <= 0 or bal < amount:
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        bal = cursor.fetchone()[0]
+        if not amount or amount <= 0 or bal < amount:
+            conn.close()
+            return "❌ Ошибка ставки."
+
+        won = random.choice([True, False])
+        net = amount if won else -amount
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net, user_id))
+        conn.commit()
+        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
+        new_bal = cursor.fetchone()[0]
         conn.close()
-        await message.answer("❌ Ошибка ставки.")
-        return
 
-    won = random.choice([True, False])
-    net = amount if won else -amount
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net, user_id))
-    conn.commit()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-    new_bal = cursor.fetchone()[0]
-    conn.close()
+        update_quest_progress(user_id, 3, amount if get_current_quest_day() == 3 else 0)
+        return won,new_bal
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await message.answer(result)
+    won,new_bal = result
 
-    update_quest_progress(user_id, 3, amount if get_current_quest_day() == 3 else 0)
     if won: await message.answer(f"🎉 Победа в покере! +{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
     else: await message.answer(f"😢 Проигрыш в покере. -{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
 
@@ -2115,7 +2162,7 @@ async def game_darts(message: Message):
     new_bal=await asyncio.to_thread(tg.settle_roll,get_db,user_id,ref,mult if won else 0)
     if new_bal is None:return
     await asyncio.sleep(3)
-    update_quest_progress(user_id, 2, amount if get_current_quest_day() == 2 else 0)
+    await load_guard.db.run(update_quest_progress,user_id, 2, amount if get_current_quest_day() == 2 else 0)
     if won: await message.answer(f"🎯 Дартс успех! Выигрыш: +{net:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
     else: await message.answer(f"🎯 Дартс мимо! Потеряно: -{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
 
@@ -2140,7 +2187,7 @@ async def game_basketball(message: Message):
     new_bal=await asyncio.to_thread(tg.settle_roll,get_db,user_id,ref,2 if won else 0)
     if new_bal is None:return
     await asyncio.sleep(3)
-    update_quest_progress(user_id,2,amount if get_current_quest_day()==1 else 0)
+    await load_guard.db.run(update_quest_progress,user_id,2,amount if get_current_quest_day()==1 else 0)
     result = "🏀 Гол! +" if won else "🏀 Мимо! -"
     await message.answer(f"{result}{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
 
@@ -2159,21 +2206,19 @@ async def bank_deposit(message: Message):
     amount = parse_sum(message.text.split(maxsplit=1)[1])
     if not amount or amount <= 0: return await message.answer("Проверьте сумму. Например, 1кк.")
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    if cursor.fetchone()[0] < amount:
-        conn.close()
-        await message.answer("❌ Недостаточно налички.")
-        return
-    if not tg.once(cursor,user_id,f"bank:{message.chat.id}:{message.message_id}"):
-        conn.close()
-        return await message.answer("Вклад уже обработан.")
-    cursor.execute("UPDATE users SET balance = balance - %s, bank_balance = bank_balance + %s WHERE user_id = %s", (amount, amount, user_id))
-    from flippy_chat import record_progress
-    record_progress(cursor,user_id,"bank",amount)
-    conn.commit()
-    conn.close()
+    def move_money():
+        with tg.transaction(get_db) as cursor:
+            cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            if cursor.fetchone()[0] < amount:
+                return ("❌ Недостаточно налички.")
+            if not tg.once(cursor,user_id,f"bank:{message.chat.id}:{message.message_id}"):
+                return ("Вклад уже обработан.")
+            cursor.execute("UPDATE users SET balance = balance - %s, bank_balance = bank_balance + %s WHERE user_id = %s", (amount, amount, user_id))
+            from flippy_chat import record_progress
+            record_progress(cursor,user_id,"bank",amount)
+    error = await winter_router.winter_run_db(move_money)
+    if error:
+        return await message.answer(error)
     await message.answer(f"✅ Вложено в банк: {amount:,} ¢".replace(",", " "),reply_markup=tg.kb([[("📜 Задания","fp:quests"),("👤 Профиль","profile_open")]]) if message.chat.type=="private" else None)
 
 @router.message(F.text.regexp(r"(?i)^снять\s+.+"))
@@ -2182,19 +2227,17 @@ async def bank_withdraw(message: Message):
     amount = parse_sum(message.text.split(maxsplit=1)[1])
     if not amount or amount <= 0: return await message.answer("Проверьте сумму. Например, 1кк.")
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT bank_balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    if cursor.fetchone()[0] < amount:
-        conn.close()
-        await message.answer("❌ В банке нет столько.")
-        return
-    if not tg.once(cursor,user_id,f"bank:{message.chat.id}:{message.message_id}"):
-        conn.close()
-        return await message.answer("Снятие уже обработано.")
-    cursor.execute("UPDATE users SET bank_balance = bank_balance - %s, balance = balance + %s WHERE user_id = %s", (amount, amount, user_id))
-    conn.commit()
-    conn.close()
+    def move_money():
+        with tg.transaction(get_db) as cursor:
+            cursor.execute("SELECT bank_balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            if cursor.fetchone()[0] < amount:
+                return ("❌ В банке нет столько.")
+            if not tg.once(cursor,user_id,f"bank:{message.chat.id}:{message.message_id}"):
+                return ("Снятие уже обработано.")
+            cursor.execute("UPDATE users SET bank_balance = bank_balance - %s, balance = balance + %s WHERE user_id = %s", (amount, amount, user_id))
+    error = await winter_router.winter_run_db(move_money)
+    if error:
+        return await message.answer(error)
     await message.answer(f"✅ Снято со счета: {amount:,} ¢".replace(",", " "))
 
 def transfer_recipient_label(uid,name,username):
@@ -2208,6 +2251,7 @@ def transfer_recipient_label(uid,name,username):
 
 @router.message(F.text.regexp(r"(?i)^пер\s+.+"))
 async def transfer_money(message: Message):
+    import load_guard
     if not await check_ban_and_register(message):return
     args=message.text.split()
     reply=message.reply_to_message
@@ -2221,7 +2265,7 @@ async def transfer_money(message: Message):
     amount="all" if args[-1].lower() in ("вб","все","all") else parse_sum(args[-1])
     if not amount:return await message.answer("Проверьте сумму. Например, 1кк или 1,5т.")
     ref=f"{message.chat.id}:{message.message_id}"
-    text,markup=await asyncio.to_thread(tg.transfer,get_db,message.from_user.id,ref,target,amount,reply=reply.from_user if reply and len(args)==2 else None)
+    text,markup=await load_guard.db.run(tg.transfer,get_db,message.from_user.id,ref,target,amount,reply=reply.from_user if reply and len(args)==2 else None)
     if message.chat.type!="private" and text.startswith("✅"):
         text=text.split("\n💰")[0]+"\n\n🧾"+text.split("🧾")[-1]
         markup=None
@@ -2234,8 +2278,8 @@ async def pay_history(message:Message):
     if not await check_ban_and_register(message):return
     uid=message.from_user.id
     if message.text.lower()=="повторить перевод":
-        text,markup=await asyncio.to_thread(tg.transfer,get_db,uid,f"{uid}:{message.message_id}",None,None,None,True)
-    else:text,markup=await asyncio.to_thread(tg.history,get_db,uid),tg.history_buttons()
+        text,markup=await load_guard.db.run(tg.transfer,get_db,uid,f"{uid}:{message.message_id}",None,None,None,True)
+    else:text,markup=await load_guard.db.run(tg.history,get_db,uid),tg.history_buttons()
     await message.answer(text,reply_markup=markup)
 
 @router.callback_query(F.data.startswith("pay:"))
@@ -2246,13 +2290,13 @@ async def pay_action(q:CallbackQuery):
     await q.answer()
     if not await winter_router.winter_run_db(winter_allowed,uid):return
     ref=f"{q.message.chat.id}:{q.message.message_id}"
-    if a[1]=="history":text,markup=await asyncio.to_thread(tg.history,get_db,uid),tg.history_buttons()
+    if a[1]=="history":text,markup=await load_guard.db.run(tg.history,get_db,uid),tg.history_buttons()
     elif a[1]=="no":
         def cancel():
             with tg.transaction(get_db) as c:return tg.take(c,uid,"pay",a[2])
         text,markup=("Перевод отменён." if await asyncio.to_thread(cancel) else "Запрос устарел."),None
     elif a[1] in ("yes","repeat"):
-        text,markup=await asyncio.to_thread(tg.transfer,get_db,uid,"confirm:"+a[2] if a[1]=="yes" else "repeat:"+q.id,
+        text,markup=await load_guard.db.run(tg.transfer,get_db,uid,"confirm:"+a[2] if a[1]=="yes" else "repeat:"+q.id,
             None,None,a[2] if a[1]=="yes" else None,a[1]=="repeat")
     else:return
     if q.message.chat.type!="private":
@@ -2326,38 +2370,43 @@ async def buy_apartment(callback: CallbackQuery):
     if not 0<=apt_index<len(APARTMENT_NAMES) or not 5*10**9<=price<=50*10**9:return await callback.answer("Предложение устарело.")
     apt_name = APARTMENT_NAMES[apt_index]
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    res = cursor.fetchone()
-    bal = res[0] if res else 0
-    if bal < price:
-        conn.close()
-        await callback.answer("❌ Недостаточно средств для покупки!", show_alert=True)
-        return
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        res = cursor.fetchone()
+        bal = res[0] if res else 0
+        if bal < price:
+            conn.close()
+            return "❌ Недостаточно средств для покупки!"
 
-    cursor.execute("SELECT COUNT(*) FROM user_apartments WHERE user_id = %s", (user_id,))
-    apt_count = cursor.fetchone()[0]
-    if apt_count >= 10:
-        conn.close()
-        await callback.answer("❌ Лимит недвижимости (максимум 10)!", show_alert=True)
-        return
+        cursor.execute("SELECT COUNT(*) FROM user_apartments WHERE user_id = %s", (user_id,))
+        apt_count = cursor.fetchone()[0]
+        if apt_count >= 10:
+            conn.close()
+            return "❌ Лимит недвижимости (максимум 10)!"
 
-    if not tg.once(cursor,user_id,f"apt:{callback.message.chat.id}:{callback.message.message_id}:{price}:{apt_index}"):
-        conn.close()
-        return await callback.answer("Предложение уже использовано.")
-    cursor.execute("UPDATE users SET balance = balance - %s, invested = invested + %s WHERE user_id = %s", (price, price, user_id))
-    cursor.execute("INSERT INTO user_apartments (user_id, apartment_name, price, buy_time) VALUES (%s, %s, %s, %s)", 
-                   (user_id, apt_name, price, time.time()))
-    conn.commit()
+        if not tg.once(cursor,user_id,f"apt:{callback.message.chat.id}:{callback.message.message_id}:{price}:{apt_index}"):
+            conn.close()
+            return "Предложение уже использовано."
+        cursor.execute("UPDATE users SET balance = balance - %s, invested = invested + %s WHERE user_id = %s", (price, price, user_id))
+        cursor.execute("INSERT INTO user_apartments (user_id, apartment_name, price, buy_time) VALUES (%s, %s, %s, %s)", 
+                       (user_id, apt_name, price, time.time()))
+        conn.commit()
 
-    new_price = random.randint(5000,50000)*10**6
-    new_apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
-    new_apt_name = APARTMENT_NAMES[new_apt_index]
+        new_price = random.randint(5000,50000)*10**6
+        new_apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
+        new_apt_name = APARTMENT_NAMES[new_apt_index]
     
-    cursor.execute("SELECT COUNT(*) FROM user_apartments WHERE user_id = %s", (user_id,))
-    new_apt_count = cursor.fetchone()[0]
-    conn.close()
+        cursor.execute("SELECT COUNT(*) FROM user_apartments WHERE user_id = %s", (user_id,))
+        new_apt_count = cursor.fetchone()[0]
+        conn.close()
+        return new_price,new_apt_index,new_apt_name,new_apt_count
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await callback.answer(result, show_alert=True)
+    new_price,new_apt_index,new_apt_name,new_apt_count = result
+
 
     text = (
         f"🏢 FLIPE • ФЛИПИНГ\nРынок меняется каждый час · от −3% до +3%\n\n"
@@ -2378,11 +2427,14 @@ async def buy_apartment(callback: CallbackQuery):
 async def text_my_apartments(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT a.id,a.apartment_name,a.price,coalesce(d.fixed,false),d.ask,d.rent_until FROM user_apartments a LEFT JOIN property_detail d ON d.id=a.id WHERE a.user_id=%s", (user_id,))
-    apartments = cursor.fetchall()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT a.id,a.apartment_name,a.price,coalesce(d.fixed,false),d.ask,d.rent_until FROM user_apartments a LEFT JOIN property_detail d ON d.id=a.id WHERE a.user_id=%s", (user_id,))
+        apartments = cursor.fetchall()
+        conn.close()
+        return apartments
+    apartments = await winter_router.winter_run_db(db_action)
     if not apartments:
         await message.answer("📦 У вас пока нет купленной недвижимости.")
         return
@@ -2399,30 +2451,36 @@ async def sell_apartment(callback: CallbackQuery):
     user_id = callback.from_user.id
     apt_id = int(callback.data.split("_")[2])
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT price FROM user_apartments WHERE id = %s AND user_id = %s FOR UPDATE", (apt_id, user_id))
-    apt = cursor.fetchone()
-    if not apt:
-        conn.close()
-        await callback.answer("❌ Квартира не найдена.", show_alert=True)
-        return
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT price FROM user_apartments WHERE id = %s AND user_id = %s FOR UPDATE", (apt_id, user_id))
+        apt = cursor.fetchone()
+        if not apt:
+            conn.close()
+            return "❌ Квартира не найдена."
 
-    price = apt[0]
-    cursor.execute("SELECT fixed,ask,rent_until FROM property_detail WHERE id=%s FOR UPDATE",(apt_id,))
-    fixed,ask,rent=cursor.fetchone() or (False,None,None)
-    if ask or rent:
-        conn.close()
-        return await callback.answer("Снимите объявление или завершите аренду.")
-    sell_price=district.quote(apt_id,price,fixed)
-    cursor.execute("DELETE FROM property_detail WHERE id=%s",(apt_id,))
-    cursor.execute("DELETE FROM user_apartments WHERE id = %s", (apt_id,))
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s, invested = invested - %s WHERE user_id = %s", (sell_price, price, user_id))
-    conn.commit()
+        price = apt[0]
+        cursor.execute("SELECT fixed,ask,rent_until FROM property_detail WHERE id=%s FOR UPDATE",(apt_id,))
+        fixed,ask,rent=cursor.fetchone() or (False,None,None)
+        if ask or rent:
+            conn.close()
+            return "Снимите объявление или завершите аренду."
+        sell_price=district.quote(apt_id,price,fixed)
+        cursor.execute("DELETE FROM property_detail WHERE id=%s",(apt_id,))
+        cursor.execute("DELETE FROM user_apartments WHERE id = %s", (apt_id,))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s, invested = invested - %s WHERE user_id = %s", (sell_price, price, user_id))
+        conn.commit()
 
-    cursor.execute("SELECT a.id,a.apartment_name,a.price,coalesce(d.fixed,false),d.ask,d.rent_until FROM user_apartments a LEFT JOIN property_detail d ON d.id=a.id WHERE a.user_id=%s", (user_id,))
-    apartments = cursor.fetchall()
-    conn.close()
+        cursor.execute("SELECT a.id,a.apartment_name,a.price,coalesce(d.fixed,false),d.ask,d.rent_until FROM user_apartments a LEFT JOIN property_detail d ON d.id=a.id WHERE a.user_id=%s", (user_id,))
+        apartments = cursor.fetchall()
+        conn.close()
+        return sell_price,price,apartments
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await callback.answer(result, show_alert=True)
+    sell_price,price,apartments = result
+
 
     diff = sell_price - price
     diff_sign = f"+{diff:,}" if diff >= 0 else f"{diff:,}"
@@ -2447,20 +2505,23 @@ async def text_bonus(message: Message):
     user_id = message.from_user.id
     def take_bonus():
         with tg.transaction(get_db) as c:return district.bonus(c,user_id)
-    await message.answer(await asyncio.to_thread(take_bonus),reply_markup=tg.kb([[("📅 Календарь","fp:calendar"),("❄️ Пасс","fp:current")]]))
+    await message.answer(await load_guard.db.run(take_bonus),reply_markup=tg.kb([[("📅 Календарь","fp:calendar"),("❄️ Пасс","fp:current")]]))
 
 @router.message(F.text.casefold().in_(["👥 рефералы", "реф", "рефералы"]))
 async def text_referral(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT ref_count FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    ref_count = row[0] if row and row[0] is not None else 0
-    cursor.execute("SELECT refs,active_refs FROM district WHERE uid=%s",(user_id,))
-    ref_earned,active=cursor.fetchone() or (0,0)
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT ref_count FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        ref_count = row[0] if row and row[0] is not None else 0
+        cursor.execute("SELECT refs,active_refs FROM district WHERE uid=%s",(user_id,))
+        ref_earned,active=cursor.fetchone() or (0,0)
+        conn.close()
+        return ref_count,ref_earned,active
+    ref_count,ref_earned,active = await load_guard.db.run(db_action)
     ref_link = f"https://t.me/Flippincv_bot?start=ref_{user_id}"
     share_text = (f"Заходи в крутого бота! Приглашено: {ref_count}. "
                   f"С обновления за рефералов: {ref_earned:,} ¢").replace(",", " ")
@@ -2480,33 +2541,38 @@ async def activate_promo_code(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
     code = message.text.split()[1].upper()
-    conn = get_db()
-    cursor = conn.cursor()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
     
-    cursor.execute("SELECT 1 FROM user_promo WHERE user_id = %s AND code = %s", (user_id, code))
-    if cursor.fetchone():
-        conn.close()
-        await message.answer("❌ Вы уже вводили этот промокод.")
-        return
+        cursor.execute("SELECT 1 FROM user_promo WHERE user_id = %s AND code = %s", (user_id, code))
+        if cursor.fetchone():
+            conn.close()
+            return "❌ Вы уже вводили этот промокод."
 
-    cursor.execute("SELECT reward, activations_left FROM promo_codes WHERE code = %s FOR UPDATE", (code,))
-    promo = cursor.fetchone()
-    if not promo or promo[1] <= 0:
-        conn.close()
-        await message.answer("❌ Промокод не найден или истек.")
-        return
+        cursor.execute("SELECT reward, activations_left FROM promo_codes WHERE code = %s FOR UPDATE", (code,))
+        promo = cursor.fetchone()
+        if not promo or promo[1] <= 0:
+            conn.close()
+            return "❌ Промокод не найден или истек."
         
-    reward = promo[0]
-    cursor.execute("INSERT INTO user_promo (user_id, code) VALUES (%s, %s) ON CONFLICT DO NOTHING", (user_id, code))
-    if not cursor.rowcount:
+        reward = promo[0]
+        cursor.execute("INSERT INTO user_promo (user_id, code) VALUES (%s, %s) ON CONFLICT DO NOTHING", (user_id, code))
+        if not cursor.rowcount:
+            conn.close()
+            return "Этот промокод уже использован."
+        cursor.execute("UPDATE promo_codes SET activations_left = activations_left - 1 WHERE code = %s", (code,))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
+        conn.commit()
         conn.close()
-        return await message.answer("Этот промокод уже использован.")
-    cursor.execute("UPDATE promo_codes SET activations_left = activations_left - 1 WHERE code = %s", (code,))
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
-    conn.commit()
-    conn.close()
     
-    update_quest_progress(user_id, 3, 1)
+        update_quest_progress(user_id, 3, 1)
+        return reward
+    result = await load_guard.db.run(db_action)
+    if isinstance(result,str):
+        return await message.answer(result)
+    reward = result
+
     await message.answer(f"🎉 Промокод активирован! Получено: +{reward:,} ¢".replace(",", " "))
 
 CREATOR_SITE_URL = WEB_ORIGIN + "/creator"
@@ -2556,15 +2622,17 @@ async def _create_promo_core(message: Message, code: str, reward, activations: i
     if not is_admin and reward > 5_000_000_000:
         await message.answer("❌ Креаторы могут создавать промокоды максимум на 5ккк.")
         return False
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
-        "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
-        (code, reward, activations)
-    )
-    conn.commit()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
+            "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
+            (code, reward, activations)
+        )
+        conn.commit()
+        conn.close()
+    await load_guard.db.run(db_action)
     await message.answer(f"✅ Промокод {code} создан на {reward:,} ¢ (активаций: {activations})!".replace(",", " "))
     return True
 
@@ -2596,15 +2664,17 @@ async def create_creator_promo_admin_cmd(message: Message, state: FSMContext):
         activations = 0
     if not reward or reward <= 0 or activations <= 0:
         return await message.answer("❌ Ошибка суммы или количества людей.\nПример: промокод для кр ANAPA 1ккк 13")
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO creator_promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
-        "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
-        (code, reward, activations)
-    )
-    conn.commit()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO creator_promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
+            "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
+            (code, reward, activations)
+        )
+        conn.commit()
+        conn.close()
+    await load_guard.db.run(db_action)
     await message.answer(f"✅ Промокод для креаторов {code} создан на {reward:,} ¢ (активаций: {activations})!".replace(",", " "))
 
 @router.callback_query(F.data == "admin_creator_promo")
@@ -2654,15 +2724,17 @@ async def admin_creator_promo_process(message: Message, state: FSMContext):
     if not reward or reward <= 0 or activations <= 0:
         await message.answer("❌ Ошибка суммы или количества людей.\nПример: промокод для кр ANAPA 1ккк 13")
         return
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO creator_promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
-        "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
-        (code, reward, activations)
-    )
-    conn.commit()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO creator_promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
+            "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
+            (code, reward, activations)
+        )
+        conn.commit()
+        conn.close()
+    await load_guard.db.run(db_action)
     await state.clear()
     await message.answer(f"✅ Промокод для креаторов {code} создан на {reward:,} ¢ (активаций: {activations})!".replace(",", " "))
 
@@ -2706,17 +2778,20 @@ async def callback_creator_salary(callback: CallbackQuery):
             c.execute("UPDATE users SET balance=coalesce(balance,0)+15000000000 WHERE user_id=%s AND (is_creator=1 OR %s)",(user_id,user_id in ADMIN_IDS))
             if not c.rowcount:raise ValueError()
             return True
-    await callback.answer("💼 ЗП получена · +15ккк ¢" if await asyncio.to_thread(pay) else "⏳ ЗП доступна раз в сутки!",show_alert=True)
+    await callback.answer("💼 ЗП получена · +15ккк ¢" if await load_guard.db.run(pay) else "⏳ ЗП доступна раз в сутки!",show_alert=True)
 
 @router.callback_query(F.data == "creator_banlist")
 async def callback_creator_banlist(callback: CallbackQuery):
     user_id = callback.from_user.id
     if not await is_creator(user_id): return
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT username, user_id FROM users WHERE banned = 1 ORDER BY user_id DESC LIMIT 50")
-    banned = cursor.fetchall()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT username, user_id FROM users WHERE banned = 1 ORDER BY user_id DESC LIMIT 50")
+        banned = cursor.fetchall()
+        conn.close()
+        return banned
+    banned = await load_guard.db.run(db_action)
     if not banned:
         text = "🚫 Бан-лист пуст — забаненных нет."
     else:
@@ -2751,11 +2826,13 @@ async def create_promo_universal(message: Message):
         await message.answer("❌ Креаторы могут ставить награду максимум 5ккк ¢.")
         return
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("INSERT INTO promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left", (code, reward, activations))
-    conn.commit()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("INSERT INTO promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left", (code, reward, activations))
+        conn.commit()
+        conn.close()
+    await load_guard.db.run(db_action)
     await message.answer(f"✅ Промокод {code} создан на {reward:,} ¢ (активаций: {activations})!".replace(",", " "))
 
 @router.message(F.text.casefold().in_(["админ", "/admin"]))
@@ -2891,11 +2968,14 @@ async def admin_broadcast_process(message: Message, state: FSMContext):
         return await message.answer("Для рассылки нужен текст. Для отмены — /cancel.")
     text = message.text
     await state.clear()
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT user_id FROM users WHERE banned = 0")
-    users = cursor.fetchall()
-    conn.close()
+    def db_action():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT user_id FROM users WHERE banned = 0")
+        users = cursor.fetchall()
+        conn.close()
+        return users
+    users = await load_guard.db.run(db_action)
     success = 0
     for u in users:
         try:
@@ -3146,6 +3226,7 @@ def api_uid(request) -> int:
 @web.middleware
 async def telegram_auth_middleware(request, handler):
     # Главная страница и статические файлы отдаются без проверки: initData подставит сам Telegram
+    if request.path == "/favicon.ico": return web.Response(status=204)
     if request.path == "/" or request.path == "/creator" or request.path == "/creator.html" or request.path.startswith("/cases/") or request.path.startswith("/music/") or request.path.startswith("/winter-image/"):
         return await handler(request)
     uid=verify_init_data(request.headers.get("X-Init-Data", ""))
@@ -3162,6 +3243,17 @@ async def telegram_auth_middleware(request, handler):
     if request.path not in ("/api/music_state","/api/battle/state") and not request.path.startswith("/api/admin"):
         ops_monitor.touch(uid,"web")
     source=request.path.removeprefix("/api/")[:65]
+    import load_guard
+    read=request.method=="GET"
+    serial = request.method=="POST" and request.path in load_guard.serial_routes
+    if serial and uid in load_guard.writing:
+        return web.json_response({"error":"Дождитесь завершения предыдущего действия."},status=409)
+    if serial:load_guard.writing.add(uid)
+    if read and load_guard.readers[uid]>=8:
+        return web.json_response({"error":"Слишком много запросов. Подождите секунду."},status=429,headers={"Retry-After":"1"})
+    if read:load_guard.readers[uid]+=1
+    bg=load_guard.background.set(read and (source=="music_state" or getattr(request,"query",{}).get("feed")=="1"))
+    load_guard.sample()
     token=operation_context.set((uid,source))
     try:
         response=await handler(request)
@@ -3170,6 +3262,11 @@ async def telegram_auth_middleware(request, handler):
         return response
     finally:
         operation_context.reset(token)
+        load_guard.background.reset(bg)
+        if serial:load_guard.writing.discard(uid)
+        if read:
+            load_guard.readers[uid]-=1
+            if not load_guard.readers[uid]:del load_guard.readers[uid]
 
 from flippy_chat import install as install_winter
 winter_router=install_winter(get_db,ADMIN_IDS,lambda u: not maintenance_active() or u in ADMIN_IDS)
@@ -3418,7 +3515,7 @@ async def api_admin_operations(request):
     run=winter_router.winter_run_db
     try:
         if mode=="performance" and request.method=="GET":
-            return web.json_response(ops_monitor.performance())
+            return web.json_response(dict(ops_monitor.performance(),load=load_guard.stats(),slow=tg.slow()))
         await run(dashboard.initialize)
         if mode=="luck":
             data=await request.json() if request.method=="POST" else None
@@ -3583,28 +3680,33 @@ async def api_get_data(request):
     return await winter_router.winter_run_db(_api_get_data, user_id)
 
 def _api_get_data(user_id):
+    # Obtain all wallet fields from the same snapshot. Never cache balances.
     with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT balance, COALESCE(coins, 0), COALESCE(cases_opened, 0) FROM users WHERE user_id = %s", (user_id,))
-        row = cursor.fetchone()
-        balance = (row[0] or 0) if row else 10000
-        coins = row[1] if row else 0
-        cases_opened = row[2] if row else 0
-        check_achievements(cursor, user_id)
-        medals = get_user_medals(cursor, user_id)
-        season = bp_season(cursor)
-        boost = bp_get_boost(cursor, user_id)
-        cursor.execute("SELECT COALESCE(free_cases, 0) FROM battle_pass WHERE user_id = %s", (user_id,))
-        fr = cursor.fetchone()
+        c=conn.cursor()
+        c.execute("""SELECT coalesce(u.balance,0),coalesce(u.coins,0),coalesce(u.cases_opened,0),
+             coalesce(p.free_cases,0),b.boost,b.until_ts,
+             (SELECT started_at FROM battle_pass_settings WHERE id=1),
+             EXISTS(SELECT 1 FROM user_sims WHERE user_id=t.uid),
+             ARRAY(SELECT code FROM user_achievements WHERE user_id=t.uid AND claimed=1 ORDER BY achieved_at LIMIT 3),
+             ARRAY(SELECT code FROM user_achievements WHERE user_id=t.uid),u.user_id
+             FROM (SELECT %s::bigint uid) t LEFT JOIN users u ON u.user_id=t.uid
+             LEFT JOIN battle_pass p ON p.user_id=t.uid LEFT JOIN battle_pass_boosts b ON b.user_id=t.uid""",(user_id,))
+        balance,coins,opened,free,mult,end,start,sim,medals,owned,registered=c.fetchone()
+        now=time.time()
+        if start is None:
+            season=bp_season(c)
+        else:
+            days=BP_SEASON_DAYS-int((now-start)//86400)
+            season=dict(active=days>0,days_left=max(0,days),started_at=start)
+        if registered is None:balance=10000
+        codes=achievement_codes(opened,balance,sim)-set(owned)
+        if codes and registered:
+            grant_achievements(c,user_id,codes)
         conn.commit()
-        return web.json_response({
-            "balance": balance, "coins": coins, "cases_opened": cases_opened, "medals": medals,
-            "free_cases": fr[0] if fr else 0,
-            "bp_boost": boost,
-            "bp_season": season,
-            "is_admin": user_id in ADMIN_IDS,
-            "server_now": time.time()
-        })
+    boost=dict(boost=mult,until=end,left=end-now) if mult in (2,4,6,10) and end and end>now else None
+    return web.json_response(dict(balance=balance,coins=coins,cases_opened=opened,free_cases=free,
+        bp_boost=boost,bp_season=season,is_admin=user_id in ADMIN_IDS,server_now=time.time(),
+        medals=" ".join(ACHIEVEMENTS[k]["emoji"] for k in medals if k in ACHIEVEMENTS)))
 
 # --- АДМИН: выдача везения всем игрокам через WebApp ---
 async def api_admin_boost(request):
@@ -3621,33 +3723,37 @@ async def api_admin_boost(request):
         return web.json_response({"error": "Неверный множитель везения"}, status=400)
     if seconds <= 0 or seconds > 86400:
         return web.json_response({"error": "Время: от 1 секунды до 24 часов"}, status=400)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO battle_pass_boosts (user_id, boost, until_ts) "
-        "SELECT user_id, %s, %s FROM users "
-        "ON CONFLICT (user_id) DO UPDATE SET boost = EXCLUDED.boost, until_ts = EXCLUDED.until_ts",
-        (boost, time.time() + seconds)
-    )
-    # Музыка включается у всех, пока админ её явно не выключит
-    cursor.execute(
-        "INSERT INTO app_settings (key, value) VALUES ('boost_music', '1') "
-        "ON CONFLICT (key) DO UPDATE SET value = '1'"
-    )
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True, "boost": boost, "seconds": seconds})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO battle_pass_boosts (user_id, boost, until_ts) "
+            "SELECT user_id, %s, %s FROM users "
+            "ON CONFLICT (user_id) DO UPDATE SET boost = EXCLUDED.boost, until_ts = EXCLUDED.until_ts",
+            (boost, time.time() + seconds)
+        )
+        # Музыка включается у всех, пока админ её явно не выключит
+        cursor.execute(
+            "INSERT INTO app_settings (key, value) VALUES ('boost_music', '1') "
+            "ON CONFLICT (key) DO UPDATE SET value = '1'"
+        )
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True, "boost": boost, "seconds": seconds})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_admin_boost_clear(request):
     user_id = api_uid(request)
     if user_id not in ADMIN_IDS:
         return web.json_response({"error": "Только для админов"}, status=403)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM battle_pass_boosts")
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM battle_pass_boosts")
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_music_state(request):
     """Глобальное состояние музыки + текущий везение-буст пользователя + объявление админа.
@@ -3690,31 +3796,35 @@ async def api_admin_broadcast(request):
         return web.json_response({"error": "Пустое сообщение"}, status=400)
     if len(text) > 200:
         text = text[:200]
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO app_settings (key, value) VALUES ('admin_msg', %s) "
-        "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
-        (f"{time.time()}\n{text}",)
-    )
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO app_settings (key, value) VALUES ('admin_msg', %s) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            (f"{time.time()}\n{text}",)
+        )
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True})
+    return await winter_router.winter_run_db(execute_db)
 
 
 async def api_admin_music_off(request):
     user_id = api_uid(request)
     if user_id not in ADMIN_IDS:
         return web.json_response({"error": "Только для админов"}, status=403)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO app_settings (key, value) VALUES ('boost_music', '0') "
-        "ON CONFLICT (key) DO UPDATE SET value = '0'"
-    )
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO app_settings (key, value) VALUES ('boost_music', '0') "
+            "ON CONFLICT (key) DO UPDATE SET value = '0'"
+        )
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_get_inventory(request):
     user_id = api_uid(request)
@@ -3931,55 +4041,57 @@ async def api_bp_claim(request):
     if track not in BP_TRACKS or not (1 <= level <= BP_MAX_LEVEL):
         return web.json_response({"success": False, "error": "Некорректные данные"}, status=400)
 
-    conn = get_db()
-    cursor = conn.cursor()
-    season = bp_season(cursor)
-    if not season["active"]:
-        conn.close()
-        return web.json_response({"success": False, "error": "Сезон батл-пасса завершён"}, status=400)
-    bp_ensure_row(cursor, user_id)
-    cursor.execute("SELECT xp, donate_pass, claimed_normal, claimed_donate FROM battle_pass WHERE user_id = %s FOR UPDATE", (user_id,))
-    xp, donate, cn, cd = cursor.fetchone()
-    cur_level = bp_level_state(xp)[0]
-    claimed_field = cn if track == "normal" else cd
-    claimed = {int(x) for x in claimed_field.split(",") if x}
-    if level in claimed:
-        conn.close()
-        return web.json_response({"success": False, "error": "Эта награда уже забрана"}, status=400)
-    if level > cur_level:
-        conn.close()
-        return web.json_response({"success": False, "error": "Уровень ещё не получен"}, status=400)
-    if track == "donate" and not donate:
-        conn.close()
-        return web.json_response({"success": False, "error": "Нужен донат-пасс — обращайтесь к @shaptes"}, status=400)
-
-    reward = bp_reward(level, track)
-    if reward["kind"] == "boost":
-        if bp_get_boost(cursor, user_id):
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        season = bp_season(cursor)
+        if not season["active"]:
             conn.close()
-            return web.json_response({"success": False, "error": "Подожди, пока закончится эта удача! 🍀"}, status=400)
-        cursor.execute(
-            "INSERT INTO battle_pass_boosts (user_id, boost, until_ts) VALUES (%s, %s, %s) "
-            "ON CONFLICT (user_id) DO UPDATE SET boost = EXCLUDED.boost, until_ts = EXCLUDED.until_ts",
-            (user_id, reward["boost"], time.time() + reward["duration"]))
-    elif reward["kind"] == "balance":
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward["amount"], user_id))
-        check_achievements(cursor, user_id)
-    else:  # free_case
-        cursor.execute("UPDATE battle_pass SET free_cases = free_cases + %s WHERE user_id = %s", (reward["amount"], user_id))
+            return web.json_response({"success": False, "error": "Сезон батл-пасса завершён"}, status=400)
+        bp_ensure_row(cursor, user_id)
+        cursor.execute("SELECT xp, donate_pass, claimed_normal, claimed_donate FROM battle_pass WHERE user_id = %s FOR UPDATE", (user_id,))
+        xp, donate, cn, cd = cursor.fetchone()
+        cur_level = bp_level_state(xp)[0]
+        claimed_field = cn if track == "normal" else cd
+        claimed = {int(x) for x in claimed_field.split(",") if x}
+        if level in claimed:
+            conn.close()
+            return web.json_response({"success": False, "error": "Эта награда уже забрана"}, status=400)
+        if level > cur_level:
+            conn.close()
+            return web.json_response({"success": False, "error": "Уровень ещё не получен"}, status=400)
+        if track == "donate" and not donate:
+            conn.close()
+            return web.json_response({"success": False, "error": "Нужен донат-пасс — обращайтесь к @shaptes"}, status=400)
 
-    new_field = claimed_field + ("," if claimed_field else "") + str(level)
-    col = "claimed_normal" if track == "normal" else "claimed_donate"
-    cursor.execute(f"UPDATE battle_pass SET {col} = %s WHERE user_id = %s", (new_field, user_id))
+        reward = bp_reward(level, track)
+        if reward["kind"] == "boost":
+            if bp_get_boost(cursor, user_id):
+                conn.close()
+                return web.json_response({"success": False, "error": "Подожди, пока закончится эта удача! 🍀"}, status=400)
+            cursor.execute(
+                "INSERT INTO battle_pass_boosts (user_id, boost, until_ts) VALUES (%s, %s, %s) "
+                "ON CONFLICT (user_id) DO UPDATE SET boost = EXCLUDED.boost, until_ts = EXCLUDED.until_ts",
+                (user_id, reward["boost"], time.time() + reward["duration"]))
+        elif reward["kind"] == "balance":
+            cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward["amount"], user_id))
+            check_achievements(cursor, user_id)
+        else:  # free_case
+            cursor.execute("UPDATE battle_pass SET free_cases = free_cases + %s WHERE user_id = %s", (reward["amount"], user_id))
 
-    state = bp_full_state(cursor, user_id, season)
-    cursor.execute("SELECT COALESCE(balance, 0), COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
-    bal = cursor.fetchone() or (0, 0)
-    state["new_balance"], state["new_coins"] = bal[0], bal[1]
-    state["success"] = True
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True, "reward": reward, "state": state})
+        new_field = claimed_field + ("," if claimed_field else "") + str(level)
+        col = "claimed_normal" if track == "normal" else "claimed_donate"
+        cursor.execute(f"UPDATE battle_pass SET {col} = %s WHERE user_id = %s", (new_field, user_id))
+
+        state = bp_full_state(cursor, user_id, season)
+        cursor.execute("SELECT COALESCE(balance, 0), COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
+        bal = cursor.fetchone() or (0, 0)
+        state["new_balance"], state["new_coins"] = bal[0], bal[1]
+        state["success"] = True
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True, "reward": reward, "state": state})
+    return await winter_router.winter_run_db(execute_db)
 
 
 async def api_bp_claim_quest(request):
@@ -3994,60 +4106,62 @@ async def api_bp_claim_quest(request):
     if track not in BP_TRACKS:
         return web.json_response({"success": False, "error": "Некорректные данные"}, status=400)
 
-    conn = get_db()
-    cursor = conn.cursor()
-    season = bp_season(cursor)
-    if not season["active"]:
-        conn.close()
-        return web.json_response({"success": False, "error": "Сезон батл-пасса завершён"}, status=400)
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        season = bp_season(cursor)
+        if not season["active"]:
+            conn.close()
+            return web.json_response({"success": False, "error": "Сезон батл-пасса завершён"}, status=400)
 
-    day = bp_day_str()
-    quests = bp_daily_quests(user_id, day, track)
-    if not (0 <= idx < len(quests)):
-        conn.close()
-        return web.json_response({"success": False, "error": "Квест не найден"}, status=400)
-    q = quests[idx]
+        day = bp_day_str()
+        quests = bp_daily_quests(user_id, day, track)
+        if not (0 <= idx < len(quests)):
+            conn.close()
+            return web.json_response({"success": False, "error": "Квест не найден"}, status=400)
+        q = quests[idx]
 
-    bp_ensure_row(cursor, user_id)
-    cursor.execute("SELECT donate_pass FROM battle_pass WHERE user_id = %s FOR UPDATE", (user_id,))
-    row = cursor.fetchone()
-    if track == "donate" and (not row or not row[0]):
-        conn.close()
-        return web.json_response({"success": False, "error": "Нужен донат-пасс — обращайтесь к @shaptes"}, status=400)
+        bp_ensure_row(cursor, user_id)
+        cursor.execute("SELECT donate_pass FROM battle_pass WHERE user_id = %s FOR UPDATE", (user_id,))
+        row = cursor.fetchone()
+        if track == "donate" and (not row or not row[0]):
+            conn.close()
+            return web.json_response({"success": False, "error": "Нужен донат-пасс — обращайтесь к @shaptes"}, status=400)
 
-    cursor.execute(
-        "SELECT progress, claimed FROM battle_pass_daily "
-        "WHERE user_id = %s AND day = %s AND track = %s AND code = %s FOR UPDATE",
-        (user_id, day, track, q["code"]))
-    prow = cursor.fetchone()
-    progress, claimed = prow if prow else (0, 0)
-    if claimed:
-        conn.close()
-        return web.json_response({"success": False, "error": "Квест уже выполнен"}, status=400)
-    if progress < q["target"]:
-        conn.close()
-        return web.json_response({"success": False, "error": "Квест ещё не выполнен"}, status=400)
-    if prow:
         cursor.execute(
-            "UPDATE battle_pass_daily SET claimed = 1 "
-            "WHERE user_id = %s AND day = %s AND track = %s AND code = %s",
+            "SELECT progress, claimed FROM battle_pass_daily "
+            "WHERE user_id = %s AND day = %s AND track = %s AND code = %s FOR UPDATE",
             (user_id, day, track, q["code"]))
-    else:
-        cursor.execute(
-            "INSERT INTO battle_pass_daily (user_id, day, track, code, progress, claimed) VALUES (%s, %s, %s, %s, %s, 1)",
-            (user_id, day, track, q["code"], q["target"]))
+        prow = cursor.fetchone()
+        progress, claimed = prow if prow else (0, 0)
+        if claimed:
+            conn.close()
+            return web.json_response({"success": False, "error": "Квест уже выполнен"}, status=400)
+        if progress < q["target"]:
+            conn.close()
+            return web.json_response({"success": False, "error": "Квест ещё не выполнен"}, status=400)
+        if prow:
+            cursor.execute(
+                "UPDATE battle_pass_daily SET claimed = 1 "
+                "WHERE user_id = %s AND day = %s AND track = %s AND code = %s",
+                (user_id, day, track, q["code"]))
+        else:
+            cursor.execute(
+                "INSERT INTO battle_pass_daily (user_id, day, track, code, progress, claimed) VALUES (%s, %s, %s, %s, %s, 1)",
+                (user_id, day, track, q["code"], q["target"]))
 
-    cursor.execute("UPDATE battle_pass SET xp = xp + %s WHERE user_id = %s", (q["xp"], user_id))
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (q["balance"], user_id))
-    check_achievements(cursor, user_id)
+        cursor.execute("UPDATE battle_pass SET xp = xp + %s WHERE user_id = %s", (q["xp"], user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (q["balance"], user_id))
+        check_achievements(cursor, user_id)
 
-    state = bp_full_state(cursor, user_id, season)
-    cursor.execute("SELECT COALESCE(balance, 0), COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
-    bal = cursor.fetchone() or (0, 0)
-    state["new_balance"], state["new_coins"] = bal[0], bal[1]
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True, "quest": q, "state": state})
+        state = bp_full_state(cursor, user_id, season)
+        cursor.execute("SELECT COALESCE(balance, 0), COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
+        bal = cursor.fetchone() or (0, 0)
+        state["new_balance"], state["new_coins"] = bal[0], bal[1]
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True, "quest": q, "state": state})
+    return await winter_router.winter_run_db(execute_db)
 
 
 async def api_open_case(request):
@@ -4084,154 +4198,158 @@ async def api_open_case(request):
         count = 1
     count = max(1, min(3, count))
 
-    conn = get_db()
-    cursor = conn.cursor()
-    currency = case_info["currency"]
-    balance_field = "coins" if currency == "coins" else "balance"
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        currency = case_info["currency"]
+        balance_field = "coins" if currency == "coins" else "balance"
 
-    # Двойной клик: защита на уровне БД (работает даже при старом кеше и нескольких воркерах).
-    # FOR UPDATE сериализует параллельные запросы одного пользователя.
-    now_ts = time.time()
-    cursor.execute("SELECT COALESCE(last_case_open_ts, 0) FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    guard_row = cursor.fetchone()
-    if not guard_row:
-        conn.rollback()
-        conn.close()
-        return web.json_response({"error": "Пользователь не найден"}, status=400)
-    if now_ts - float(guard_row[0] or 0) < CASE_OPEN_COOLDOWN:
-        conn.rollback()
-        conn.close()
-        return web.json_response({"error": "⏳ Подожди, пока откроется кейс"}, status=429)
-    cursor.execute("UPDATE users SET last_case_open_ts = %s WHERE user_id = %s", (now_ts, user_id))
+        # Двойной клик: защита на уровне БД (работает даже при старом кеше и нескольких воркерах).
+        # FOR UPDATE сериализует параллельные запросы одного пользователя.
+        now_ts = time.time()
+        cursor.execute("SELECT COALESCE(last_case_open_ts, 0) FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        guard_row = cursor.fetchone()
+        if not guard_row:
+            conn.rollback()
+            conn.close()
+            return web.json_response({"error": "Пользователь не найден"}, status=400)
+        if now_ts - float(guard_row[0] or 0) < CASE_OPEN_COOLDOWN:
+            conn.rollback()
+            conn.close()
+            return web.json_response({"error": "⏳ Подожди, пока откроется кейс"}, status=429)
+        cursor.execute("UPDATE users SET last_case_open_ts = %s WHERE user_id = %s", (now_ts, user_id))
 
-    # Бесплатные кейсы батл-пасса («Хеллоуин кейс») списываются первыми, остальное — за деньги
-    free_used = 0
-    if case_id == 6:
-        cursor.execute("SELECT COALESCE(free_cases, 0) FROM battle_pass WHERE user_id = %s FOR UPDATE", (user_id,))
+        # Бесплатные кейсы батл-пасса («Хеллоуин кейс») списываются первыми, остальное — за деньги
+        free_used = 0
+        if case_id == 6:
+            cursor.execute("SELECT COALESCE(free_cases, 0) FROM battle_pass WHERE user_id = %s FOR UPDATE", (user_id,))
+            fr = cursor.fetchone()
+            have = fr[0] if fr else 0
+            if have > 0:
+                free_used = min(have, count)
+                cursor.execute("UPDATE battle_pass SET free_cases = free_cases - %s WHERE user_id = %s", (free_used, user_id))
+        paid_count = count - free_used
+        total_price = case_info["price"] * paid_count
+
+        if paid_count > 0:
+            cursor.execute(f"SELECT COALESCE({balance_field}, 0) FROM users WHERE user_id = %s", (user_id,))
+            row = cursor.fetchone()
+            if not row or row[0] < total_price:
+                conn.rollback()
+                conn.close()
+                return web.json_response({"error": "Недостаточно коинов" if currency == "coins" else "Недостаточно средств"}, status=400)
+
+            # Атомарное списание за всё количество сразу — защита от гонок баланса
+            cursor.execute(f"UPDATE users SET {balance_field} = COALESCE({balance_field}, 0) - %s WHERE user_id = %s AND COALESCE({balance_field}, 0) >= %s", (total_price, user_id, total_price))
+            if cursor.rowcount == 0:
+                conn.rollback()
+                conn.close()
+                return web.json_response({"error": "Недостаточно средств для открытия кейса"}, status=400)
+
+        # Буст везения из пасса: x2/x4 = столько прокруток, берётся самый дорогой предмет
+        boost_mult = 1
+        active_boost = bp_get_boost(cursor, user_id)
+        if active_boost:
+            boost_mult = active_boost["boost"]
+
+        items = []
+        got_rare_drop = False
+        rare_count = 0
+        for _ in range(count):
+            won_item = None
+            for _try in range(boost_mult):
+                roll = random.randint(1, 100)
+                current_sum = 0
+                cand = None
+                for name, price, chance in case_info["items"]:
+                    current_sum += chance
+                    if roll <= current_sum:
+                        cand = (name, price, chance)
+                        break
+                if cand is None:
+                    continue  # пусто не бьёт предмет: с бустом берётся лучший исход
+                if won_item is None or cand[1] > won_item[1]:
+                    won_item = cand
+            item_type = case_info.get("item_type", "normal")
+            if won_item:
+                name, price, chance = won_item
+                if chance <= 5:
+                    got_rare_drop = True
+                if chance <= 15:
+                    rare_count += 1
+                cursor.execute("INSERT INTO user_inventory (user_id, item_name, price, sold, item_type) VALUES (%s, %s, %s, 0, %s) RETURNING id", (user_id, name, price, item_type))
+                inv_id = cursor.fetchone()[0]
+                items.append({"id": inv_id, "name": name, "price": price, "item_type": item_type})
+            else:
+                items.append({"name": None, "price": 0, "item_type": item_type})
+
+        cursor.execute("UPDATE users SET cases_opened = COALESCE(cases_opened, 0) + %s WHERE user_id = %s", (count, user_id))
+        check_achievements(cursor, user_id, {"case_legend"} if got_rare_drop else ())
+        bp_bump(cursor, user_id, "open_cases", count)
+        bp_bump(cursor, user_id, "rare_drop", rare_count)
+        # XP батл-пасса за каждую открытую линию — пасс двигается и без квестов
+        cursor.execute(
+            "INSERT INTO battle_pass (user_id, xp) VALUES (%s, %s) "
+            "ON CONFLICT (user_id) DO UPDATE SET xp = battle_pass.xp + EXCLUDED.xp",
+            (user_id, count * 10))
+
+        cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
+        balances = cursor.fetchone()
+        cursor.execute("SELECT COALESCE(free_cases, 0) FROM battle_pass WHERE user_id = %s", (user_id,))
         fr = cursor.fetchone()
-        have = fr[0] if fr else 0
-        if have > 0:
-            free_used = min(have, count)
-            cursor.execute("UPDATE battle_pass SET free_cases = free_cases - %s WHERE user_id = %s", (free_used, user_id))
-    paid_count = count - free_used
-    total_price = case_info["price"] * paid_count
-
-    if paid_count > 0:
-        cursor.execute(f"SELECT COALESCE({balance_field}, 0) FROM users WHERE user_id = %s", (user_id,))
-        row = cursor.fetchone()
-        if not row or row[0] < total_price:
-            conn.rollback()
-            conn.close()
-            return web.json_response({"error": "Недостаточно коинов" if currency == "coins" else "Недостаточно средств"}, status=400)
-
-        # Атомарное списание за всё количество сразу — защита от гонок баланса
-        cursor.execute(f"UPDATE users SET {balance_field} = COALESCE({balance_field}, 0) - %s WHERE user_id = %s AND COALESCE({balance_field}, 0) >= %s", (total_price, user_id, total_price))
-        if cursor.rowcount == 0:
-            conn.rollback()
-            conn.close()
-            return web.json_response({"error": "Недостаточно средств для открытия кейса"}, status=400)
-
-    # Буст везения из пасса: x2/x4 = столько прокруток, берётся самый дорогой предмет
-    boost_mult = 1
-    active_boost = bp_get_boost(cursor, user_id)
-    if active_boost:
-        boost_mult = active_boost["boost"]
-
-    items = []
-    got_rare_drop = False
-    rare_count = 0
-    for _ in range(count):
-        won_item = None
-        for _try in range(boost_mult):
-            roll = random.randint(1, 100)
-            current_sum = 0
-            cand = None
-            for name, price, chance in case_info["items"]:
-                current_sum += chance
-                if roll <= current_sum:
-                    cand = (name, price, chance)
-                    break
-            if cand is None:
-                continue  # пусто не бьёт предмет: с бустом берётся лучший исход
-            if won_item is None or cand[1] > won_item[1]:
-                won_item = cand
-        item_type = case_info.get("item_type", "normal")
-        if won_item:
-            name, price, chance = won_item
-            if chance <= 5:
-                got_rare_drop = True
-            if chance <= 15:
-                rare_count += 1
-            cursor.execute("INSERT INTO user_inventory (user_id, item_name, price, sold, item_type) VALUES (%s, %s, %s, 0, %s) RETURNING id", (user_id, name, price, item_type))
-            inv_id = cursor.fetchone()[0]
-            items.append({"id": inv_id, "name": name, "price": price, "item_type": item_type})
-        else:
-            items.append({"name": None, "price": 0, "item_type": item_type})
-
-    cursor.execute("UPDATE users SET cases_opened = COALESCE(cases_opened, 0) + %s WHERE user_id = %s", (count, user_id))
-    check_achievements(cursor, user_id, {"case_legend"} if got_rare_drop else ())
-    bp_bump(cursor, user_id, "open_cases", count)
-    bp_bump(cursor, user_id, "rare_drop", rare_count)
-    # XP батл-пасса за каждую открытую линию — пасс двигается и без квестов
-    cursor.execute(
-        "INSERT INTO battle_pass (user_id, xp) VALUES (%s, %s) "
-        "ON CONFLICT (user_id) DO UPDATE SET xp = battle_pass.xp + EXCLUDED.xp",
-        (user_id, count * 10))
-
-    cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
-    balances = cursor.fetchone()
-    cursor.execute("SELECT COALESCE(free_cases, 0) FROM battle_pass WHERE user_id = %s", (user_id,))
-    fr = cursor.fetchone()
-    free_cases_now = fr[0] if fr else 0
-    conn.commit()
-    conn.close()
-    first = next((i for i in items if i["name"]), None)
-    return web.json_response({
-        "new_balance": balances[0], "new_coins": balances[1],
-        "count": count,
-        "items": items,
-        "item_name": first["name"] if first else None,
-        "item_price": first["price"] if first else 0,
-        "item_type": case_info.get("item_type", "normal"), "currency": currency,
-        "free_cases": free_cases_now,
-        "boost": active_boost,
-        "free_used": free_used
-    })
+        free_cases_now = fr[0] if fr else 0
+        conn.commit()
+        conn.close()
+        first = next((i for i in items if i["name"]), None)
+        return web.json_response({
+            "new_balance": balances[0], "new_coins": balances[1],
+            "count": count,
+            "items": items,
+            "item_name": first["name"] if first else None,
+            "item_price": first["price"] if first else 0,
+            "item_type": case_info.get("item_type", "normal"), "currency": currency,
+            "free_cases": free_cases_now,
+            "boost": active_boost,
+            "free_used": free_used
+        })
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_sell_item(request):
     data = await request.json()
     user_id = api_uid(request)
     item_id = data.get("item_id")
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT price, COALESCE(item_type, 'normal') FROM user_inventory WHERE id = %s AND user_id = %s AND sold = 0", (item_id, user_id))
-    item = cursor.fetchone()
-    if not item:
-        conn.close()
-        return web.json_response({"success": False})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT price, COALESCE(item_type, 'normal') FROM user_inventory WHERE id = %s AND user_id = %s AND sold = 0", (item_id, user_id))
+        item = cursor.fetchone()
+        if not item:
+            conn.close()
+            return web.json_response({"success": False})
 
-    price, item_type = item[0], item[1]
-    # FOR UPDATE + sold=0 в условии: второй параллельный запрос не сможет продать предмет дважды
-    cursor.execute("UPDATE user_inventory SET sold = 1 WHERE id = %s AND user_id = %s AND sold = 0", (item_id, user_id))
-    if cursor.rowcount == 0:
-        conn.rollback()
-        conn.close()
-        return web.json_response({"success": False})
+        price, item_type = item[0], item[1]
+        # FOR UPDATE + sold=0 в условии: второй параллельный запрос не сможет продать предмет дважды
+        cursor.execute("UPDATE user_inventory SET sold = 1 WHERE id = %s AND user_id = %s AND sold = 0", (item_id, user_id))
+        if cursor.rowcount == 0:
+            conn.rollback()
+            conn.close()
+            return web.json_response({"success": False})
     
-    if item_type == "electronics":
-        cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (price, user_id))
-    else:
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (price, user_id))
-    bp_bump(cursor, user_id, "sell_value", price)
+        if item_type == "electronics":
+            cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (price, user_id))
+        else:
+            cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (price, user_id))
+        bp_bump(cursor, user_id, "sell_value", price)
 
-    cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    new_bal, new_coins = row[0], row[1]
-    conn.commit()
-    conn.close()
+        cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        new_bal, new_coins = row[0], row[1]
+        conn.commit()
+        conn.close()
 
-    return web.json_response({"success": True, "new_balance": new_bal, "new_coins": new_coins})
+        return web.json_response({"success": True, "new_balance": new_bal, "new_coins": new_coins})
+    return await winter_router.winter_run_db(execute_db)
 
 
 async def api_sell_items(request):
@@ -4247,37 +4365,39 @@ async def api_sell_items(request):
     if not item_ids:
         return web.json_response({"success": False, "error": "Нет предметов для продажи"}, status=400)
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE user_inventory SET sold = 1 "
-        "WHERE user_id = %s AND sold = 0 AND id = ANY(%s) "
-        "RETURNING price, COALESCE(item_type, 'normal')",
-        (user_id, item_ids))
-    sold = cursor.fetchall()
-    if not sold:
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE user_inventory SET sold = 1 "
+            "WHERE user_id = %s AND sold = 0 AND id = ANY(%s) "
+            "RETURNING price, COALESCE(item_type, 'normal')",
+            (user_id, item_ids))
+        sold = cursor.fetchall()
+        if not sold:
+            conn.close()
+            return web.json_response({"success": False, "error": "Предметы уже проданы"}, status=400)
+
+        total_balance = sum(r[0] for r in sold if r[1] != "electronics")
+        total_coins = sum(r[0] for r in sold if r[1] == "electronics")
+        if total_balance:
+            cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (total_balance, user_id))
+        if total_coins:
+            cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (total_coins, user_id))
+        bp_bump(cursor, user_id, "sell_value", total_balance + total_coins)
+
+        check_achievements(cursor, user_id)
+        cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        conn.commit()
         conn.close()
-        return web.json_response({"success": False, "error": "Предметы уже проданы"}, status=400)
 
-    total_balance = sum(r[0] for r in sold if r[1] != "electronics")
-    total_coins = sum(r[0] for r in sold if r[1] == "electronics")
-    if total_balance:
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (total_balance, user_id))
-    if total_coins:
-        cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (total_coins, user_id))
-    bp_bump(cursor, user_id, "sell_value", total_balance + total_coins)
-
-    check_achievements(cursor, user_id)
-    cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    conn.commit()
-    conn.close()
-
-    return web.json_response({
-        "success": True, "sold_count": len(sold),
-        "total_balance": total_balance, "total_coins": total_coins,
-        "new_balance": row[0], "new_coins": row[1]
-    })
+        return web.json_response({
+            "success": True, "sold_count": len(sold),
+            "total_balance": total_balance, "total_coins": total_coins,
+            "new_balance": row[0], "new_coins": row[1]
+        })
+    return await winter_router.winter_run_db(execute_db)
 
 
 async def api_sell_all(request):
@@ -4287,38 +4407,40 @@ async def api_sell_all(request):
     except (TypeError, ValueError):
         return web.json_response({"success": False, "error": "Некорректные данные"}, status=400)
 
-    conn = get_db()
-    cursor = conn.cursor()
-    # Атомарно: параллельная продажа не продаст предмет дважды,
-    # а деньги начисляются ровно за то, что успели продать мы
-    cursor.execute(
-        "UPDATE user_inventory SET sold = 1 WHERE user_id = %s AND sold = 0 "
-        "RETURNING price, COALESCE(item_type, 'normal')",
-        (user_id,))
-    sold = cursor.fetchall()
-    if not sold:
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        # Атомарно: параллельная продажа не продаст предмет дважды,
+        # а деньги начисляются ровно за то, что успели продать мы
+        cursor.execute(
+            "UPDATE user_inventory SET sold = 1 WHERE user_id = %s AND sold = 0 "
+            "RETURNING price, COALESCE(item_type, 'normal')",
+            (user_id,))
+        sold = cursor.fetchall()
+        if not sold:
+            conn.close()
+            return web.json_response({"success": False, "error": "Инвентарь пуст"}, status=400)
+
+        total_balance = sum(r[0] for r in sold if r[1] != "electronics")
+        total_coins = sum(r[0] for r in sold if r[1] == "electronics")
+        if total_balance:
+            cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (total_balance, user_id))
+        if total_coins:
+            cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (total_coins, user_id))
+        bp_bump(cursor, user_id, "sell_value", total_balance + total_coins)
+
+        check_achievements(cursor, user_id)
+        cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        conn.commit()
         conn.close()
-        return web.json_response({"success": False, "error": "Инвентарь пуст"}, status=400)
 
-    total_balance = sum(r[0] for r in sold if r[1] != "electronics")
-    total_coins = sum(r[0] for r in sold if r[1] == "electronics")
-    if total_balance:
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (total_balance, user_id))
-    if total_coins:
-        cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (total_coins, user_id))
-    bp_bump(cursor, user_id, "sell_value", total_balance + total_coins)
-
-    check_achievements(cursor, user_id)
-    cursor.execute("SELECT balance, COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    conn.commit()
-    conn.close()
-
-    return web.json_response({
-        "success": True, "sold_count": len(sold),
-        "total_balance": total_balance, "total_coins": total_coins,
-        "new_balance": row[0], "new_coins": row[1]
-    })
+        return web.json_response({
+            "success": True, "sold_count": len(sold),
+            "total_balance": total_balance, "total_coins": total_coins,
+            "new_balance": row[0], "new_coins": row[1]
+        })
+    return await winter_router.winter_run_db(execute_db)
 
 
 # Прокрутка сим-карт: стоимость списывается и результат считается ТОЛЬКО на сервере.
@@ -4378,88 +4500,92 @@ async def api_roll_sim(request):
     if cost is None:
         return web.json_response({"error": "Неизвестная категория"}, status=400)
 
-    conn = get_db()
-    cursor = conn.cursor()
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
 
-    # Подбираем номер, которого ещё нет ни у кого в игре
-    number = None
-    for _ in range(20):
-        cand = generate_sim_number(category)
-        if not sim_number_taken(cursor, cand, user_id):
-            number = cand
-            break
-    if number is None:
+        # Подбираем номер, которого ещё нет ни у кого в игре
+        number = None
+        for _ in range(20):
+            cand = generate_sim_number(category)
+            if not sim_number_taken(cursor, cand, user_id):
+                number = cand
+                break
+        if number is None:
+            conn.close()
+            return web.json_response({"error": "Не удалось подобрать свободный номер — попробуйте ещё раз"}, status=400)
+
+        # Один запрос вместо четырёх: проверка телефона + атомарное списание +
+        # запись прокрутки + новый баланс. Меньше круговых обменов — меньше задержка.
+        cursor.execute("""
+            WITH ded AS (
+                UPDATE users SET balance = balance - %s
+                WHERE user_id = %s AND balance >= %s AND COALESCE(has_phone, 0) = 1
+                RETURNING balance
+            ), ins AS (
+                INSERT INTO pending_sims (user_id, number, category, price, created_at)
+                SELECT %s, %s, %s, %s, %s FROM ded
+                ON CONFLICT (user_id) DO UPDATE SET
+                    number = EXCLUDED.number, category = EXCLUDED.category,
+                    price = EXCLUDED.price, created_at = EXCLUDED.created_at
+                RETURNING 1
+            )
+            SELECT (SELECT balance FROM ded), (SELECT COUNT(*) FROM ins)
+        """, (cost, user_id, cost, user_id, number, category, cost, time.time()))
+        row = cursor.fetchone()
+        if not row or row[1] == 0:
+            # Отказ — уточняем причину (только в редком случае ошибки)
+            cursor.execute("SELECT COALESCE(has_phone, 0), COALESCE(balance, 0) FROM users WHERE user_id = %s", (user_id,))
+            diag = cursor.fetchone()
+            conn.rollback()
+            conn.close()
+            if not diag:
+                return web.json_response({"error": "Пользователь не найден"}, status=400)
+            if not diag[0]:
+                return web.json_response({"error": "Сначала купите телефон!"}, status=400)
+            return web.json_response({"error": "Недостаточно средств для прокрутки!"}, status=400)
+
+        new_balance = row[0]
+        bp_bump(cursor, user_id, "roll_sim", 1)
+        conn.commit()
         conn.close()
-        return web.json_response({"error": "Не удалось подобрать свободный номер — попробуйте ещё раз"}, status=400)
 
-    # Один запрос вместо четырёх: проверка телефона + атомарное списание +
-    # запись прокрутки + новый баланс. Меньше круговых обменов — меньше задержка.
-    cursor.execute("""
-        WITH ded AS (
-            UPDATE users SET balance = balance - %s
-            WHERE user_id = %s AND balance >= %s AND COALESCE(has_phone, 0) = 1
-            RETURNING balance
-        ), ins AS (
-            INSERT INTO pending_sims (user_id, number, category, price, created_at)
-            SELECT %s, %s, %s, %s, %s FROM ded
-            ON CONFLICT (user_id) DO UPDATE SET
-                number = EXCLUDED.number, category = EXCLUDED.category,
-                price = EXCLUDED.price, created_at = EXCLUDED.created_at
-            RETURNING 1
-        )
-        SELECT (SELECT balance FROM ded), (SELECT COUNT(*) FROM ins)
-    """, (cost, user_id, cost, user_id, number, category, cost, time.time()))
-    row = cursor.fetchone()
-    if not row or row[1] == 0:
-        # Отказ — уточняем причину (только в редком случае ошибки)
-        cursor.execute("SELECT COALESCE(has_phone, 0), COALESCE(balance, 0) FROM users WHERE user_id = %s", (user_id,))
-        diag = cursor.fetchone()
-        conn.rollback()
-        conn.close()
-        if not diag:
-            return web.json_response({"error": "Пользователь не найден"}, status=400)
-        if not diag[0]:
-            return web.json_response({"error": "Сначала купите телефон!"}, status=400)
-        return web.json_response({"error": "Недостаточно средств для прокрутки!"}, status=400)
-
-    new_balance = row[0]
-    bp_bump(cursor, user_id, "roll_sim", 1)
-    conn.commit()
-    conn.close()
-
-    return web.json_response({
-        "success": True, "number": number, "category": category,
-        "coins": SIM_COIN_REWARDS[category], "balance": new_balance})
+        return web.json_response({
+            "success": True, "number": number, "category": category,
+            "coins": SIM_COIN_REWARDS[category], "balance": new_balance})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_buy_phone(request):
     data = await request.json()
     user_id = api_uid(request)
     cost = 2500000
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT has_phone FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    if not row:
-        conn.close()
-        return web.json_response({"error": "Пользователь не найден"}, status=400)
-    if row[0]:
-        conn.close()
-        return web.json_response({"error": "У вас уже есть телефон!"}, status=400)
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT has_phone FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        if not row:
+            conn.close()
+            return web.json_response({"error": "Пользователь не найден"}, status=400)
+        if row[0]:
+            conn.close()
+            return web.json_response({"error": "У вас уже есть телефон!"}, status=400)
 
-    # Атомарное списание стоимости телефона
-    cursor.execute("UPDATE users SET balance = balance - %s, has_phone = 1 WHERE user_id = %s AND balance >= %s",
-                   (cost, user_id, cost))
-    if cursor.rowcount == 0:
-        conn.rollback()
-        conn.close()
-        return web.json_response({"error": "Недостаточно средств"}, status=400)
+        # Атомарное списание стоимости телефона
+        cursor.execute("UPDATE users SET balance = balance - %s, has_phone = 1 WHERE user_id = %s AND balance >= %s",
+                       (cost, user_id, cost))
+        if cursor.rowcount == 0:
+            conn.rollback()
+            conn.close()
+            return web.json_response({"error": "Недостаточно средств"}, status=400)
 
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-    new_balance = cursor.fetchone()[0]
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True, "new_balance": new_balance})
+        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
+        new_balance = cursor.fetchone()[0]
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True, "new_balance": new_balance})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_get_sims(request):
     user_id = api_uid(request)
@@ -4483,47 +4609,49 @@ async def api_save_sim(request):
         return web.json_response({"error": "Некорректные данные"}, status=400)
     user_id = api_uid(request)
 
-    conn = get_db()
-    cursor = conn.cursor()
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
 
-    # Номер генерировал сервер при прокрутке — данные клиента игнорируем
-    cursor.execute("SELECT number, category, price FROM pending_sims WHERE user_id = %s", (user_id,))
-    pending = cursor.fetchone()
-    if not pending:
+        # Номер генерировал сервер при прокрутке — данные клиента игнорируем
+        cursor.execute("SELECT number, category, price FROM pending_sims WHERE user_id = %s", (user_id,))
+        pending = cursor.fetchone()
+        if not pending:
+            conn.close()
+            return web.json_response({"error": "Нет свежей прокрутки — сначала крутаните номер!"}, status=400)
+        number, category, price = pending
+        earned_coins = SIM_COIN_REWARDS.get(category, 1)
+
+        cursor.execute("SELECT 1 FROM user_sims WHERE number = %s", (number,))
+        if cursor.fetchone():
+            conn.close()
+            return web.json_response({"error": "Этот номер уже занят!"}, status=400)
+
+        cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
+        if cursor.fetchone()[0] >= 5:
+            conn.close()
+            return web.json_response({"error": "Лимит номеров (максимум 5)"}, status=400)
+
+        # Уникальный индекс в базе не даст создать дубликат даже при гонке
+        try:
+            cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", 
+                           (user_id, number, earned_coins, category))
+        except psycopg2.IntegrityError:
+            conn.rollback()
+            conn.close()
+            return web.json_response({"error": "Этот номер уже занят!"}, status=400)
+        cursor.execute("DELETE FROM pending_sims WHERE user_id = %s", (user_id,))
+
+        extra = {"first_sim"}
+        if category == "legendary":
+            extra.add("sim_legend")
+        check_achievements(cursor, user_id, extra)
+
+        conn.commit()
         conn.close()
-        return web.json_response({"error": "Нет свежей прокрутки — сначала крутаните номер!"}, status=400)
-    number, category, price = pending
-    earned_coins = SIM_COIN_REWARDS.get(category, 1)
 
-    cursor.execute("SELECT 1 FROM user_sims WHERE number = %s", (number,))
-    if cursor.fetchone():
-        conn.close()
-        return web.json_response({"error": "Этот номер уже занят!"}, status=400)
-
-    cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
-    if cursor.fetchone()[0] >= 5:
-        conn.close()
-        return web.json_response({"error": "Лимит номеров (максимум 5)"}, status=400)
-
-    # Уникальный индекс в базе не даст создать дубликат даже при гонке
-    try:
-        cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", 
-                       (user_id, number, earned_coins, category))
-    except psycopg2.IntegrityError:
-        conn.rollback()
-        conn.close()
-        return web.json_response({"error": "Этот номер уже занят!"}, status=400)
-    cursor.execute("DELETE FROM pending_sims WHERE user_id = %s", (user_id,))
-
-    extra = {"first_sim"}
-    if category == "legendary":
-        extra.add("sim_legend")
-    check_achievements(cursor, user_id, extra)
-
-    conn.commit()
-    conn.close()
-
-    return web.json_response({"success": True, "earned_coins": earned_coins})
+        return web.json_response({"success": True, "earned_coins": earned_coins})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_sell_sim(request):
     try:
@@ -4532,61 +4660,65 @@ async def api_sell_sim(request):
         return web.json_response({"error": "Некорректные данные"}, status=400)
     user_id = api_uid(request)
 
-    conn = get_db()
-    cursor = conn.cursor()
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
 
-    # Категория берётся из ПОСЛЕДНЕЙ ПРОКРУТКИ на сервере, не из тела запроса
-    cursor.execute("SELECT category FROM pending_sims WHERE user_id = %s", (user_id,))
-    pending = cursor.fetchone()
-    if not pending:
+        # Категория берётся из ПОСЛЕДНЕЙ ПРОКРУТКИ на сервере, не из тела запроса
+        cursor.execute("SELECT category FROM pending_sims WHERE user_id = %s", (user_id,))
+        pending = cursor.fetchone()
+        if not pending:
+            conn.close()
+            return web.json_response({"error": "Нет свежей прокрутки — сначала крутаните номер!"}, status=400)
+        earned_coins = SIM_COIN_REWARDS.get(pending[0], 1)
+
+        cursor.execute("DELETE FROM pending_sims WHERE user_id = %s", (user_id,))
+        if cursor.rowcount == 0:
+            conn.rollback()
+            conn.close()
+            return web.json_response({"error": "Номер уже обработан"}, status=400)
+
+        cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (earned_coins, user_id))
+        cursor.execute("SELECT coins FROM users WHERE user_id = %s", (user_id,))
+        new_coins = cursor.fetchone()[0]
+        conn.commit()
         conn.close()
-        return web.json_response({"error": "Нет свежей прокрутки — сначала крутаните номер!"}, status=400)
-    earned_coins = SIM_COIN_REWARDS.get(pending[0], 1)
-
-    cursor.execute("DELETE FROM pending_sims WHERE user_id = %s", (user_id,))
-    if cursor.rowcount == 0:
-        conn.rollback()
-        conn.close()
-        return web.json_response({"error": "Номер уже обработан"}, status=400)
-
-    cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (earned_coins, user_id))
-    cursor.execute("SELECT coins FROM users WHERE user_id = %s", (user_id,))
-    new_coins = cursor.fetchone()[0]
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True, "new_coins": new_coins, "earned_coins": earned_coins})
+        return web.json_response({"success": True, "new_coins": new_coins, "earned_coins": earned_coins})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_exchange_sim_coins(request):
     data = await request.json()
     user_id = api_uid(request)
     sim_id = data.get("sim_id")
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT category FROM user_sims WHERE id = %s AND user_id = %s FOR UPDATE", (sim_id, user_id))
-    sim = cursor.fetchone()
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT category FROM user_sims WHERE id = %s AND user_id = %s FOR UPDATE", (sim_id, user_id))
+        sim = cursor.fetchone()
     
-    if not sim:
+        if not sim:
+            conn.close()
+            return web.json_response({"error": "Сим-карта не найдена"}, status=400)
+    
+        category = sim[0]
+        coin_rewards = {
+            "common": 1,
+            "rare": 10,
+            "epic": 50,
+            "legendary": 400
+        }
+        earned_coins = coin_rewards.get(category, 1)
+
+        cursor.execute("DELETE FROM user_sims WHERE id = %s", (sim_id,))
+        cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (earned_coins, user_id))
+        cursor.execute("SELECT coins FROM users WHERE user_id = %s", (user_id,))
+        new_coins = cursor.fetchone()[0]
+
+        conn.commit()
         conn.close()
-        return web.json_response({"error": "Сим-карта не найдена"}, status=400)
-    
-    category = sim[0]
-    coin_rewards = {
-        "common": 1,
-        "rare": 10,
-        "epic": 50,
-        "legendary": 400
-    }
-    earned_coins = coin_rewards.get(category, 1)
-
-    cursor.execute("DELETE FROM user_sims WHERE id = %s", (sim_id,))
-    cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (earned_coins, user_id))
-    cursor.execute("SELECT coins FROM users WHERE user_id = %s", (user_id,))
-    new_coins = cursor.fetchone()[0]
-
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True, "new_coins": new_coins, "added_coins": earned_coins})
+        return web.json_response({"success": True, "new_coins": new_coins, "added_coins": earned_coins})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_market_get_listings(request):
     try:
@@ -4628,74 +4760,81 @@ async def api_market_list_sim(request):
     if price <= 0:
         return web.json_response({"error": "Неверная цена"}, status=400)
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT number, price, category FROM user_sims WHERE id = %s AND user_id = %s FOR UPDATE", (sim_id, user_id))
-    sim = cursor.fetchone()
-    if not sim:
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT number, price, category FROM user_sims WHERE id = %s AND user_id = %s FOR UPDATE", (sim_id, user_id))
+        sim = cursor.fetchone()
+        if not sim:
+            conn.close()
+            return web.json_response({"error": "Сим-карта не найдена в инвентаре"}, status=400)
+
+        number, orig_price, category = sim[0], sim[1], sim[2]
+        cursor.execute("SELECT custom_name, username FROM users WHERE user_id = %s", (user_id,))
+        u = cursor.fetchone()
+        seller_name = u[0] if u and u[0] else (u[1] if u and u[1] else "Игрок")
+
+        cursor.execute("DELETE FROM user_sims WHERE id = %s", (sim_id,))
+        cursor.execute(
+            "INSERT INTO market_sims (seller_id, seller_name, sim_id, number, price, original_price, category) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (user_id, seller_name, sim_id, number, price, orig_price, category)
+        )
+        conn.commit()
         conn.close()
-        return web.json_response({"error": "Сим-карта не найдена в инвентаре"}, status=400)
-
-    number, orig_price, category = sim[0], sim[1], sim[2]
-    cursor.execute("SELECT custom_name, username FROM users WHERE user_id = %s", (user_id,))
-    u = cursor.fetchone()
-    seller_name = u[0] if u and u[0] else (u[1] if u and u[1] else "Игрок")
-
-    cursor.execute("DELETE FROM user_sims WHERE id = %s", (sim_id,))
-    cursor.execute(
-        "INSERT INTO market_sims (seller_id, seller_name, sim_id, number, price, original_price, category) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-        (user_id, seller_name, sim_id, number, price, orig_price, category)
-    )
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True})
+        return web.json_response({"success": True})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_market_buy_sim(request):
     data = await request.json()
     user_id = api_uid(request)
     listing_id = data.get("listing_id")
 
-    conn = get_db()
-    cursor = conn.cursor()
-    # FOR UPDATE блокирует лот до конца транзакции — параллельные покупатели получат «Лот не найден»
-    cursor.execute("SELECT seller_id, sim_id, number, price, category FROM market_sims WHERE id = %s FOR UPDATE", (listing_id,))
-    listing = cursor.fetchone()
-    if not listing:
-        conn.close()
-        return web.json_response({"error": "Лот не найден или уже куплен"}, status=400)
+    def purchase():
+        conn = get_db()
+        cursor = conn.cursor()
+        # FOR UPDATE блокирует лот до конца транзакции — параллельные покупатели получат «Лот не найден»
+        cursor.execute("SELECT seller_id, sim_id, number, price, category FROM market_sims WHERE id = %s FOR UPDATE", (listing_id,))
+        listing = cursor.fetchone()
+        if not listing:
+            conn.close()
+            return web.json_response({"error": "Лот не найден или уже куплен"}, status=400)
 
-    seller_id, sim_id, number, price, category = listing
-    if seller_id == user_id:
-        conn.close()
-        return web.json_response({"error": "Нельзя купить свою собственную сим-карту"}, status=400)
+        seller_id, sim_id, number, price, category = listing
+        if seller_id == user_id:
+            conn.close()
+            return web.json_response({"error": "Нельзя купить свою собственную сим-карту"}, status=400)
 
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-    buyer_row = cursor.fetchone()
-    if not buyer_row or buyer_row[0] < price:
-        conn.close()
-        return web.json_response({"error": "Недостаточно средств для покупки"}, status=400)
+        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        buyer_row = cursor.fetchone()
+        if not buyer_row or buyer_row[0] < price:
+            conn.close()
+            return web.json_response({"error": "Недостаточно средств для покупки"}, status=400)
 
-    cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
-    if cursor.fetchone()[0] >= 5:
-        conn.close()
-        return web.json_response({"error": "В вашем инвентаре нет свободного места (максимум 5 сим-карт)"}, status=400)
+        cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
+        if cursor.fetchone()[0] >= 5:
+            conn.close()
+            return web.json_response({"error": "В вашем инвентаре нет свободного места (максимум 5 сим-карт)"}, status=400)
 
-    cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (price, user_id, price))
-    if cursor.rowcount == 0:
-        conn.rollback()
-        conn.close()
-        return web.json_response({"error": "Недостаточно средств для покупки"}, status=400)
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (price, seller_id))
-    cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", (user_id, number, price, category))
-    cursor.execute("DELETE FROM market_sims WHERE id = %s", (listing_id,))
+        cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (price, user_id, price))
+        if cursor.rowcount == 0:
+            conn.rollback()
+            conn.close()
+            return web.json_response({"error": "Недостаточно средств для покупки"}, status=400)
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (price, seller_id))
+        cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", (user_id, number, price, category))
+        cursor.execute("DELETE FROM market_sims WHERE id = %s", (listing_id,))
     
-    cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-    new_balance = cursor.fetchone()[0]
+        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
+        new_balance = cursor.fetchone()[0]
 
-    check_achievements(cursor, user_id, {"market_buy"})
-    bp_bump(cursor, user_id, "market_buy", 1)
-    conn.commit()
-    conn.close()
+        check_achievements(cursor, user_id, {"market_buy"})
+        bp_bump(cursor, user_id, "market_buy", 1)
+        conn.commit()
+        conn.close()
+        return seller_id, number, price, new_balance
+    result = await winter_router.winter_run_db(purchase)
+    if isinstance(result, web.Response):return result
+    seller_id, number, price, new_balance = result
     try:
         await bot.send_message(seller_id, f"✅ Вы успешно продали сим-карту {number} за {price:,} ¢.".replace(",", " "))
     except Exception as e:
@@ -4707,28 +4846,30 @@ async def api_market_cancel_sim(request):
     user_id = api_uid(request)
     listing_id = data.get("listing_id")
 
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT sim_id, number, price, original_price, category FROM market_sims WHERE id = %s AND seller_id = %s", (listing_id, user_id))
-    listing = cursor.fetchone()
-    if not listing:
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT sim_id, number, price, original_price, category FROM market_sims WHERE id = %s AND seller_id = %s", (listing_id, user_id))
+        listing = cursor.fetchone()
+        if not listing:
+            conn.close()
+            return web.json_response({"error": "Лот не найден"}, status=400)
+
+        sim_id, number, sale_price, orig_price, category = listing
+        cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
+        if cursor.fetchone()[0] >= 5:
+            conn.close()
+            return web.json_response({"error": "В инвентаре нет свободного места для возврата сим-карты"}, status=400)
+
+        if orig_price is None:
+            orig_price = sale_price
+
+        cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", (user_id, number, orig_price, category))
+        cursor.execute("DELETE FROM market_sims WHERE id = %s", (listing_id,))
+        conn.commit()
         conn.close()
-        return web.json_response({"error": "Лот не найден"}, status=400)
-
-    sim_id, number, sale_price, orig_price, category = listing
-    cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
-    if cursor.fetchone()[0] >= 5:
-        conn.close()
-        return web.json_response({"error": "В инвентаре нет свободного места для возврата сим-карты"}, status=400)
-
-    if orig_price is None:
-        orig_price = sale_price
-
-    cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", (user_id, number, orig_price, category))
-    cursor.execute("DELETE FROM market_sims WHERE id = %s", (listing_id,))
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True})
+        return web.json_response({"success": True})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_upgrader(request):
     # Reject old, cached Web App requests without touching balances or inventory.
@@ -4747,81 +4888,90 @@ async def api_crash_bet(request):
 
     if action=="start" and user_id not in ADMIN_IDS and not operations.allowed("casino"):
         return web.json_response({"error":operations.feature_notice("casino")},status=503,headers={"X-Game-Paused":"1"})
-    conn = get_db()
-    cursor = conn.cursor()
+    def play():
+        # Guard the in-memory round even if the client disconnects mid-write.
+        with load_guard.crash_locks[user_id % len(load_guard.crash_locks)]:
+            return play_locked()
 
-    if action == "start":
-        try:
-            bet = int(data.get("bet", 0))
-        except (TypeError, ValueError):
-            bet = 0
-        if bet <= 0:
-            conn.close()
-            return web.json_response({"error": "Неверная ставка"}, status=400)
+    def play_locked():
+        conn = get_db()
+        cursor = conn.cursor()
 
-        # Атомарное списание: баланс не уйдёт в минус при гонках
-        cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (bet, user_id, bet))
-        if cursor.rowcount == 0:
-            conn.rollback()
+        if action == "start":
+            try:
+                bet = int(data.get("bet", 0))
+            except (TypeError, ValueError):
+                bet = 0
+            if bet <= 0:
+                conn.close()
+                return web.json_response({"error": "Неверная ставка"}, status=400)
+
+            # Атомарное списание: баланс не уйдёт в минус при гонках
+            cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (bet, user_id, bet))
+            if cursor.rowcount == 0:
+                conn.rollback()
+                conn.close()
+                return web.json_response({"error": "Недостаточно средств"}, status=400)
+            cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
+            new_balance = cursor.fetchone()[0]
+            conn.commit()
             conn.close()
-            return web.json_response({"error": "Недостаточно средств"}, status=400)
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-        new_balance = cursor.fetchone()[0]
-        conn.commit()
+
+            r = random.random()
+            if r < 0.12:
+                crash_point = 1.00
+            else:
+                raw_val = random.random() ** 5
+                crash_point = round(1.01 + raw_val * 14.0, 2)
+                if crash_point > 15.0:
+                    crash_point = 15.0
+
+            ACTIVE_CRASH_ROUNDS[user_id] = {"bet": bet, "crash_point": crash_point}
+            return web.json_response({
+                "balance": new_balance,
+                "crash_point": crash_point
+            })
+
+        if action == "cashout":
+            rnd = ACTIVE_CRASH_ROUNDS.get(user_id)
+            if not rnd:
+                conn.close()
+                return web.json_response({"error": "Активной ставки нет"}, status=400)
+            try:
+                multiplier = float(data.get("multiplier", 1.0))
+            except (TypeError, ValueError):
+                multiplier = 0.0
+            # Сервер не выплатит больше точки крушения
+            if multiplier < 1.0 or multiplier > rnd["crash_point"] + 1e-9:
+                conn.close()
+                return web.json_response({"error": "Некорректный множитель"}, status=400)
+
+            win_amount = int(rnd["bet"] * multiplier)
+            cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (win_amount, user_id))
+            cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
+            row = cursor.fetchone()
+            conn.commit()
+            conn.close()
+            del ACTIVE_CRASH_ROUNDS[user_id]
+
+            return web.json_response({
+                "balance": row[0],
+                "win_amount": win_amount
+            })
+
+        if action == "crash":
+            # Игрок проиграл — раунд закрывается без выплаты
+            ACTIVE_CRASH_ROUNDS.pop(user_id, None)
+            conn.close()
+            return web.json_response({"success": True})
+
         conn.close()
+        return web.json_response({"error": "Неверное действие"}, status=400)
 
-        r = random.random()
-        if r < 0.12:
-            crash_point = 1.00
-        else:
-            raw_val = random.random() ** 5
-            crash_point = round(1.01 + raw_val * 14.0, 2)
-            if crash_point > 15.0:
-                crash_point = 15.0
+    # --- САЙТ ДЛЯ КРЕАТОРОВ (/creator): обнова, промо для кр, бан-лист ---
+    return await winter_router.winter_run_db(play)
 
-        ACTIVE_CRASH_ROUNDS[user_id] = {"bet": bet, "crash_point": crash_point}
-        return web.json_response({
-            "balance": new_balance,
-            "crash_point": crash_point
-        })
 
-    if action == "cashout":
-        rnd = ACTIVE_CRASH_ROUNDS.get(user_id)
-        if not rnd:
-            conn.close()
-            return web.json_response({"error": "Активной ставки нет"}, status=400)
-        try:
-            multiplier = float(data.get("multiplier", 1.0))
-        except (TypeError, ValueError):
-            multiplier = 0.0
-        # Сервер не выплатит больше точки крушения
-        if multiplier < 1.0 or multiplier > rnd["crash_point"] + 1e-9:
-            conn.close()
-            return web.json_response({"error": "Некорректный множитель"}, status=400)
-
-        win_amount = int(rnd["bet"] * multiplier)
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (win_amount, user_id))
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-        row = cursor.fetchone()
-        conn.commit()
-        conn.close()
-        del ACTIVE_CRASH_ROUNDS[user_id]
-
-        return web.json_response({
-            "balance": row[0],
-            "win_amount": win_amount
-        })
-
-    if action == "crash":
-        # Игрок проиграл — раунд закрывается без выплаты
-        ACTIVE_CRASH_ROUNDS.pop(user_id, None)
-        conn.close()
-        return web.json_response({"success": True})
-
-    conn.close()
-    return web.json_response({"error": "Неверное действие"}, status=400)
-
-# --- САЙТ ДЛЯ КРЕАТОРОВ (/creator): обнова, промо для кр, бан-лист ---
 async def creator_index_handler(request):
     resp = web.FileResponse("creator.html")
     resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
@@ -4840,15 +4990,17 @@ async def api_ideas_get(request):
     is_cr, is_adm = await _creator_access(user_id)
     if not is_cr:
         return web.json_response({"error": "Доступ только для креаторов"}, status=403)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT id, creator_name, title, body, status, created_at FROM update_ideas ORDER BY id DESC LIMIT 200")
-    ideas = [
-        {"id": r[0], "author": r[1], "title": r[2], "body": r[3], "status": r[4], "created_at": float(r[5] or 0)}
-        for r in cursor.fetchall()
-    ]
-    conn.close()
-    return web.json_response({"is_admin": is_adm, "ideas": ideas})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, creator_name, title, body, status, created_at FROM update_ideas ORDER BY id DESC LIMIT 200")
+        ideas = [
+            {"id": r[0], "author": r[1], "title": r[2], "body": r[3], "status": r[4], "created_at": float(r[5] or 0)}
+            for r in cursor.fetchall()
+        ]
+        conn.close()
+        return web.json_response({"is_admin": is_adm, "ideas": ideas})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_ideas_post(request):
     user_id = api_uid(request)
@@ -4863,20 +5015,22 @@ async def api_ideas_post(request):
     body = str(data.get("body", "")).strip()[:4000]
     if not title or not body:
         return web.json_response({"error": "Заполните название и идею"}, status=400)
-    conn = get_db()
-    cursor = conn.cursor()
-    uname = None
-    cursor.execute("SELECT username, custom_name FROM users WHERE user_id = %s", (user_id,))
-    row = cursor.fetchone()
-    if row:
-        uname = row[1] or ("@" + row[0] if row[0] else str(user_id))
-    cursor.execute(
-        "INSERT INTO update_ideas (creator_id, creator_name, title, body, status, created_at) VALUES (%s, %s, %s, %s, 'pending', %s)",
-        (user_id, uname, title, body, time.time())
-    )
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        uname = None
+        cursor.execute("SELECT username, custom_name FROM users WHERE user_id = %s", (user_id,))
+        row = cursor.fetchone()
+        if row:
+            uname = row[1] or ("@" + row[0] if row[0] else str(user_id))
+        cursor.execute(
+            "INSERT INTO update_ideas (creator_id, creator_name, title, body, status, created_at) VALUES (%s, %s, %s, %s, 'pending', %s)",
+            (user_id, uname, title, body, time.time())
+        )
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_idea_status(request):
     user_id = api_uid(request)
@@ -4890,30 +5044,22 @@ async def api_idea_status(request):
     status = data.get("status")
     if status not in ("approved", "rejected") or idea_id <= 0:
         return web.json_response({"error": "Некорректные данные"}, status=400)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT status, creator_id FROM update_ideas WHERE id = %s", (idea_id,))
-    row = cursor.fetchone()
-    if not row:
-        conn.close()
-        return web.json_response({"error": "Предложение не найдено"}, status=404)
-    prev_status, creator_id = row[0], row[1]
-    cursor.execute("UPDATE update_ideas SET status = %s WHERE id = %s", (status, idea_id))
-    conn.commit()
-    conn.close()
-
-    # Уведомляем креатора в боте. За одобрение — выплата 500кк (один раз).
+    def decide():
+        with tg.transaction(get_db) as c:
+            c.execute("SELECT status,creator_id FROM update_ideas WHERE id=%s FOR UPDATE",(idea_id,))
+            row=c.fetchone()
+            if not row:return None
+            c.execute("UPDATE update_ideas SET status=%s WHERE id=%s",(status,idea_id))
+            if row[1] and status=="approved" and row[0]!="approved":
+                c.execute("UPDATE users SET balance=coalesce(balance,0)+500000000 WHERE user_id=%s",(row[1],))
+            return row
+    result=await load_guard.db.run(decide)
+    if result is None:
+        return web.json_response({"error":"Предложение не найдено"},status=404)
+    prev_status,creator_id=result
     if creator_id:
         try:
-            if status == "approved" and prev_status != "approved":
-                conn2 = get_db()
-                cur2 = conn2.cursor()
-                cur2.execute(
-                    "UPDATE users SET balance = COALESCE(balance, 0) + 500000000 WHERE user_id = %s",
-                    (creator_id,)
-                )
-                conn2.commit()
-                conn2.close()
+            if status=="approved" and prev_status!="approved":
                 await bot.send_message(
                     creator_id,
                     "✅ Вы получили 500кк за хорошую идею для обновы!"
@@ -4938,12 +5084,14 @@ async def api_idea_delete(request):
     idea_id = int(data.get("id", 0) or 0)
     if idea_id <= 0:
         return web.json_response({"error": "Некорректные данные"}, status=400)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM update_ideas WHERE id = %s", (idea_id,))
-    conn.commit()
-    conn.close()
-    return web.json_response({"success": True})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM update_ideas WHERE id = %s", (idea_id,))
+        conn.commit()
+        conn.close()
+        return web.json_response({"success": True})
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_creator_promo(request):
     user_id = api_uid(request)
@@ -4957,23 +5105,30 @@ async def api_creator_promo(request):
     code = str(data.get("code", "")).strip().upper()
     if not code:
         return web.json_response({"success": False, "message": "❌ Введите промокод"})
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT 1 FROM creator_promo_used WHERE user_id = %s AND code = %s", (user_id, code))
-    if cursor.fetchone():
-        conn.commit(); conn.close()
-        return web.json_response({"success": False, "message": "❌ Вы уже вводили этот промокод"})
-    cursor.execute("SELECT reward, activations_left FROM creator_promo_codes WHERE code = %s", (code,))
-    promo = cursor.fetchone()
-    if not promo or promo[1] <= 0:
-        conn.commit(); conn.close()
-        return web.json_response({"success": False, "message": "❌ Этого промокода еще никто не создал"})
-    reward = promo[0]
-    cursor.execute("INSERT INTO creator_promo_used (user_id, code) VALUES (%s, %s)", (user_id, code))
-    cursor.execute("UPDATE creator_promo_codes SET activations_left = activations_left - 1 WHERE code = %s", (code,))
-    cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
-    conn.commit()
-    conn.close()
+    def redeem():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT 1 FROM creator_promo_used WHERE user_id = %s AND code = %s", (user_id, code))
+        if cursor.fetchone():
+            conn.commit(); conn.close()
+            return web.json_response({"success": False, "message": "❌ Вы уже вводили этот промокод"})
+        cursor.execute("SELECT reward, activations_left FROM creator_promo_codes WHERE code = %s FOR UPDATE", (code,))
+        promo = cursor.fetchone()
+        if not promo or promo[1] <= 0:
+            conn.commit(); conn.close()
+            return web.json_response({"success": False, "message": "❌ Этого промокода еще никто не создал"})
+        reward = promo[0]
+        cursor.execute("INSERT INTO creator_promo_used (user_id, code) VALUES (%s, %s) ON CONFLICT DO NOTHING", (user_id, code))
+        if not cursor.rowcount:
+            conn.close()
+            return web.json_response({"success":False,"message":"❌ Вы уже вводили этот промокод"})
+        cursor.execute("UPDATE creator_promo_codes SET activations_left = activations_left - 1 WHERE code = %s", (code,))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
+        conn.commit()
+        conn.close()
+        return reward
+    reward=await load_guard.db.run(redeem)
+    if isinstance(reward,web.Response):return reward
     try:
         await bot.send_message(
             user_id,
@@ -4988,12 +5143,14 @@ async def api_banlist_get(request):
     is_cr, _ = await _creator_access(user_id)
     if not is_cr:
         return web.json_response({"error": "Доступ только для креаторов"}, status=403)
-    conn = get_db()
-    cursor = conn.cursor()
-    cursor.execute("SELECT username, user_id FROM users WHERE banned = 1 ORDER BY user_id DESC LIMIT 100")
-    banned = [{"username": r[0], "user_id": r[1]} for r in cursor.fetchall()]
-    conn.close()
-    return web.json_response({"is_admin": user_id in ADMIN_IDS, "banned": banned})
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        cursor.execute("SELECT username, user_id FROM users WHERE banned = 1 ORDER BY user_id DESC LIMIT 100")
+        banned = [{"username": r[0], "user_id": r[1]} for r in cursor.fetchall()]
+        conn.close()
+        return web.json_response({"is_admin": user_id in ADMIN_IDS, "banned": banned})
+    return await winter_router.winter_run_db(execute_db)
 
 # --- БИТВЫ КЕЙСОВ (WebApp) ---
 BATTLE_CASES = {
@@ -5080,34 +5237,36 @@ async def api_battle_create(request):
     if any(cid not in BATTLE_CASES for cid in case_ids):
         return web.json_response({"error": "Такой кейс нельзя использовать в битве"}, status=400)
     total = sum(BATTLE_CASES[c]["price"] for c in case_ids)
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-        row = cursor.fetchone()
-        if not row or row[0] < total:
-            return web.json_response({"error": "Недостаточно средств для создания битвы"}, status=400)
-        cursor.execute(
-            "UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s",
-            (total, user_id, total)
-        )
-        if cursor.rowcount == 0:
-            return web.json_response({"error": "Недостаточно средств"}, status=400)
-        cname = _battle_player_name(cursor, user_id)
-        cursor.execute(
-            "INSERT INTO case_battles (creator_id, creator_name, cases, status, created_at) "
-            "VALUES (%s, %s, %s, 'open', %s) RETURNING id",
-            (user_id, cname, json.dumps(case_ids), time.time())
-        )
-        bid = cursor.fetchone()[0]
-        conn.commit()
-        return web.json_response({"success": True, "battle_id": bid, "total": total})
-    except Exception as e:
-        conn.rollback()
-        print(f"[battles] Ошибка создания: {e!r}")
-        return web.json_response({"error": "Ошибка создания битвы"}, status=500)
-    finally:
-        conn.close()
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
+            cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            row = cursor.fetchone()
+            if not row or row[0] < total:
+                return web.json_response({"error": "Недостаточно средств для создания битвы"}, status=400)
+            cursor.execute(
+                "UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s",
+                (total, user_id, total)
+            )
+            if cursor.rowcount == 0:
+                return web.json_response({"error": "Недостаточно средств"}, status=400)
+            cname = _battle_player_name(cursor, user_id)
+            cursor.execute(
+                "INSERT INTO case_battles (creator_id, creator_name, cases, status, created_at) "
+                "VALUES (%s, %s, %s, 'open', %s) RETURNING id",
+                (user_id, cname, json.dumps(case_ids), time.time())
+            )
+            bid = cursor.fetchone()[0]
+            conn.commit()
+            return web.json_response({"success": True, "battle_id": bid, "total": total})
+        except Exception as e:
+            conn.rollback()
+            print(f"[battles] Ошибка создания: {e!r}")
+            return web.json_response({"error": "Ошибка создания битвы"}, status=500)
+        finally:
+            conn.close()
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_battle_join(request):
     user_id = api_uid(request)
@@ -5119,70 +5278,72 @@ async def api_battle_join(request):
         return web.json_response({"error": "Некорректные данные"}, status=400)
     if bid <= 0:
         return web.json_response({"error": "Некорректные данные"}, status=400)
-    conn = get_db()
-    cursor = conn.cursor()
-    try:
-        cursor.execute(
-            "SELECT creator_id, cases, status FROM case_battles WHERE id = %s FOR UPDATE", (bid,))
-        row = cursor.fetchone()
-        if not row or row[2] != "open":
-            return web.json_response({"error": "Битва не найдена или уже началась"}, status=400)
-        creator_id, case_ids = row[0], json.loads(row[1] or "[]")
-        total = sum(BATTLE_CASES[c]["price"] for c in case_ids if c in BATTLE_CASES)
-        if not with_bot:
-            if user_id == creator_id:
-                return web.json_response({"error": "Нельзя войти в свою битву"}, status=400)
-            cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-            b = cursor.fetchone()
-            if not b or b[0] < total:
-                return web.json_response({"error": "Недостаточно средств для входа в битву"}, status=400)
+    def execute_db():
+        conn = get_db()
+        cursor = conn.cursor()
+        try:
             cursor.execute(
-                "UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s",
-                (total, user_id, total)
+                "SELECT creator_id, cases, status FROM case_battles WHERE id = %s FOR UPDATE", (bid,))
+            row = cursor.fetchone()
+            if not row or row[2] != "open":
+                return web.json_response({"error": "Битва не найдена или уже началась"}, status=400)
+            creator_id, case_ids = row[0], json.loads(row[1] or "[]")
+            total = sum(BATTLE_CASES[c]["price"] for c in case_ids if c in BATTLE_CASES)
+            if not with_bot:
+                if user_id == creator_id:
+                    return web.json_response({"error": "Нельзя войти в свою битву"}, status=400)
+                cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+                b = cursor.fetchone()
+                if not b or b[0] < total:
+                    return web.json_response({"error": "Недостаточно средств для входа в битву"}, status=400)
+                cursor.execute(
+                    "UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s",
+                    (total, user_id, total)
+                )
+                if cursor.rowcount == 0:
+                    return web.json_response({"error": "Недостаточно средств"}, status=400)
+                opponent_id = user_id
+                oname = _battle_player_name(cursor, user_id)
+            else:
+                if user_id != creator_id:
+                    return web.json_response({"error": "Только создатель может играть с ботом"}, status=400)
+                opponent_id = None
+                oname = "🤖 Бот"
+            # Прокрутка обеих сторон одновременно
+            creator_items, creator_total = _battle_roll(case_ids)
+            opp_items, opp_total = _battle_roll(case_ids)
+            # У кого суммарно дороже — тот забирает все предметы. Ничья — за создателем.
+            if creator_total >= opp_total:
+                winner_id = creator_id
+            else:
+                winner_id = opponent_id
+            if winner_id:
+                for it in creator_items + opp_items:
+                    if it["name"]:
+                        cursor.execute(
+                            "INSERT INTO user_inventory (user_id, item_name, price, sold, item_type) "
+                            "VALUES (%s, %s, %s, 0, 'normal')",
+                            (winner_id, it["name"], it["price"])
+                        )
+            # Статус «playing»: битва доступна для просмотра только пока крутится анимация
+            play_duration = len(case_ids) * 3.0 + 2.0
+            cursor.execute(
+                "UPDATE case_battles SET opponent_id=%s, opponent_name=%s, vs_bot=%s, status='playing', "
+                "creator_items=%s, opp_items=%s, creator_total=%s, opp_total=%s, winner_id=%s, finished_at=%s "
+                "WHERE id=%s",
+                (opponent_id, oname, 1 if with_bot else 0,
+                 json.dumps(creator_items), json.dumps(opp_items),
+                 creator_total, opp_total, winner_id, time.time() + play_duration, bid)
             )
-            if cursor.rowcount == 0:
-                return web.json_response({"error": "Недостаточно средств"}, status=400)
-            opponent_id = user_id
-            oname = _battle_player_name(cursor, user_id)
-        else:
-            if user_id != creator_id:
-                return web.json_response({"error": "Только создатель может играть с ботом"}, status=400)
-            opponent_id = None
-            oname = "🤖 Бот"
-        # Прокрутка обеих сторон одновременно
-        creator_items, creator_total = _battle_roll(case_ids)
-        opp_items, opp_total = _battle_roll(case_ids)
-        # У кого суммарно дороже — тот забирает все предметы. Ничья — за создателем.
-        if creator_total >= opp_total:
-            winner_id = creator_id
-        else:
-            winner_id = opponent_id
-        if winner_id:
-            for it in creator_items + opp_items:
-                if it["name"]:
-                    cursor.execute(
-                        "INSERT INTO user_inventory (user_id, item_name, price, sold, item_type) "
-                        "VALUES (%s, %s, %s, 0, 'normal')",
-                        (winner_id, it["name"], it["price"])
-                    )
-        # Статус «playing»: битва доступна для просмотра только пока крутится анимация
-        play_duration = len(case_ids) * 3.0 + 2.0
-        cursor.execute(
-            "UPDATE case_battles SET opponent_id=%s, opponent_name=%s, vs_bot=%s, status='playing', "
-            "creator_items=%s, opp_items=%s, creator_total=%s, opp_total=%s, winner_id=%s, finished_at=%s "
-            "WHERE id=%s",
-            (opponent_id, oname, 1 if with_bot else 0,
-             json.dumps(creator_items), json.dumps(opp_items),
-             creator_total, opp_total, winner_id, time.time() + play_duration, bid)
-        )
-        conn.commit()
-        return web.json_response({"success": True})
-    except Exception as e:
-        conn.rollback()
-        print(f"[battles] Ошибка входа: {e!r}")
-        return web.json_response({"error": "Ошибка входа в битву"}, status=500)
-    finally:
-        conn.close()
+            conn.commit()
+            return web.json_response({"success": True})
+        except Exception as e:
+            conn.rollback()
+            print(f"[battles] Ошибка входа: {e!r}")
+            return web.json_response({"error": "Ошибка входа в битву"}, status=500)
+        finally:
+            conn.close()
+    return await winter_router.winter_run_db(execute_db)
 
 async def api_battle_state(request):
     try:
@@ -5231,7 +5392,7 @@ def account_blocked(uid):
 @router.callback_query.middleware()
 async def legacy_access(handler,event,data):
     uid=event.from_user.id
-    if uid not in ADMIN_IDS and await asyncio.to_thread(account_blocked,uid):
+    if uid not in ADMIN_IDS and await winter_router.winter_run_db(account_blocked,uid):
         return await event.answer("🔒 Доступ к игре ограничен.",show_alert=True)
     return await handler(event,data)
 
@@ -5240,10 +5401,10 @@ async def legacy_access(handler,event,data):
 async def legacy_web_access(request,handler):
     # New NFT and community routes already call winter_allowed.
     if request.path.startswith("/api/") and request.path not in (
-        "/api/winter","/api/nft-market","/api/community","/api/hub","/api/music_state"
+        "/api/winter","/api/nft-market","/api/community","/api/hub","/api/music_state","/api/player-tools"
     ):
         uid=operation_context.get()[0]
-        if uid not in ADMIN_IDS and await asyncio.to_thread(account_blocked,uid):
+        if uid not in ADMIN_IDS and await winter_router.winter_run_db(account_blocked,uid):
             return web.json_response({"error":"Доступ к игре ограничен."},status=403)
     return await handler(request)
 
@@ -5370,6 +5531,7 @@ async def company_accrual_loop():
         await asyncio.sleep(1)
 
 async def dashboard_sample_loop():
+    load_guard.background.set(True)
     while True:
         try:
             await winter_router.winter_run_db(dashboard.initialize)
@@ -5381,6 +5543,7 @@ async def dashboard_sample_loop():
             await asyncio.sleep(60)
 
 async def community_delivery_loop():
+    load_guard.background.set(True)
     released=False
     while True:
         try:
@@ -5403,6 +5566,7 @@ async def community_delivery_loop():
         await asyncio.sleep(60)
 
 async def rarity_snapshot_loop():
+    load_guard.background.set(True)
     while True:
         try:
             await winter_router.winter_run_db(winter_router.winter_initialize)
@@ -5413,6 +5577,7 @@ async def rarity_snapshot_loop():
             await asyncio.sleep(60)
 
 async def operations_loop():
+    load_guard.background.set(True)
     while True:
         try:
             await winter_router.winter_run_db(dashboard.initialize)
@@ -5428,6 +5593,8 @@ async def operational_alert_loop():
     last=0
     while True:
         await asyncio.sleep(60)
+        if load_guard.db.waiting >= 8 and operations.cached["alerts"]:
+            ops_monitor.error("queue","HighLoad")
         snapshot=ops_monitor.snapshot()
         if not operations.cached["alerts"]:
             last=snapshot["errors"]
@@ -5511,6 +5678,7 @@ def install_game_handlers():
             raise
 
     async def performance_guard(handler,event,data):
+        load_guard.sample()
         started=time.monotonic();ok=False
         try:
             result=await handler(event,data)
@@ -5585,7 +5753,7 @@ async def main():
     install_game_handlers()
     db_ready.set()
     logging.getLogger("aiogram.dispatcher").setLevel(logging.INFO)
-    logging.warning("Flipe database and Telegram ready")
+    print("Flipe database and Telegram ready", flush=True)
     from aiogram.types import MenuButtonWebApp, WebAppInfo
     # Меняем версию URL, чтобы Telegram принудительно перекачивал WebApp при деплое
     web_app_url = WEB_ORIGIN + "/?v=" + str(int(time.time()))
@@ -5604,7 +5772,7 @@ async def main():
         menu_update(),
         tg.delivery(get_db,bot),
         control.monitor(get_db,operations,ADMIN_IDS),
-        dp.start_polling(bot),
+        dp.start_polling(bot, tasks_concurrency_limit=96),
         company_accrual_loop(),
         dashboard_sample_loop(),
         community_delivery_loop(),

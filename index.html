@@ -1151,7 +1151,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
             loadBattlesList();
             clearInterval(battleListTimer);
             battleListTimer = setInterval(() => {
-                if (document.getElementById('view-battles').classList.contains('active')) loadBattlesList(true);
+                if (!document.hidden && document.getElementById('view-battles').classList.contains('active')) loadBattlesList(true);
             }, 4000);
         }
 
@@ -1356,6 +1356,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 }
                 clearInterval(battlePollTimer);
                 battlePollTimer = setInterval(async () => {
+                    if(document.hidden)return;
                     if (!document.getElementById('view-battle-room').classList.contains('active')) {
                         clearInterval(battlePollTimer);
                         return;
@@ -1629,6 +1630,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
         async function fetchData() {
             try {
                 const res = await fetch(`/api/get_data?user_id=${userId}`);
+                if(!res.ok)return;
                 const data = await res.json();
                 userBalance = data.balance;
                 userCoins = data.coins || 0;
@@ -2625,10 +2627,11 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
 
         let musicPolling=false;
         async function pollMusicState() {
-            if(musicPolling)return;
+            if(musicPolling||document.hidden||!window.Telegram?.WebApp?.initData)return;
             musicPolling=true;
             try {
                 const res = await fetch('/api/music_state');
+                if(!res.ok)return;
                 const data = await res.json();
                 boostMusicSet(!!data.on);
                 // Везение у всех появляется/исчезает сразу, без перезагрузки страницы
@@ -2641,7 +2644,8 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 if ('banner' in data) showAdminBanner(data.banner || null);
             } catch (e) {} finally {musicPolling=false}
         }
-        setInterval(()=>{if(!document.hidden)pollMusicState()}, 6000);
+        setInterval(pollMusicState, 8000);
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollMusicState()});
         pollMusicState();
 
         async function adminMusicOff() {
@@ -2687,17 +2691,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
 
         // Пока на экране клевер — периодически сверяемся с сервером:
         // если админ нажал «Убрать все везения», счётчик исчезнет в течение минуты
-        setInterval(async () => {
-            if (bpBoost && bpBoostLeftSec() > 0) {
-                try {
-                    const res = await fetch(`/api/get_data?user_id=${userId}`);
-                    const data = await res.json();
-                    setBpBoost(data.bp_boost || null);
-                    updateLuckClover();
-                    updateBoostBadge();
-                } catch (e) {}
-            }
-        }, 45000);
+        // pollMusicState also refreshes the personal boost.
 
         // Кружочек админа: тап — открыть панель, зажать и вести — перетащить
         (function initAdminOrb() {
@@ -3571,16 +3565,18 @@ function renderWinterMainCases(){
  const belt=we('live-belt');
  if(belt&&!belt.children?.length&&pool.length)belt.innerHTML=[0,1].map(()=>'<div>'+pool.map(i=>'<figure>'+wi(i)+'<figcaption>'+nftEsc(i.name)+'</figcaption></figure>').join('')+'</div>').join('');
 }
+let dropsBusy=false;
 async function liveDrops(){
  const el=we('live-drops');
- if(!el||document.hidden||!winterState||!we('section-cases').classList.contains('active'))return;
+ if(dropsBusy||!el||document.hidden||!winterState||!we('section-cases').classList.contains('active'))return;
  try{
+  dropsBusy=true;
   const r=await fetch('/api/winter?feed=1',{headers:nftHeader(),cache:'no-store'});
   if(!r.ok)return;
   const {drops}=await r.json();
   el.hidden=!drops?.length;
   if(drops?.length)el.innerHTML='<b>Выпадения</b><div>'+drops.map(d=>'<span>'+wi({name:'NFT',slug:d.slug})+'<small>ID '+nftEsc(d.game_id)+'<br>№ '+nftEsc(d.serial)+'</small></span>').join('')+'</div>'
- }catch{}
+ }catch{}finally{dropsBusy=false}
 }
 winterMainCases=async function(){
     const grid=we('cases-grid');if(!winterState)grid.textContent='Загрузка зимних кейсов…';
@@ -4234,6 +4230,8 @@ function renderPerformance(j){
     const metrics=(name,m={})=>'<section class="ops-card"><h3>'+name+'</h3><div class="ops-metrics case-perf"><div><strong>'+ms(m.avg)+'</strong><small>Среднее</small></div><div><strong>'+ms(m.p95)+'</strong><small>95% быстрее</small></div><div><strong>'+ms(m.max)+'</strong><small>Максимум</small></div><div><strong>'+nftNumber(m.count)+'</strong><small>Запросов</small></div><div><strong>'+nftNumber(m.errors)+'</strong><small>Ошибок</small></div></div></section>';
     const stale=db.at&&Date.now()/1000-db.at>90;
     we('admin-stats-body').innerHTML='<section class="ops-card"><h3>PostgreSQL</h3><div class="case-db-status '+(db.status==='ok'&&!stale?'good':'')+'"><b>'+nftEsc(stale?'Данные устарели':status[db.status]||'Нет данных')+'</b><strong>'+ms(db.ms)+'</strong></div><p class="tool-intro">Проверка соединения и SELECT 1 каждые 30 секунд. '+(db.at?'Последняя: '+nftEsc(timeLabel(db.at)):'Первая проверка ещё не завершилась.')+'</p></section>'
+     +(j.load?'<section class="ops-card"><h3>Нагрузка · '+(j.load.busy?'Высокая':'В норме')+'</h3><p>Память · '+(j.load.ram??'—')+' МиБ　 CPU · '+j.load.cpu+'%</p><p>'+j.load.rps+' запросов/с · очередь '+j.load.waiting+' · занято '+j.load.active+'/'+j.load.limit+'</p><small>Отказы очереди с запуска · '+j.load.rejected+'</small></section>':'')
+     +((j.slow||[]).length?'<section class="ops-card"><h3>Медленные команды</h3>'+j.slow.map(([v,k,n])=>'<p>'+nftEsc(k)+' · '+ms(v)+' × '+n+'</p>').join('')+'</section>':'')
      +metrics('Telegram · обработка событий',j.latency?.bot)+metrics('Web App · обработка API',j.latency?.web)
      +'<section class="ops-card"><p class="tool-intro">Последние 5 минут (до 2000 измерений на канал). Время Telegram включает всю обработку команды и анимации, а не сетевую задержку клиента. Время работы: '+Math.floor(j.uptime/3600)+' ч '+Math.floor(j.uptime%3600/60)+' мин.</p><button class="ops-primary" onclick="loadAdminStats()">Обновить показатели</button></section>';
 }

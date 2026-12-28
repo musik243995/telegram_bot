@@ -181,11 +181,16 @@ def install(router, db, run, admins, owner, monitor, operations):
                 c.execute("""SELECT count(*),count(*) FILTER(WHERE state='active'),count(*) FILTER(WHERE wait_event_type='Lock')
                     FROM pg_stat_activity WHERE datname=current_database()""")
                 total, active, waiting = c.fetchone()
+                import load_guard
+                q = load_guard.stats()
                 p = monitor.performance()
                 stats = monitor.snapshot()
                 avg = p["latency"]["bot"]["avg"]
                 lines = [
                     "📡 FLIPE • ЗА 5 МИНУТ",
+                    f"CPU {q['cpu']}% · память {q['ram']} МиБ · {q['rps']} запр./с",
+                    f"БД · занято {q['active']}/{q['limit']} · очередь {q['waiting']}",
+                    f"Отказы очереди с запуска · {q['rejected']}",
                     f"Онлайн в боте · {stats['bot_5m']}",
                     f"Среднее время · {avg if avg is not None else '—'} мс",
                     f"БД · {p['database']['ms'] or '—'} мс · {active}/{total} активных · {waiting} ждут блокировки",
