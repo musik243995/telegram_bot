@@ -19,7 +19,7 @@ DEFAULTS = dict(balance=10000, bank_balance=0, nyachka=0, invested=0,
                 ref_count=0, stolen=0, has_pet=0, has_connections=0, has_phone=0,
                 gang_name=None, level=1, xp=0)
 CHANGES = ('users','staff_grants','tg_season','battle_pass_settings')
-PROTECTED = ('tg_history','game_metric_samples','team_roles','team_duties',
+PROTECTED = ('game_admin_access','tg_history','game_metric_samples','team_roles','team_duties',
              'feature_hold','game_ops_transfer_blocks','game_admin_audit')
 _pending = {}
 

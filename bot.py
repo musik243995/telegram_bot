@@ -111,7 +111,7 @@ ADMIN_IDS = list(dict.fromkeys(
     for value in os.getenv(key, "").split(",")
     if value.strip().isascii() and value.strip().isdigit() and int(value) > 0
 ))
-tg.ALERT_ADMINS=tuple(ADMIN_IDS)
+tg.ALERT_ADMINS=ADMIN_IDS
 tg.ALERT_LIMIT=BIG_TRANSFER_THRESHOLD
 RED_NUMBERS = {1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36}
 
@@ -256,6 +256,7 @@ def admin_help_text(is_owner=False):
     ]
     if is_owner:
         sections[1][1].extend([
+            ("Админ → Администраторы","назначить или снять админа в личном чате"),
             ("/flippypass_grant @username","выдать премиум Флипи-пасса по нику или ID (владелец)"),
             ("/flippypass_status @username","проверить выдачу Флипи-пасса"),
             ("/flippypass_history","последние выдачи и текущий статус"),
@@ -355,6 +356,7 @@ def get_admin_keyboard(private=False,owner=False):
         inline_keyboard=([[
             InlineKeyboardButton(text="🌐 Расширенная панель",web_app=WebAppInfo(url=WEB_ORIGIN + "/?admin=1"))
         ],[InlineKeyboardButton(text="🔍 Игрок",callback_data="mg:search"),InlineKeyboardButton(text="🎁 Выдачи",callback_data="mg:audit")],
+        *([[InlineKeyboardButton(text="🛡 Администраторы",callback_data="mg:staff:0")]] if owner else []),
         [InlineKeyboardButton(text="📡 Скорость и БД",callback_data="mg:health"),InlineKeyboardButton(text="⚙️ Функции",callback_data="mg:features")],
         [InlineKeyboardButton(text="📖 Помощь админу",callback_data="admin_help")],
         [InlineKeyboardButton(text="🛟 Поддержка",callback_data="hub:admin"),
@@ -5750,6 +5752,8 @@ async def main():
     await tg.startup(hub.initialize)
     operations.personal_block=control.blocked
     await tg.startup(lambda:control.init(get_db))
+    import admin_access
+    await tg.startup(lambda:admin_access.restore(get_db,ADMIN_IDS,int(os.getenv("FLIPPY_OWNER_ID") or 0)))
     install_game_handlers()
     db_ready.set()
     logging.getLogger("aiogram.dispatcher").setLevel(logging.INFO)

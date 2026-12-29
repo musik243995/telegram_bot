@@ -10,6 +10,23 @@ CASES = json.loads(
 )
 NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий", "phantom": "Фантом"}
 COSTS = {"cats": 500_000_000_000, "peaches": 10**12, "dogs": 5*10**12, "phantom": 30*10**12}
+SERIES = {
+    "blackedition": ("Black Edition",10_000_000_000_000),
+    "rainbow": ("Rainbow",15_000_000_000_000),
+    "pepe": ("Pepe",25_000_000_000_000),
+    "diamond": ("Diamond",50_000_000_000_000),
+    "luxury": ("Luxury",20_000_000_000_000),
+    "devil": ("Devil",7_500_000_000_000),
+    "iceking": ("Ice King",3_000_000_000_000),
+}
+NAMES.update({k:v[0] for k,v in SERIES.items()})
+COSTS.update({k:v[1] for k,v in SERIES.items()})
+SECRET_MODELS = {i["slug"] for group in CASES.values() for i in group if i.get("fixed_chance")}
+def model_background(slug, original):
+    if slug.startswith("seriesrainbow"):return "Радужный"
+    if slug.startswith("seriesblackedition"):return "Чёрный"
+    return original
+
 # Balance purchases only. Tickets, upgrades and gifts retain the original catalog.
 PAID_WEIGHTS = (44, 25, 13, 9, 4.8, 2.3, 1.2, 0.45, 0.20, 0.05)
 
@@ -21,7 +38,7 @@ def paid_pool(items):
     return [dict(i, price=i["price"]*91//100, weight=weights[i["slug"]]) for i in items]
 
 
-PAID_CASES = {t: (items if t=="phantom" else paid_pool(items)) for t,items in CASES.items()}
+PAID_CASES = {t: (items if t=="phantom" or t in SERIES else paid_pool(items)) for t,items in CASES.items()}
 PASSES = {60: ("cats", 5), 70: ("peaches", 3), 80: ("dogs", 3)}
 T = 10**12
 PRIZES = {
@@ -69,7 +86,7 @@ def gift_catalog(cases):
 
 
 def gift_template(group, item):
-    tier = "secret" if group == "pass" or item["slug"] == "phantomscaredcat" else "legendary" if group in CASES else group
+    tier = "secret" if group == "pass" or item["slug"] in SECRET_MODELS else "legendary" if group in CASES else group
     return dict(name=item["name"], slug=item["slug"], price=int(item["price"]), tier=tier,
                 rainbow=group == "pass" and item["slug"] not in ("wintercup", "winterring"))
 
@@ -97,7 +114,8 @@ def next_serial(c, slug):
 
 
 def mint(c, u, slug, name, price, tier, bg):
-    if slug == "phantomscaredcat":
+    bg=model_background(slug,bg)
+    if slug in SECRET_MODELS:
         tier = "secret"
     serial = next_serial(c, slug)
     c.execute(

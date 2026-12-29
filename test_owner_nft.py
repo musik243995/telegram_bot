@@ -83,7 +83,7 @@ class OwnerStorageTests(unittest.TestCase):
     def test_all_models_and_stale_counter(self):
         cases=owner.season.gift_catalog(cc.default_cases())
         choices=owner.selections(cases)
-        self.assertEqual(len({i.slug for i in choices}),116)
+        self.assertEqual(len({i.slug for i in choices}),186)
         for n,i in enumerate(choices):
             self.assertEqual(owner.find_choice(cases,i.slug),i)
             self.assertEqual(self.grant(choice=i,nonce=f"{n:024x}")["slug"],i.slug)

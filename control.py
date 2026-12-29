@@ -13,6 +13,18 @@ CREATE TABLE IF NOT EXISTS user_options(uid bigint,key text, PRIMARY KEY(uid,key
 CREATE TABLE IF NOT EXISTS feature_hold(uid bigint,key text,ends timestamptz,PRIMARY KEY(uid,key));
 CREATE INDEX IF NOT EXISTS feature_hold_ends ON feature_hold(ends);
 CREATE TABLE IF NOT EXISTS nick_log(uid bigint,old_name text,name text,at timestamptz DEFAULT now());
+CREATE TABLE IF NOT EXISTS game_admin_access(uid bigint PRIMARY KEY, enabled boolean NOT NULL, revision bigint NOT NULL);
+ALTER TABLE game_admin_access ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON game_admin_access FROM PUBLIC;
+DO $acl$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN
+        REVOKE ALL ON game_admin_access FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN
+        REVOKE ALL ON game_admin_access FROM authenticated;
+    END IF;
+END $acl$;
 CREATE TABLE IF NOT EXISTS team_roles(role text PRIMARY KEY,rights text);
 CREATE TABLE IF NOT EXISTS team_duties(uid bigint PRIMARY KEY,role text);
 CREATE TABLE IF NOT EXISTS staff_grants(id bigserial PRIMARY KEY,actor bigint,uid bigint,kind text,n bigint,tier text,version text,revoked boolean DEFAULT false,at timestamptz DEFAULT now());

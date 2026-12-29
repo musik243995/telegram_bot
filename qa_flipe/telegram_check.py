@@ -292,6 +292,46 @@ async def run():
     await dispatch("админ", "АДМИН")
     await dispatch("mg:search", "Telegram ID", True)
     await dispatch("@two", "Пасс")
+    await dispatch("mg:promote:2","Назначить",True)
+    await dispatch("mg:cancelaccess","отменено",True)
+    assert 2 not in bot.ADMIN_IDS
+    await dispatch("mg:staff","Администраторы",True)
+    await dispatch("mg:search","Telegram ID",True)
+    await dispatch("@two","Пасс")
+    await dispatch("mg:promote:2","Назначить",True)
+    await dispatch("mg:access","назначен",True)
+    import admin_access
+    assert 2 in bot.ADMIN_IDS
+    saved=[1]
+    admin_access.restore(DB,saved,1)
+    assert 2 in saved
+    try:
+        admin_access.manage(DB,saved,bot.is_flippy_owner,2,"demote","1")
+        assert False
+    except ValueError:pass
+    await dispatch("mg:staff","Администраторы",True)
+    await dispatch("mg:demote:2","Снять",True)
+    await dispatch("mg:access","сняты",True)
+    assert 2 not in bot.ADMIN_IDS
+    admin_access.restore(DB,saved,1)
+    assert saved==[1]
+    def roles(action,data):
+        return admin_access.manage(DB,bot.ADMIN_IDS,bot.is_flippy_owner,1,action,data)
+    assert "нельзя" in roles("demote","1")[0]
+    def fresh_token():
+        return roles("promote","2")[1][0][0][1].split(":")[-1]
+    ref,stale=fresh_token(),fresh_token()
+    assert "назначен" in roles("access",ref)[0]
+    assert "устарело" in roles("access",ref)[0]
+    ref=roles("demote","2")[1][0][0][1].split(":")[-1]
+    assert "сняты" in roles("access",ref)[0]
+    assert "изменились" in roles("access",stale)[0]
+    assert 2 not in bot.ADMIN_IDS
+    print("OWNER ACCESS PASS")
+    await dispatch("админ")
+    await dispatch("mg:search","Telegram ID",True)
+    await dispatch("@two","Пасс")
+    await dispatch("mg:tickets","Выберите кейс",True)
     await dispatch("mg:key:2:phantom", "Введите", True)
     await dispatch("2", "Подтвердить")
     await dispatch("mg:ok", "Выдано", True)
@@ -711,15 +751,17 @@ with tg.transaction(DB) as c:
     assert bot.pass_admin.resolve_player(c, "#" + str(c.fetchone()[0]))[0] == 1
 print("DISTRICT AND ADMIN PASS")
 # Exercise both Web App payment methods against a disposable account.
-sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',36500000000000)")
+sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',167000000000000)")
 import case_catalog as paid_cc
 for num,(tier,fee) in enumerate(season.COSTS.items()):
     paid=season.PAID_CASES[tier]
-    assert all(i["slug"]==old["slug"] and i["price"]==(old["price"] if tier=="phantom" else old["price"]*91//100)
+    assert all(i["slug"]==old["slug"] and i["price"]==(old["price"] if tier=="phantom" or tier in season.SERIES else old["price"]*91//100)
                for i,old in zip(paid,season.CASES[tier],strict=True))
     for x in (1,2,4):
         pool=paid_cc.boosted(paid,x)
         assert abs(sum(i["weight"] for i in pool)-100)<1e-8
+        if tier in season.SERIES:
+            assert pool[-1]["weight"]==0.05 and pool[-1]["price"]==16*fee
         if tier=="phantom":
             assert pool[-1]["weight"]==0.05 and pool[-1]["price"]==500*10**12
         share=sum(i["weight"] for i in pool if i["price"]>=fee)
@@ -728,7 +770,7 @@ for num,(tier,fee) in enumerate(season.COSTS.items()):
     view=r.winter_state(77)
     assert view["cash_costs"][tier]==fee and len(view["catalog"][tier])==10
     assert [i["price"] for i in view["catalog"][tier]]==[i["price"] for i in paid]
-    args=["fp","open",tier,"cash",str(num)*32]
+    args=["fp","open",tier,"cash",format(num,"x")*32]
     sql("UPDATE tg_once SET at=now()-interval '3 seconds' WHERE uid=77")
     won=r.winter_mutate(77,args)[2]
     assert won and won[0]==tier and r.winter_state(77)["profile"]["balance"]==view["profile"]["balance"]-fee
@@ -736,11 +778,11 @@ for num,(tier,fee) in enumerate(season.COSTS.items()):
     assert not r.winter_mutate(77,args)[2]
 assert r.winter_state(77)["profile"]["balance"]==0
 assert not r.winter_mutate(77,["fp","open","dogs","cash","b"*32])[2]
-assert len(r.winter_state(77)["items"])==4
+assert len(r.winter_state(77)["items"])==11
 sql("INSERT INTO fp_chat_keys(uid,tier,n) VALUES(77,'cats',1)")
 assert r.winter_mutate(77,["fp","redeem","cats","1"])[3]
 assert r.winter_state(77)["profile"]["balance"]==0
-assert len(r.winter_state(77)["items"])==5
+assert len(r.winter_state(77)["items"])==12
 print("BALANCE CASES AND TICKETS PASS")
 
 import winter_plus as wp
@@ -792,7 +834,7 @@ assert r.winter_state(77)["profile"]["balance"]==0
 fail31(lambda:batch31("dailyfree",2))
 assert len(batch31("dailyfree",10))==10
 fail31(lambda:batch31("dailyfree",1))
-assert len(r.winter_state(77)["items"])==39
+assert len(r.winter_state(77)["items"])==46
 play31("bonus",kind="ice8")
 fail31(lambda:play31("bonus",kind="ice8"))
 assert r.winter_state(77)["profile"]["balance"]==100000000

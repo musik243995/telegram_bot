@@ -4,6 +4,8 @@ from aiogram import F
 from aiogram.filters import Command
 from aiogram.fsm.state import State, StatesGroup
 
+import admin_access
+import season
 import case_catalog as cc
 import daily_case
 from admin_operations import FEATURES
@@ -59,9 +61,9 @@ def award(c, actor, k, owner):
         if not c.fetchone():
             return "Игрок не найден."
         detail = fmt(n) + (" ¢" if kind == "balance" else " коинов")
-    elif kind == "key" and tier == "phantom":
+    elif kind == "key" and tier in season.COSTS:
         if not owner:
-            return "Только владелец может выдать открытия Фантома."
+            return "Только владелец может выдать бесплатные открытия."
         if type(n) is not int or not 1 <= n <= 10000:
             return "Введите от 1 до 10 000 открытий."
         c.execute("SELECT 1 FROM users WHERE user_id=%s FOR UPDATE",(uid,))
@@ -69,7 +71,7 @@ def award(c, actor, k, owner):
             return "Игрок не найден."
         c.execute("""INSERT INTO fp_chat_keys(uid,tier,n) VALUES(%s,%s,%s)
                      ON CONFLICT(uid,tier) DO UPDATE SET n=fp_chat_keys.n+excluded.n""",(uid,tier,n))
-        detail = f"🎟 Фантом · бесплатные открытия ×{n}"
+        detail = f"🎟 {season.NAMES[tier]} · бесплатные открытия ×{n}"
     elif kind == "key" and 0 < n <= 10000:
         definition = cc.snapshot(c)[1].get(tier)
         if tier == daily_case.TIER or not definition or not cc.is_open(definition):
@@ -129,7 +131,10 @@ def install(router, db, run, admins, owner, monitor, operations):
                     [("🔑 Ключи", f"mg:keys:{uid}")],
                 ]
                 if owner(actor):
-                    rows.append([("🎟 Выдать открытия Фантома", f"mg:key:{uid}:phantom")])
+                    rows.append([("🎟 Бесплатные открытия", f"mg:tickets:{uid}")])
+                    if uid!=actor:
+                        rows.append([("Снять админку",f"mg:demote:{uid}") if uid in admins else
+                                     ("Назначить админом",f"mg:promote:{uid}")])
                 if ban:
                     token = intent(c, actor, "unban", [uid, version])
                     rows.append([("🔓 Разбанить", "mg:unlock:" + token)])
@@ -172,7 +177,7 @@ def install(router, db, run, admins, owner, monitor, operations):
                 what = {
                     "balance": "¢",
                     "coins": "коинов",
-                    "key": "открытий Фантома" if tier=="phantom" else "ключей · " + tier,
+                    "key": "открытий · "+season.NAMES[tier] if tier in season.COSTS else "ключей · " + tier,
                     "pass": "Флипи-пасс",
                 }[kind]
                 return f"Подтвердить выдачу?\n\nTelegram ID · {uid}\n{fmt(n)} {what}", [
@@ -244,17 +249,26 @@ def install(router, db, run, admins, owner, monitor, operations):
         await q.answer()
         await state.clear()
         _, op, *args = q.data.split(":")
-        if op == "search":
+        if op in ("staff","promote","demote","access","cancelaccess","tickets"):
+            if not owner(actor) or len(args)!=1:
+                return
+            if op=="tickets":
+                rows=[[(label,f"mg:key:{int(args[0])}:{t}")] for t,label in season.NAMES.items()]
+                text="🎟 Выберите кейс"
+                rows+=[[("‹ Игрок",f"mg:find:{int(args[0])}")]]
+            else:
+                text,rows=await run(admin_access.manage,db,admins,owner,actor,op,args[0])
+        elif op == "search":
             await state.set_state(Flow.player)
             text, rows = "🔎 Отправьте #FlipeID, Telegram ID или @username.", back
         elif op in ("balance", "coins", "key"):
-            if args[1:] == ["phantom"] and not owner(actor):
+            if len(args)==2 and args[1] in season.COSTS and not owner(actor):
                 return
             await state.set_state(Flow.amount)
             await state.update_data(uid=int(args[0]), kind=op, tier=args[1] if len(args) > 1 else "")
             text, rows = f"Игрок · {args[0]}\nВведите сумму или количество для выдачи.", back
-            if args[1:] == ["phantom"]:
-                text = f"🎟 Фантом · игрок {args[0]}\nВведите число бесплатных открытий от 1 до 10 000."
+            if len(args)==2 and args[1] in season.COSTS:
+                text = f"🎟 {season.NAMES[args[1]]} · игрок {args[0]}\nВведите число бесплатных открытий от 1 до 10 000."
         elif op in ("features", "set"):
             if op == "set":
                 key, v = args

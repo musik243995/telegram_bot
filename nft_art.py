@@ -56,6 +56,12 @@ def load_previews():
 
 @lru_cache(maxsize=64)
 def preview_for(slug):
+    if slug.startswith("series") and slug.isascii() and slug.isalnum():
+        from season import SERIES
+        if slug[6:-1] in SERIES and slug[-1].isdigit():
+            with ZipFile(PACK_DIR/"series"/(slug[6:-1]+".zip")) as pack:
+                return pack.read(slug+".webp")
+        return None
     if slug.startswith("phantom") and slug.isascii() and slug.isalnum() and len(slug)<64:
         path = PACK_DIR / "phantom" / (slug + ".webp")
         return path.read_bytes() if path.is_file() else None

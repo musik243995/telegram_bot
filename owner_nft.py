@@ -60,6 +60,7 @@ def mint_self(c, actor, is_owner, choice, nonce):
     gift=season.gift_template(choice.tier,item)
     serial=season.next_serial(c,choice.slug)
     background="Радужный" if gift["rainbow"] else dc.choose_background()
+    background=season.model_background(choice.slug,background)
     price=choice.price if choice.tier in (*season.CASES,"pass") else dc.mint_price(item,choice.tier,serial,background)
     c.execute("INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",(actor,item["slug"],item["name"],serial,price,gift["tier"],background))
     item_id=c.fetchone()[0]
@@ -161,7 +162,7 @@ def install_owner_nft(dp, service, run_db, plus=None):
     async def confirm(m,uid,choice,edit=False):
         nonce=confirms.open(uid,choice)
         price=f"{choice.price:,}".replace(","," ")
-        bg="Радужный" if choice.tier=="pass" and choice.slug not in ("winterring","wintercup") else "случайный"
+        bg=season.model_background(choice.slug,"Радужный" if choice.tier=="pass" and choice.slug not in ("winterring","wintercup") else "случайный")
         await render(m,f"Вы точно хотите получить этот NFT?\n\n💎 <b>{escape(choice.name)}</b>\nБазовая цена: {price} ¢"+
                      f"\nФон · {bg} · Новый серийный номер\n\nПример создания промокода на 10 игроков\n<code>/nftpromo WINTER 10 {escape(choice.slug)}</code>",
                      [[("✅ Получить NFT","onft:yes:"+nonce)],[("❌ Отмена","onft:menu")]],edit)

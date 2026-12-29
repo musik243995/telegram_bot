@@ -566,7 +566,17 @@
 .vault-light{animation:pulse9 2.4s infinite alternate}
 .vault-sparks i{animation:rise9 3s ease-out infinite}
 @keyframes float9{from{transform:rotateY(-6deg) rotateX(3deg)}to{transform:translateY(-4%) rotateY(6deg) rotateX(-3deg)}}
-.vault-light,.vault-sparks i{animation:none!important}</style><style>.ph-shell{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.vault-light,.vault-sparks i{animation:none!important}</style><style>.set-case .vault-loot{clip-path:polygon(7% 0,95% 0,91% 50%,74% 70%,10% 59%)}
+.set-case .slot-1{top:0;width:47%;left:26%}
+.set-case .slot-0{top:17%}
+.set-case .slot-2{top:13%}
+#live-roll.set-roll #winter-spin{border-color:var(--set-tone);background:radial-gradient(ellipse at bottom,color-mix(in srgb,var(--set-tone) 26%,#131629),#0a1020)}
+#winter-panel #live-roll.set-roll #open29{background:var(--set-tone);color:#11162b}
+@media(prefers-reduced-motion:no-preference){
+.set-roll .ph-running:before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(110deg,transparent 36%,var(--set-tone) 50%,transparent 64%);animation:caseflash 1s ease-out both}
+@keyframes caseflash{from{transform:translateX(-100%);opacity:.8}to{transform:translateX(100%);opacity:0}}
+}
+.ph-shell{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .ph-front{z-index:3}
 .ph-eyes{filter:drop-shadow(0 0 4px #43ffef)}
 [data-tier="phantom"] .vault-loot{clip-path:polygon(7% 0,95% 0,91% 50%,74% 70%,10% 59%)}
@@ -3013,11 +3023,12 @@ function winterCase(t){
         return;
     }
     const total=pool.reduce((sum,i)=>sum+Number(i.weight),0);
+    if(seriesLook[t])body.style.setProperty('--set-tone',seriesLook[t][0]);
     const free=t===FREE_CASE_TIER,quota=s.free_case||{remaining:0,limit:10},fee=s.cash_costs?.[t],tickets=fee?Number(s.keys[t]||0):0,available=free?quota.remaining>0:fee?tickets>0||Number(s.profile.balance)>=fee:!!s.keys[t];
     const freeInfo=free?'<section class="free-case-summary"><span>Ежедневный бесплатный кейс</span><strong>'+quota.remaining+' / '+quota.limit+'</strong>'+nftProgress(quota.remaining,quota.limit)+'<small>Ключи не нужны · обновление в 00:00 UTC</small></section>':'';
     const buttonLabel=fee?(tickets?'Открыть бесплатно · осталось '+tickets:(available?'Открыть за ':'Не хватает средств · цена ')+liveMoney(fee)):free?(available?'🎁 Открыть бесплатно':'🔒 Лимит исчерпан до завтра'):'🔑 Открыть кейс • 1 ключ';
     body.innerHTML=(typeof batchOptions31==="function"?batchOptions31(s,t):"")+freeInfo+(event?'<div class="ops-card"><b>Временная коллекция</b><p class="tool-intro">До '+nftEsc(new Date(event.end*1000).toLocaleString('ru-RU'))+' · после окончания ключи не используются</p></div>':'')
-        +'<div id="live-roll" class="'+(t==='phantom'?'ph-night':'')+'"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(i.fixed_chance?'ph-jackpot':free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+(i.fixed_chance?'<small class="ph-badge">СЕКРЕТНЫЙ</small>':'')+wi(i)+nftEsc(t==='phantom'?i.collection+' · '+i.name:i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">'+(t==='phantom'?'Цена фиксирована. Шанс Scared Cat · Phantom всегда 0,05%, даже с удачей.':'Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.')+''+(free?' В бесплатном кейсе до 20 млрд; конь — ровно 5 трлн.':'')+'</p>';
+        +'<div id="live-roll" class="'+(t==='phantom'?'ph-night':seriesLook[t]?'set-roll':'')+'"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(i.fixed_chance?'ph-jackpot':free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+(i.fixed_chance?'<small class="ph-badge">СЕКРЕТНЫЙ</small>':'')+wi(i)+nftEsc(fee&&i.collection?i.collection+' · '+i.name:i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">'+(pool.some(i=>i.fixed_chance)?'Цена фиксирована. Шанс секретной модели всегда 0,05%, даже с удачей.':'Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.')+''+(free?' В бесплатном кейсе до 20 млрд; конь — ровно 5 трлн.':'')+'</p>';
 }
 
 async function winterOpen(t){if(winterBusy)return;winterBusy=true;try{let j=await winterRequest({op:'open',tier:t});if(j.winner){let pool=winterState.catalog[t],win=pool.find(i=>i.name===j.winner[1]),arr=Array.from({length:30},()=>pool[Math.floor(Math.random()*pool.length)]);arr[25]=win;let tr=we('winter-track');tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+i.name+'</div>').join('');tr.querySelectorAll('img').forEach(i=>i.loading='eager');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let target=tr.children[25];tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-we('winter-spin').clientWidth/2))+'px)';await new Promise(r=>setTimeout(r,4200))}nftNotice(j.result);appToast(j.result);syncCollectibleBalances(j.state);winterCase(t)}catch(e){nftNotice(e.message,true);appToast(e.message,true)}finally{winterBusy=false;winterCase(t)}}
@@ -3562,9 +3573,29 @@ function phantomShell(side){
  '<path fill="#160b32" stroke="#c799ff" stroke-width="3" d="M14 79L23 35 39 23 155 30 179 43 190 81 150 112Z"/><path fill="#5d32a5" stroke="#9871ec" stroke-width="3" d="M20 78L31 36 153 43 162 89Z"/><path fill="#271249" d="M28 78L37 44 147 50 155 90Z"/><path fill="#cba6ff" d="M8 87L44 65 193 75 153 109Z"/><path fill="#8d45f9" d="M17 86L49 70 183 77 151 102Z"/>':
  '<path fill="#180b34" stroke="#9c7ada" stroke-width="2" d="M10 87L151 101 192 75 186 124 147 152 19 136Z"/><path fill="#432572" d="M12 89L152 103 146 149 19 135Z"/><path fill="#281444" d="M23 98L140 109 136 139 28 127Z"/><path fill="#130d29" d="M153 110L184 88 181 119 150 142Z"/><path stroke="#9465df" stroke-width="4" fill="none" d="M33 93L39 136M127 101L124 146M171 91L167 135"/><path stroke="#e3bdff" stroke-width="3" fill="none" d="M10 87L151 101 192 75"/><path fill="#ab83ff" d="M10 87L26 89 31 105 14 100ZM135 100L153 101 167 92 165 106 148 117 133 114ZM20 124L35 131 37 138 19 136ZM133 141L149 137 160 131 158 144 147 152 130 149Z"/><path stroke="#e4caff" stroke-width="2" fill="#331259" d="M61 112L61 85 76 96 91 98 106 90 102 118 82 131Z"/><path class="ph-eyes" fill="#75fff3" d="M67 102L80 109 78 114 70 111ZM98 105L85 110 86 115 95 113Z"/>')+'</svg>'
 }
+function seriesShell(side,t){
+ const seals={
+  blackedition:'M0 -14L14 0 0 14 -14 0Z M0 -6L-6 0 0 6 6 0Z',
+  rainbow:'M-16 7A16 16 0 0 1 16 7H11A11 11 0 0 0 -11 7ZM-8 7A8 8 0 0 1 8 7H3A3 3 0 0 0 -3 7Z',
+  pepe:'M-14 -2a7 7 0 1 1 13 -4h2a7 7 0 1 1 13 4Q20 12 0 12T-14 -2M-10 -6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M4 -6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M-10 3Q0 8 10 3Q1 14 -10 3',
+  diamond:'M-16 -4L-9 -12H9L16 -4 0 14ZM-10 -3L0 8 10 -3Z',
+  luxury:'M-16 -9L-7 -2 0 -13 7 -2 16 -9 11 7H-11ZM-11 9H11V12H-11Z',
+  devil:'M-16 -15Q-16 0 -6 -6L0 -8 6 -6Q16 0 16 -15Q22 6 0 14Q-22 6 -16 -15M-10 -1L-3 3 -4 6ZM10 -1L3 3 4 6Z',
+  iceking:'M0 -17L4 -5 15 -9 7 0 15 9 4 5 0 17 -4 5 -15 9 -7 0 -15 -9 -4 -5Z'
+ };
+ const rear=side==='back';
+ return '<svg aria-hidden="true" class="ph-shell ph-'+side+'" viewBox="0 0 200 160" style="color:var(--tone)">'+(rear?
+ '<path fill="#0c1120" stroke="currentColor" stroke-width="3" d="M14 84L22 35 38 20 155 25 174 34 190 78 150 110Z"/><path fill="currentColor" opacity=".52" d="M22 80L30 38 41 28 149 34 164 80Z"/><path fill="#0a0b19" d="M27 74L35 42 146 47 156 78Z"/><path fill="currentColor" d="M8 86L43 64 192 75 150 107Z"/>':
+ '<path fill="#0c0e1c" stroke="currentColor" stroke-width="2" d="M9 85L152 98 191 75 187 125 150 151 15 137Z"/><path fill="currentColor" opacity=".33" d="M9 85L152 98 150 151 15 137Z"/><path fill="#090c17" d="M21 95L144 106 141 141 25 128Z"/><path fill="currentColor" opacity=".19" d="M23 96L145 106 145 111 26 126Z"/><path fill="none" stroke="currentColor" stroke-width="5" d="M36 90L40 138M125 98L123 146M170 90L168 136"/><path fill="none" stroke="white" opacity=".82" stroke-width="2" d="M10 86L152 99 190 76"/><path fill="currentColor" d="M10 86L28 88 26 102 14 101ZM135 98L153 99 166 92 164 106 149 116 134 112ZM14 122L33 131 35 139 14 137ZM136 141L149 138 164 130 164 142 149 152 132 150Z"/><g transform="translate(82 111) rotate(5)"><path fill="#101121" stroke="currentColor" stroke-width="2" d="M-22 -17L0 -24 22 -17 22 9 0 24 -22 9Z"/><path fill="currentColor" fill-rule="evenodd" d="'+seals[t]+'"/></g>')+'</svg>'
+}
+const seriesLook={
+ blackedition:['#bdc7da','series',[4,9,7]],rainbow:['#f89beb','series',[0,6,9]],
+ pepe:['#78efb2','series',[8,9,0]],diamond:['#81eaff','series',[4,9,8]],
+ luxury:['#ffd078','series',[6,9,8]],devil:['#ff6959','series',[7,8,9]],iceking:['#92d7ff','series',[7,9,8]]
+};
 function liveTile(s,t){
  const pool=s.catalog[t],fee=s.cash_costs?.[t],qty=s.keys[t]||0;
- const [tone,shell,picks]=({
+ const [tone,shell,picks]=seriesLook[t]||({
    dailyfree:['#61eab9','dailyfree',[8,6,9]],common:['#b6c9df','common',[1,0,9]],rare:['#62c6ff','rare',[6,9,4]],
    epic:['#cb9dff','epic',[4,2,9]],legendary:['#ffca6c','legendary',[5,9,7]],secret:['#ff7796','secret',[1,9,8]],winter:['#85edff','winter',[1,7,8]],
    cats:['#db99ff','epic',[3,8,9]],peaches:['#ffab7d','legendary',[6,1,9]],dogs:['#75dcff','rare',[0,9,5]],phantom:['#c49aff','phantom',[7,9,8]]
@@ -3572,11 +3603,11 @@ function liveTile(s,t){
  const tag=t===FREE_CASE_TIER?'Бесплатно':fee?liveMoney(fee):'1 ключ';
  const stock=fee?(qty?'Бесплатно ×'+qty:'За баланс'):t===FREE_CASE_TIER?(s.free_case?.remaining||0)+' из 10':'В наличии · '+qty;
  const name=String(s.labels[t]||t).replace(/^[^а-яёa-z0-9]+/iu,'').replace(/ кейс$/i,'');
- const art=side=>t==='phantom'?phantomShell(side):'<img class="shell-'+side+'" alt="" src="/winter-image/ui29-'+shell+'-'+side+'">';
- return '<button class="live-card vault-card" data-tier="'+nftEsc(t)+'" style="--tone:'+tone+'"><div class="vault" aria-hidden="true"><div class="vault-scene">'+art('back')+'<div class="vault-light"></div><div class="vault-loot">'+picks.map((at,n)=>'<div class="vault-slot slot-'+n+'">'+wi(pool[at%pool.length])+'</div>').join('')+'</div>'+art('front')+'<div class="vault-sparks"><i></i><i></i><i></i><i></i></div></div></div><b>'+nftEsc(name)+' кейс</b><span><strong>'+tag+'</strong><small>'+stock+'</small></span></button>'
+ const art=side=>shell==='series'?seriesShell(side,t):t==='phantom'?phantomShell(side):'<img class="shell-'+side+'" alt="" src="/winter-image/ui29-'+shell+'-'+side+'">';
+ return '<button class="live-card vault-card '+(shell==='series'?'set-case':'')+'" data-tier="'+nftEsc(t)+'" style="--tone:'+tone+'"><div class="vault" aria-hidden="true"><div class="vault-scene">'+art('back')+'<div class="vault-light"></div><div class="vault-loot">'+picks.map((at,n)=>'<div class="vault-slot slot-'+n+'">'+wi(pool[at%pool.length])+'</div>').join('')+'</div>'+art('front')+'<div class="vault-sparks"><i></i><i></i><i></i><i></i></div></div></div><b>'+nftEsc(name)+' кейс</b><span><strong>'+tag+'</strong><small>'+stock+'</small></span></button>'
 }
 function liveGrid(grid,s){
- const priority=[FREE_CASE_TIER,'cats','peaches','dogs','phantom'];
+ const priority=[FREE_CASE_TIER,'cats','peaches','dogs','phantom',...Object.keys(seriesLook)];
  grid.innerHTML=[...priority,...winterCaseOrder(s.catalog).filter(k=>!priority.includes(k))].filter(k=>s.catalog[k]?.length).map(t=>liveTile(s,t)).join('');
  grid.querySelectorAll('[data-tier]').forEach(b=>b.onclick=()=>{winterView='cases';winterShow(b.dataset.tier)});
 }
@@ -3823,7 +3854,7 @@ winterOpen=async function(t){
             won=j.state.items.find(i=>i.id===bag[0].id)||bag[0];
             if(gamePrefs.motion&&!document.hidden){
                 const pool=oldPool||[],win=pool.find(i=>i.slug===won?.slug),tr=we('winter-track'),spin=we('winter-spin');
-                if(tr&&spin&&win){if(t==='phantom')spin.classList.add('ph-running');const arr=Array.from({length:20},()=>pool[Math.floor(Math.random()*pool.length)]);arr[17]=win;
+                if(tr&&spin&&win){if(t==='phantom'||seriesLook[t])spin.classList.add('ph-running');const arr=Array.from({length:20},()=>pool[Math.floor(Math.random()*pool.length)]);arr[17]=win;
                     tr.classList.remove('idle29');tr.style.transition='none';tr.style.transform='translateX(0)';tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('');
                     await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),new Promise(r=>setTimeout(r,100))]);
                     const target=tr.children[17];tr.style.transition='transform 3.6s cubic-bezier(.14,.71,.16,1)';tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-spin.clientWidth/2))+'px)';
@@ -4640,7 +4671,7 @@ function makeCode31(){
 }
 function testPool31(){
  const items=lab31.pool[simTier31];
- if(simTier31==='phantom'){
+ if(items.some(i=>i.fixed_chance)){
   const live=items.filter(i=>!i.fixed_chance),top=[...live].sort((a,b)=>b.price-a.price).slice(0,2);
   const high=top.reduce((n,i)=>n+i.weight,0),total=live.reduce((n,i)=>n+i.weight,0);
   return items.map(i=>({...i,p:i.weight/100*(i.fixed_chance?1:top.includes(i)?simX31:(total-high*simX31)/(total-high))}))
