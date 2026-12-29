@@ -1058,6 +1058,30 @@ fail31(lambda:trybid(2,lot,100))
 fail31(lambda:trybid(3,lot,100))
 fail31(lambda:au.screen(DB,1,owner,"cancel",lot))
 trybid(3,lot,110)
+async def test_announcements():
+    from types import SimpleNamespace
+    class Recorder:
+        def __init__(self):self.sent=[]
+        async def send_photo(self,uid,photo,caption,reply_markup,**kw):
+            self.sent.append((uid,caption,reply_markup))
+            return SimpleNamespace(photo=[SimpleNamespace(file_id="mocked")])
+        async def send_message(self,uid,text,reply_markup,**kw):
+            self.sent.append((uid,text,reply_markup))
+    async def run(f,*args):return f(*args)
+    recipients={uid for uid, in sql("SELECT user_id FROM users WHERE user_id>0 AND user_id<>1 AND coalesce(banned,0)=0")}
+    assert recipients=={uid for uid, in sql("SELECT uid FROM fp_auction_notices WHERE lot=%s",(lot,))}
+    fake=Recorder()
+    cache={}
+    await au.announce_batch(DB,run,fake,r.case_art,cache)
+    assert cache[lot]=="mocked"
+    assert {uid for uid,_,_ in fake.sent}==recipients
+    for uid,text,markup in fake.sent:
+        assert gift["name"] in text and "Минимальная ставка · 120 ¢" in text and "UTC+6" in text
+        assert markup.inline_keyboard[0][0].callback_data==f"auc:view:{lot}"
+    assert not au.reserve_announcements(DB)
+    assert len(fake.sent)==len(recipients)
+    print("AUCTION ANNOUNCEMENTS PASS")
+asyncio.run(test_announcements())
 assert sql("SELECT balance FROM users WHERE user_id=2")==[(1000,)]
 close31(lot)
 assert sql("SELECT balance FROM users WHERE user_id=3")==[(890,)]
@@ -1071,6 +1095,10 @@ trybid(2,lot,100)
 close31(lot)
 assert sql("SELECT uid,serial,background FROM fp_chat_items WHERE id=%s AND NOT sold",(old["id"],))==[(2,old["serial"],"Зима")]
 assert sql("SELECT balance FROM users WHERE user_id=1")==[(1100,)]
+assert not sql("SELECT uid FROM fp_auction_notices")
+lot=lot31(gift)
+au.screen(DB,1,owner,"cancel",lot)
+assert not au.reserve_announcements(DB)
 print("AUCTIONS PASS")
 import progress_reset
 sql("UPDATE users SET is_creator=1,banned=1,custom_name='Test' WHERE user_id=2")

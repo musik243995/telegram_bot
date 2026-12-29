@@ -5781,6 +5781,7 @@ async def main():
         menu_update(),
         tg.delivery(get_db,bot),
         auctions.monitor(get_db,winter_router.winter_run_db),
+        auctions.announce(get_db,winter_router.winter_run_db,bot,winter_router.case_art),
         control.monitor(get_db,operations,ADMIN_IDS),
         dp.start_polling(bot, tasks_concurrency_limit=96),
         company_accrual_loop(),

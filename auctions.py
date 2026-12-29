@@ -4,7 +4,8 @@ import json
 import logging
 
 from aiogram import F
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramBadRequest, TelegramAPIError, TelegramForbiddenError, TelegramRetryAfter
+from aiogram.types import BufferedInputFile
 from aiogram.fsm.state import State, StatesGroup
 
 import case_catalog as cc
@@ -25,6 +26,12 @@ CREATE INDEX IF NOT EXISTS fp_auction_due ON fp_auction_lots(ends,id) WHERE stat
 CREATE TABLE IF NOT EXISTS fp_auction_bids(
  lot bigint REFERENCES fp_auction_lots(id), bidder bigint NOT NULL, amount bigint NOT NULL,
  placed timestamptz DEFAULT clock_timestamp(), PRIMARY KEY(lot,amount));
+CREATE TABLE IF NOT EXISTS fp_auction_notices(
+ lot bigint REFERENCES fp_auction_lots(id) ON DELETE CASCADE, uid bigint NOT NULL,
+ due timestamptz NOT NULL DEFAULT now(), tries integer NOT NULL DEFAULT 0,
+ PRIMARY KEY(lot,uid));
+CREATE INDEX IF NOT EXISTS fp_auction_notice_due ON fp_auction_notices(due,lot,uid);
+ALTER TABLE fp_auction_notices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fp_auction_lots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fp_auction_bids ENABLE ROW LEVEL SECURITY;
 """
@@ -69,6 +76,9 @@ def publish(c,u,token,owner):
                   (-lot,g["id"],u,g["price"]))
         ensure(c.fetchone(),"NFT недоступен. Проверьте инвентарь и блокировку.")
         c.execute("DELETE FROM fp_profiles WHERE uid=%s AND favorite_id=%s",(u,g["id"]))
+    c.execute("""INSERT INTO fp_auction_notices(lot,uid)
+                 SELECT %s,user_id FROM users WHERE user_id>0 AND user_id<>%s
+                 AND coalesce(banned,0)=0 ON CONFLICT DO NOTHING""",(lot,u))
     return lot
 
 
@@ -126,6 +136,7 @@ def finish(c,lot,cancel_by=None):
         delivered=g["id"]
     status="sold" if leader else "cancelled" if cancel_by else "expired"
     c.execute("UPDATE fp_auction_lots SET status=%s,delivered=%s WHERE id=%s",(status,delivered,lot))
+    c.execute("DELETE FROM fp_auction_notices WHERE lot=%s",(lot,))
     note=f"🔨 Лот №{lot} · "+g["name"]
     if leader:
         tg.mail(c,leader,f"🏆 Вы выиграли лот №{lot} за {tg.fmt(amount)} ¢.\n"+season.desc(g))
@@ -153,6 +164,134 @@ async def monitor(db,run):
         try:await run(settle,db)
         except Exception:logging.exception("Auction monitor")
         await asyncio.sleep(8)
+
+
+def reserve_announcements(db):
+    """Lease a short batch. Only the publish transaction creates recipients."""
+    with tg.transaction(db) as c:
+        c.execute("""SELECT q.lot FROM fp_auction_notices q
+            JOIN fp_auction_lots a ON a.id=q.lot
+            WHERE q.due<=now() AND a.status='active' AND a.ends>now()
+            ORDER BY q.due,q.lot,q.uid LIMIT 1 FOR UPDATE OF q SKIP LOCKED""")
+        row=c.fetchone()
+        if not row:return None
+        lot=row[0]
+        c.execute("""WITH batch AS (
+            SELECT uid FROM fp_auction_notices WHERE lot=%s AND due<=now()
+            ORDER BY due,uid LIMIT 10 FOR UPDATE SKIP LOCKED)
+            UPDATE fp_auction_notices q SET due=now()+interval '2 minutes',tries=tries+1
+            FROM batch WHERE q.lot=%s AND q.uid=batch.uid RETURNING q.uid,q.tries""",(lot,lot))
+        return lot,c.fetchall()
+
+
+def notice_data(db,lot,ids):
+    with tg.transaction(db) as c:
+        seller,g,start,step,leader,amount,ends,status=read(c,lot)
+        c.execute("SELECT EXTRACT(epoch FROM %s-clock_timestamp())",(ends,))
+        left=float(c.fetchone()[0])
+        if status!="active" or left<=0:return None
+        c.execute("SELECT user_id FROM users WHERE user_id=ANY(%s) AND coalesce(banned,0)=0",(ids,))
+        allowed={uid for uid, in c.fetchall()}
+    price=amount+step if leader else start
+    model=g["name"]
+    if "id" in g:
+        model+=f" #{g['serial']}\nФон · {g['background']}"
+    else:
+        model+="\nНовый номер получит победитель"
+        bg=season.model_background(g["slug"],"Чёрный" if g.get("limited") else "Радужный" if g.get("rainbow") else "случайный")
+        model+="\nФон · "+bg
+    lines=[f"🔨 FLIPE • НОВЫЙ АУКЦИОН №{lot}","",f"🎁 {model}",
+           f"Стоимость NFT · {tg.fmt(g['price'])} ¢","",
+           f"Старт · {tg.fmt(start)} ¢",f"Шаг · {tg.fmt(step)} ¢"]
+    if leader:lines.append(f"Лучшая ставка · {tg.fmt(amount)} ¢")
+    lines.extend([f"Минимальная ставка · {tg.fmt(price)} ¢" if price<=MAX_PRICE else "Достигнут предел ставок",
+                  f"⏳ Осталось при отправке · {tg.clock(left)}",
+                  f"🏁 Конец · {tg.local_time(ends)}:{ends.second:02d} (UTC+6)","",
+                  "Открой лот, нажми «Ставка» и подтверди сумму. В лоте указана актуальная цена.",
+                  "Сумма спишется сразу. Если ставку перебьют, деньги вернутся автоматически.",
+                  "В конце торгов NFT получит игрок с наибольшей ставкой."])
+    return g,"\n".join(lines),allowed,left
+
+
+def complete_announcements(db,lot,done,retry,delay):
+    with tg.transaction(db) as c:
+        if done:
+            c.execute("DELETE FROM fp_auction_notices WHERE lot=%s AND uid=ANY(%s)",(lot,done))
+        if retry:
+            c.execute("""UPDATE fp_auction_notices SET due=now()+%s*interval '1 second'
+                         WHERE lot=%s AND uid=ANY(%s)""",(delay,lot,retry))
+
+
+def notice_image(case_art,g):
+    from cosmetic_style import collectible_traits,normalize_art,render_card
+    data=case_art(g["slug"])
+    if not data:return None
+    traits=collectible_traits(g["slug"],g["serial"],g["background"]) if "id" in g else None
+    return render_card(normalize_art(data),traits)
+
+
+async def announce_batch(db,run,bot,case_art,cache):
+    batch=await run(reserve_announcements,db)
+    if not batch:return 2
+    lot,entries=batch
+    ids=[uid for uid,_ in entries]
+    data=await run(notice_data,db,lot,ids)
+    if not data:return 0
+    g,text,allowed,left=data
+    loop=asyncio.get_running_loop()
+    deadline=loop.time()+left
+    if lot not in cache:
+        if len(cache)>=24:cache.pop(next(iter(cache)))
+        try:cache[lot]=await run(notice_image,case_art,g)
+        except Exception:
+            logging.exception("Auction preview unavailable for lot %s",lot)
+            cache[lot]=None
+        data=await run(notice_data,db,lot,ids)
+        if not data:return 0
+        _,text,allowed,left=data
+    markup=tg.kb([[("🔨 Открыть лот",f"auc:view:{lot}")]])
+    done,retry=[],[]
+    delay=5
+    pause=0
+    for i,(uid,tries) in enumerate(entries):
+        if loop.time()>=deadline:break
+        if uid not in allowed:
+            done.append(uid)
+            continue
+        try:
+            photo=cache[lot]
+            if photo:
+                try:
+                    src=BufferedInputFile(photo,filename="lot.jpg") if isinstance(photo,bytes) else photo
+                    sent=await bot.send_photo(uid,src,caption=text,reply_markup=markup,parse_mode=None,request_timeout=6)
+                    if sent and sent.photo:cache[lot]=sent.photo[-1].file_id
+                except TelegramBadRequest as exc:
+                    if "chat not found" in str(exc).lower():raise
+                    cache[lot]=photo=None
+            if not photo:
+                await bot.send_message(uid,text,reply_markup=markup,parse_mode=None,request_timeout=6)
+            done.append(uid)
+        except TelegramRetryAfter as exc:
+            pause=delay=max(1,exc.retry_after+1)
+            retry.extend(ids[i:])
+            break
+        except (TelegramForbiddenError,TelegramBadRequest):
+            done.append(uid)
+        except (TelegramAPIError,TimeoutError,OSError):
+            (retry if tries<5 else done).append(uid)
+        await asyncio.sleep(.06)
+    await run(complete_announcements,db,lot,done,retry,delay)
+    return pause
+
+
+async def announce(db,run,bot,case_art):
+    cache={}
+    while True:
+        try:pause=await announce_batch(db,run,bot,case_art,cache)
+        except Exception:
+            logging.exception("Auction broadcast failed")
+            pause=5
+        await asyncio.sleep(pause)
 
 
 def pages(rows,items,page,prefix):
@@ -203,7 +342,11 @@ def screen(db,u,owner,op,*args):
                 ensure(owner(u))
                 if op=="remove":return f"Снять лот №{lot}?",[[("Снять",f"auc:cancel:{lot}"),("Назад",f"auc:view:{lot}")]]
                 finish(c,lot,u)
-            return details(c,u,lot,owner)
+            text,rows=details(c,u,lot,owner)
+            if op=="publish":
+                c.execute("SELECT count(*) FROM fp_auction_notices WHERE lot=%s",(lot,))
+                text+=f"\n\n📣 В очереди на рассылку · {c.fetchone()[0]} игроков"
+            return text,rows
         ensure(owner(u),"Только для владельца.")
         if op=="new":
             return "🔨 Новый лот",[[("Из каталога","auc:groups"),("Из инвентаря","auc:bag:0")]]+BACK
@@ -221,7 +364,7 @@ def screen(db,u,owner,op,*args):
             g,start,step,minutes=args
             token=tg.intent(c,u,"auction",args)
             mode=season.desc(g)+"\nNFT будет зарезервирован. Выручка поступит вам." if "id" in g else g["name"]+"\nНовый номер победителю. Ставка списывается в пользу игры."
-            return f"🔨 {mode}\n\nСтарт · {tg.fmt(start)} ¢\nШаг · {tg.fmt(step)} ¢\nСрок · {minutes} мин.",[[("Опубликовать","auc:publish:"+token)]]+BACK
+            return f"🔨 {mode}\n\nСтарт · {tg.fmt(start)} ¢\nШаг · {tg.fmt(step)} ¢\nСрок · {minutes} мин.\n\n📣 После публикации игроки получат объявление в личку.",[[("Опубликовать","auc:publish:"+token)]]+BACK
         if op=="model":
             gift=tg.take(c,u,"model",args[0])
             ensure(gift,"Выберите модель заново.")
@@ -260,6 +403,8 @@ def install(dp,db,run,owner):
         await state.clear()
         _,op,*args=q.data.split(":")
         text,rows=await execute(q.from_user.id,op,*args)
+        if q.message.photo and op=="view":
+            return await q.message.answer(text,reply_markup=tg.kb(rows))
         if rows is None:
             await state.set_state(Auction.amount)
             await state.update_data(gift=text)
