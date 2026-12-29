@@ -624,11 +624,15 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
     <div class="global-snow" aria-hidden="true"><span style="left:0%;animation-duration:9s;animation-delay:-0s">❄</span><span style="left:37%;animation-duration:10s;animation-delay:-1s">❄</span><span style="left:74%;animation-duration:11s;animation-delay:-2s">❄</span><span style="left:11%;animation-duration:12s;animation-delay:-3s">❄</span><span style="left:48%;animation-duration:13s;animation-delay:-4s">❄</span><span style="left:85%;animation-duration:14s;animation-delay:-5s">❄</span><span style="left:22%;animation-duration:15s;animation-delay:-6s">❄</span><span style="left:59%;animation-duration:16s;animation-delay:-7s">❄</span><span style="left:96%;animation-duration:9s;animation-delay:-8s">❄</span><span style="left:33%;animation-duration:10s;animation-delay:-9s">❄</span><span style="left:70%;animation-duration:11s;animation-delay:-10s">❄</span><span style="left:7%;animation-duration:12s;animation-delay:-11s">❄</span><span style="left:44%;animation-duration:13s;animation-delay:-0s">❄</span><span style="left:81%;animation-duration:14s;animation-delay:-1s">❄</span><span style="left:18%;animation-duration:15s;animation-delay:-2s">❄</span><span style="left:55%;animation-duration:16s;animation-delay:-3s">❄</span><span style="left:92%;animation-duration:9s;animation-delay:-4s">❄</span><span style="left:29%;animation-duration:10s;animation-delay:-5s">❄</span><span style="left:66%;animation-duration:11s;animation-delay:-6s">❄</span><span style="left:3%;animation-duration:12s;animation-delay:-7s">❄</span><span style="left:40%;animation-duration:13s;animation-delay:-8s">❄</span><span style="left:77%;animation-duration:14s;animation-delay:-9s">❄</span><span style="left:14%;animation-duration:15s;animation-delay:-10s">❄</span><span style="left:51%;animation-duration:16s;animation-delay:-11s">❄</span></div>
 
     <header>
-        <div class="app-header-title"><button id="live-brand" aria-label="Повторить заставку" onclick="replayFlipe()"><span class="f-mark">F</span>lipe</button> <button class="nft-bell" aria-label="Глобальный поиск" onclick="nftOpen('search')">🔎</button> <button id="nft-bell" class="nft-bell" aria-label="Уведомления" onclick="nftOpen('notifications')">🔔<span id="nft-bell-count" hidden></span></button></div>
+        <div class="app-header-title"><button id="live-brand" aria-label="Повторить заставку" onclick="replayFlipe()"><span class="f-mark">F</span>lipe</button> <button class="nft-bell" aria-label="Глобальный поиск" onclick="nftOpen('search')"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg></button> <button id="nft-bell" class="nft-bell" aria-label="Уведомления" onclick="nftOpen('notifications')"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 17Q6 16 6 10A6 6 0 0 1 18 10Q18 16 20 17ZM10 21H14"/></svg><span id="nft-bell-count" hidden></span></button><button class="nft-bell ice-only" aria-label="Настроить главную" onclick="nftOpen('home')"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg></button></div>
         <div class="balance-box">
+            <small class="ice-only">Мой баланс</small>
+            <img class="ice-only" alt="" src="/winter-image/seriesiceking9">
+            <button class="ice-only" id="ice-amount" aria-pressed="false" aria-label="Показать точный баланс">0 ¢</button>
             <div class="balance" id="user-balance">0 ¢</div>
             <div class="coins-display" id="user-coins">🪙 0 коинов</div>
-            <div class="phone-status-header" id="header-phone-status">Телефон: ???</div>
+            <div class="phone-status-header" id="header-phone-status"></div>
+            <button class="ice-only" onclick="nftOpen('balance')">История баланса →</button>
         </div>
     </header>
 
@@ -636,9 +640,17 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
         <div id="view-cases-list" class="view-section active">
             <button class="bp-entry-btn" id="bp-entry-btn" style="display:none">Флипи-пасс</button>
             <div class="home-heading"><strong>Главная</strong><button onclick="nftOpen('home')" aria-label="Настроить главную">⚙️ Настроить</button></div>
-            <div id="live-window"><div id="live-belt"></div><div id="live-drops" hidden></div></div><div id="home-blocks" class="home-blocks">
+            <div id="live-window" aria-label="Возможные выпадения NFT"><div id="live-belt"></div></div>
+            <div id="ice-wallet"></div>
+            <div id="ice-actions" class="ice-only">
+                <button id="ice-bonus" onclick="winterView='cases';winterShow(FREE_CASE_TIER)"><svg viewBox="0 0 24 24"><path d="M4 10v11h16V10M2 7h20v4H2zM12 7v14M12 7C1 7 5-3 12 7C19-3 23 7 12 7"/></svg>Бесплатно</button>
+                <button onclick="nftOpen('daily')"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M7 3v4m10-4v4M8 15l3 3 5-5"/></svg>Календарь</button>
+                <button onclick="nftOpen('market')"><svg viewBox="0 0 24 24"><path d="M4 8h16l1 13H3zM8 10V6a4 4 0 1 1 8 0v4"/></svg>Маркет</button>
+                <button onclick="nftOpen('album')"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Коллекции</button>
+            </div>
+<div id="home-blocks" class="home-blocks ice-standard">
                 <button id="home-pass" class="winter-main-pass home-full season-card" onclick="nftOpen('pass')">❄️ ФЛИПИ-ПАСС <small>100 уровней · ключи · награды</small></button>
-                <section id="home-cases" class="home-full"><h3>Кейсы</h3><div class="cases-grid" id="cases-grid"></div></section>
+                <section id="home-cases" class="home-full"><h3>Кейсы<button class="ice-only" id="ice-all" onclick="nftOpen('cases')">Все кейсы →</button></h3><div class="cases-grid" id="cases-grid"></div></section>
                 <button id="home-calendar" class="home-shortcut" onclick="nftOpen('daily')">📅 Календарь</button>
                 <button id="home-market" class="home-shortcut" onclick="nftOpen('market')">💎 NFT-маркет</button>
                 <button id="home-collections" class="home-shortcut" onclick="nftOpen('album')">📚 Коллекции</button>
@@ -646,6 +658,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 <button id="home-history" class="home-shortcut" onclick="nftOpen('balance')">📈 Баланс</button>
                 <button id="home-records" class="home-shortcut" onclick="nftOpen('records')">🏅 Рекорды</button>
             </div>
+            <div id="live-drops" hidden></div>
             <button style="display:none" class="battle-entry-btn" onclick="openBattlesMenu()">⚔️ Битва кейсов</button>
         </div>
         <div id="view-case-room" class="view-section">
@@ -933,7 +946,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
     </div>
 
     <nav class="bottom-nav" aria-label="Основное меню">
-        <button class="nav-btn active" id="nav-cases-btn" onclick="switchNavTab('cases')"><span class="nav-icon"><svg class="nav-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 10.5v-3a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v3 M7 4v6m10-6v6M10 10.5h4v4h-4z M7 16v4m10-4v4"/></svg></span><span>Кейсы</span></button>
+        <button class="nav-btn active" id="nav-cases-btn" onclick="switchNavTab('cases')"><span class="nav-icon"><svg class="nav-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 10.5v-3a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v3 M7 4v6m10-6v6M10 10.5h4v4h-4z M7 16v4m10-4v4"/></svg></span><span>Главная</span></button>
         <button class="nav-btn" id="nav-nft-btn" onclick="nftOpen('market')"><span class="nav-icon"><svg class="nav-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 7 3.8h10l4 4.7v1L12 21 3 9.5z M3 9h18 M9 9l3-5 3 5-3 11z"/></svg></span><span>NFT</span></button>
         <button class="nav-btn" id="nav-games-btn" onclick="toggleGameMenu()"><span class="nav-icon"><svg class="nav-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.8 6.5h6.4c3.3 0 4.7 2 5.4 5.1l1 5.1c.5 3-2.4 4.4-4.3 2.3l-2.4-2.8H9.1L6.7 19c-1.9 2.1-4.8.7-4.3-2.3l1-5.1c.7-3.1 2.1-5.1 5.4-5.1z M6 11.6h4m-2-2v4m7-1.2h.2m2-2h.2M12 6.5V5a2 2 0 0 1 2-2h1"/></svg></span><span>Игры</span></button>
         <button class="nav-btn" id="nav-crash-btn" onclick="nftOpen('daily')"><span class="nav-icon"><svg class="nav-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3z M7 3v4m10-4v4M3 10h18 M8.6 15.3l2.2 2.2 4.6-4.6"/></svg></span><span>Календарь</span></button>
@@ -3614,11 +3627,36 @@ function liveGrid(grid,s){
 function renderWinterMainCases(){
  const s=winterState;if(!s?.catalog)return;
  liveGrid(we('cases-grid'),s);
+ const cards=[...we('cases-grid').querySelectorAll('[data-tier]')];
+ const picks=['dailyfree','iceking'].map(t=>cards.find(b=>b.dataset.tier===t)).filter(Boolean);
+ for(const b of cards)if(picks.length<2&&!picks.includes(b))picks.push(b);
+ for(const b of picks){
+  b.classList.add('ice-preview');
+  if(b.dataset.tier==='iceking'&&!s.keys.iceking)b.querySelector('small')?.setAttribute('data-empty','');
+ }
+ we('ice-bonus').hidden=!s.catalog.dailyfree?.length;
  const level=Math.min(100,Math.floor(s.xp/100));
  we('home-pass').innerHTML='<div class="season-art" aria-hidden="true"><div class="ticket-wrap"><img src="/winter-image/ui29-token-pass" alt=""></div><img class="ice-key" src="/winter-image/ui29-token-winter" alt=""><span>✦</span><span>✦</span></div><div class="season-text"><small>❄ '+nftEsc(s.workshop?.label||'ЗИМНИЙ СЕЗОН')+'</small><h2>Флипи-пасс</h2><div class="season-progress"><i style="width:'+level+'%"></i></div><p>Уровень '+level+' из 100</p><strong>Открыть пасс　→</strong></div>';
- const pool=Object.values(s.catalog).flatMap((a,i)=>a.length?[a[i%a.length]]:[]);
  const belt=we('live-belt');
- if(belt&&!belt.children?.length&&pool.length)belt.innerHTML=[0,1].map(()=>'<div>'+pool.map(i=>'<figure>'+wi(i)+'<figcaption>'+nftEsc(i.name)+'</figcaption></figure>').join('')+'</div>').join('');
+ if(!belt)return;
+ const tiers=winterCaseOrder(s.catalog).filter(t=>s.catalog[t]?.length&&s.case_events?.[t]?.active!==false);
+ const signature=JSON.stringify(tiers.map(t=>[t,s.labels?.[t],s.catalog[t].map(i=>[i.slug,i.name])]));
+ if(belt.iceSignature===signature)return;
+ belt.iceSignature=signature;
+ const offset=Math.floor(Date.now()/60000);
+ let slides=tiers.map((tier,i)=>{
+  const items=s.catalog[tier],gift=items[(i*3+offset)%items.length];
+  const label=(gift.collection?gift.collection+' · ':'')+gift.name;
+  const hint=nftEsc(label+' — '+(s.labels?.[tier]||tier));
+  return '<button type="button" data-case="'+nftEsc(tier)+'" title="'+hint+'" aria-label="'+hint+'">'+wi(gift)+'<span>'+nftEsc(gift.name.split(' • ').pop())+'</span></button>';
+ });
+ if(slides.length){
+  const base=slides.slice();
+  while(slides.length<12)slides=slides.concat(base);
+ }
+ belt.style.animationDuration=(slides.length*4.8)+'s';
+ belt.innerHTML=slides.length?'<div>'+slides.join('')+'</div><div aria-hidden="true">'+slides.join('').replaceAll('<button ','<button tabindex="-1" ')+'</div>':'';
+
 }
 let dropsBusy=false;
 async function liveDrops(){
@@ -4356,6 +4394,7 @@ async function renderBalanceGraph(days=balanceRange){
     }catch(e){if(loadToolIsCurrent(ep,'balance'))b.textContent=e.message}
 }
 function drawHomeLayout(){
+    we('home-blocks').classList.toggle('ice-standard',homeLayout.join(',')===Object.keys(homeNames).join(','));
     Object.keys(homeNames).forEach(k=>{const el=we('home-'+k);if(!el)return;const i=homeLayout.indexOf(k);el.hidden=i<0||(!webIsAdmin&&homeFeature[k]&&homeFlags[homeFeature[k]]===false);el.style.order=String(i)});
 }
 async function refreshHome(){
@@ -4990,5 +5029,111 @@ body:not([data-app-theme]),body[data-app-theme="ice"]{background:radial-gradient
 @keyframes blast31{from{transform:scale(.05);opacity:1}to{transform:scale(1.65);opacity:0}}
 @media(prefers-reduced-motion:reduce){.bag31>div,.prize31,.prize31 img,.lost31 img,.rare31,.won31 .shards31{animation:none!important}.won31 .shards31{display:none}}
 </style>
+<style>
+.ice-only,#ice-wallet:empty{display:none}
+#live-window{min-width:0}
+#live-belt{animation-timing-function:linear;will-change:transform}
+#live-belt>div{flex:none}
+#live-belt button{margin:0 8px 0 0;width:74px;padding:5px 3px 6px;display:block;cursor:pointer;border:1px solid #ffffff24;background:#ffffff0d;border-radius:16px;color:#d9edff;box-sizing:border-box}
+#live-belt button img{display:block;width:100%;height:55px;object-fit:contain}
+#live-belt button span{display:block;font:600 10px/14px system-ui;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#live-belt:has(:focus-visible),#live-belt.sleeping,.app-paused #live-belt,#live-belt:active,body:has(#winter-panel:not([hidden])) #live-belt{animation-play-state:paused!important}
+.no-game-motion #live-belt{animation:none!important}
+.no-game-motion #live-window{overflow-x:auto;scrollbar-width:none}
+@media(prefers-reduced-motion:reduce){#live-window{overflow-x:auto;scrollbar-width:none}}
+body.ice-home[data-app-theme="ice"]{background:#f2f5fa!important;padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+.ice-home #view-cases-list{color:#17223f;max-width:740px;margin:auto}
+.ice-home .global-snow{display:none}
+.ice-home>header{background:transparent!important;box-shadow:none!important;border:0!important;padding:4px 2px;margin:0 auto 10px;max-width:740px}
+.ice-home .app-header-title{width:100%;gap:8px}
+.ice-home #live-brand{margin-right:auto;color:#17223f;letter-spacing:-1.7px;font-size:26px;font-style:italic;padding:0;gap:1px}
+.ice-home #live-brand .f-mark{color:white;-webkit-text-fill-color:white;animation:none;transform:rotate(-8deg);filter:none;background:linear-gradient(145deg,#5596ff,#344cde);font-size:24px;line-height:33px;width:33px;border-radius:10px;margin-right:3px}
+.ice-home .nft-bell{display:grid;place-items:center;background:white;color:#365de4;border:0;box-shadow:0 3px 8px #142d6810;width:38px;height:38px;border-radius:14px}
+.ice-home .nft-bell svg,#ice-actions svg{stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8;fill:none;width:21px;height:21px}
+.ice-home #view-cases-list:has(#home-cases[hidden]) #live-window{display:none}
+.ice-home #live-window{margin:0 0 12px;max-width:none}
+.ice-home #live-belt button{background:#fff;color:#30446e;border:1px solid #e4eafa;border-radius:16px}
+.ice-home #live-belt button:active{background:#dbeaff}
+.ice-home #live-drops span{color:#32466b}
+.ice-home .ice-only{display:block}
+.ice-home .balance-box{position:relative;box-sizing:border-box;width:100%;isolation:isolate;align-items:flex-start;justify-content:center;text-align:left;min-height:154px;border-radius:24px;overflow:hidden;padding:16px 36% 16px 18px;color:white;background:radial-gradient(ellipse at 88% 17%,#86c5ff,transparent 45%),linear-gradient(113deg,#1d4bc9,#3889f8 70%,#8cd5ff);box-shadow:0 7px 16px #286fe222}
+.ice-home .balance-box:before,.ice-home .balance-box:after{content:"";position:absolute;width:235px;height:225px;right:-60px;top:-28px;border:1px solid #ffffff33;transform:rotate(29deg);border-radius:68% 29% 60% 41%;z-index:-1}
+.ice-home .balance-box:after{transform:rotate(-43deg) scale(.83)}
+.ice-home .balance-box img{position:absolute;right:1%;top:5%;height:90%;width:35%;object-fit:contain;transform:rotate(-6deg);filter:drop-shadow(0 10px 10px #15308c55);z-index:-1}
+.ice-home .balance-box small{color:#dcf0ff;font-size:12px;font-weight:700}
+.ice-home #user-balance{display:none}
+.ice-home .balance-box #ice-amount{background:none;border:0;padding:0;text-align:left;border-radius:0;font-size:clamp(21px,6.5vw,31px);font-weight:800;letter-spacing:-.65px;color:white;text-shadow:none;line-height:1.2;margin:5px 0;max-width:100%;overflow-wrap:anywhere}
+.ice-home .balance-box #ice-amount[aria-pressed="true"]{font-size:clamp(14px,4.1vw,20px)}
+.ice-home #user-coins{color:#ffde85;text-shadow:none;font-size:13px}
+.ice-home #header-phone-status{font-size:11px;color:#def0ff}
+.ice-home .balance-box button{border:0;border-radius:20px;background:#fff;color:#2956cf;padding:10px 14px;cursor:pointer;font-weight:750;font-size:12px;margin-top:11px}
+.ice-home #ice-actions{margin:14px 0;display:flex;justify-content:space-around;gap:3px}
+#ice-actions button{border:0;background:transparent;color:#17223f;font-weight:650;font-size:clamp(10px,3vw,13px);padding:0;cursor:pointer}
+#ice-actions svg{display:block;color:#355fe4;background:white;border-radius:16px;box-sizing:content-box;padding:12px;margin:0 auto 6px;box-shadow:0 4px 12px #1829660a}
+.ice-home .home-heading{display:none}
+.ice-home #home-cases h3{display:flex;align-items:center;justify-content:space-between;font-size:19px;margin:0 0 8px}
+#ice-all{font:700 13px system-ui;border:0;background:transparent;color:#365ee3;padding:9px 0 9px 12px;cursor:pointer}
+.ice-home #cases-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.ice-home #cases-grid .live-card{display:none;background:linear-gradient(160deg,color-mix(in srgb,var(--tone) 22%,#eaf1ff),white 82%);border:1px solid white;box-shadow:0 4px 10px #2d50a30a;color:#182544;padding:4px 6px 10px}
+.ice-home #cases-grid .live-card.ice-preview{display:flex}
+.ice-home #cases-grid .vault{max-width:166px}
+.ice-home #cases-grid .vault:after{opacity:.19}
+.ice-home #cases-grid .live-card b{margin:1px 0 4px;font-size:clamp(12px,3.6vw,16px)}
+.ice-home #cases-grid .live-card strong,.ice-home #cases-grid .live-card small{color:#315edc;background:transparent;font-size:12px;padding:0}
+.ice-home #cases-grid [data-tier=dailyfree] strong,.ice-home #cases-grid .live-card:not([data-tier=dailyfree]) small[data-empty]{display:none}
+.ice-home #home-pass{min-height:98px;background:white;border:0;box-shadow:0 4px 14px #1d39840a;color:#142044;border-radius:21px;padding:13px 17px}
+.ice-home #home-pass .season-text{width:72%}.ice-home #home-pass,.ice-home #home-pass *{text-shadow:none!important}
+.ice-home #home-pass .season-text small{color:#4865a0;font-size:9px}
+.ice-home #home-pass .season-text h2{font-size:19px;letter-spacing:-.6px;margin:3px 0 5px}
+.ice-home #home-pass .season-text p{font-size:12px;margin:6px 0 0;color:#607195}
+.ice-home #home-pass .season-text strong,.ice-home #home-pass .season-art span,.ice-home #home-pass .ice-key,.ice-home #home-pass:after{display:none}
+.ice-home #home-pass .season-art{width:28%;max-width:120px}
+.ice-home #home-pass .ticket-wrap img{content:url(/winter-image/seriesiceking2);filter:drop-shadow(0 5px 8px #3451a229)}
+.ice-home #home-pass .season-progress{background:#e3ecff}
+.ice-home #home-pass .season-progress i{background:#365de7}
+.ice-home .home-shortcut{background:white;border:0;color:#253e72}
+body[data-app-theme="ice"] .bottom-nav{border-radius:23px;bottom:calc(9px + env(safe-area-inset-bottom,0px));left:8px;right:8px;width:auto;max-width:740px;margin:auto;padding:5px 3px;background:#fffffff5!important;border:1px solid #e5ecfb!important;height:66px;box-shadow:0 6px 25px #243a6822;box-sizing:border-box}
+body[data-app-theme="ice"] .bottom-nav .nav-btn{color:#6b7893;font-size:clamp(8px,2.35vw,11px);padding:1px}
+body[data-app-theme="ice"] .bottom-nav .nav-btn.active{background:#eff4ff;color:#315de0}
+.ice-home .home-blocks.ice-standard #home-cases:not([hidden]){order:-1!important}
+.ice-home #section-cases:has(#home-cases[hidden]) #ice-bonus,.ice-home #section-cases:has(#home-calendar[hidden]) #ice-actions button:nth-child(2),.ice-home #section-cases:has(#home-market[hidden]) #ice-actions button:nth-child(3),.ice-home #section-cases:has(#home-collections[hidden]) #ice-actions button:nth-child(4){display:none}
+</style>
+<script>
+(()=>{
+ const list=we('view-cases-list'),section=we('section-cases'),head=document.querySelector('body>header'),wallet=head.querySelector('.balance-box'),slot=we('ice-wallet');
+ const apply=()=>{
+  const ice=document.body.dataset.appTheme==='ice'&&section.classList.contains('active')&&list.classList.contains('active');
+  document.body.classList.toggle('ice-home',ice);
+  const target=ice?slot:head;
+  if(wallet.parentNode!==target)target.appendChild(wallet);
+ };
+ const amount=we('ice-amount'),source=we('user-balance');
+ const paint=()=>{
+  const raw=source.textContent.replace(/[^0-9]/g,'');
+  const n=Number(raw);
+  if(!raw||!Number.isFinite(n)){amount.textContent=source.textContent;return}
+  const exact=amount.getAttribute('aria-pressed')==='true';
+  const full=BigInt(raw).toLocaleString('ru-RU')+' ¢';
+  const unit=n>=1e12?[1e12,'трлн']:n>=1e9?[1e9,'млрд']:n>=1e6?[1e6,'млн']:null;
+  amount.textContent=exact||!unit?full:(n/unit[0]).toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+unit[1]+' ¢';
+  amount.setAttribute('aria-label',full+(exact?' · Сократить':' · Показать полностью'));
+ };
+ amount.onclick=()=>{amount.setAttribute('aria-pressed',String(amount.getAttribute('aria-pressed')!=='true'));paint()};
+ new MutationObserver(paint).observe(source,{childList:true,characterData:true,subtree:true});
+ paint();
+ const watch=new MutationObserver(apply);
+ for(const el of [section,list])watch.observe(el,{attributes:true,attributeFilter:['class']});
+ watch.observe(document.body,{attributes:true,attributeFilter:['data-app-theme']});
+ apply();
+ const belt=we('live-belt');
+ if('IntersectionObserver' in window)new IntersectionObserver(([e])=>belt.classList.toggle('sleeping',!e.isIntersecting)).observe(belt);
+ belt.addEventListener('click',e=>{
+  const btn=e.target.closest('button[data-case]');
+  if(btn&&!winterBusy&&winterState?.catalog?.[btn.dataset.case]?.length){
+   winterView='cases';winterShow(btn.dataset.case);
+  }
+ });
+})();
+</script>
 </body>
 </html>
