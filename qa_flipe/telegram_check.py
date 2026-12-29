@@ -328,6 +328,17 @@ async def run():
     assert "изменились" in roles("access",stale)[0]
     assert 2 not in bot.ADMIN_IDS
     print("OWNER ACCESS PASS")
+    await dispatch("кейсы","КЕЙСЫ")
+    await dispatch("fp:offer:phantom","СОСТАВ",True)
+    await dispatch("аукцион","АУКЦИОНЫ")
+    await dispatch("auc:new","Новый лот",True)
+    await dispatch("auc:groups","коллекцию",True)
+    await dispatch("auc:models:phantom","Фантом",True)
+    await dispatch("auc:model:","старт",True)
+    await dispatch("1т 100ккк 60","Старт")
+    await dispatch("auc:publish","ЛОТ",True)
+    await dispatch("auc:remove","Снять",True)
+    await dispatch("auc:cancel","завершены",True)
     await dispatch("админ")
     await dispatch("mg:search","Telegram ID",True)
     await dispatch("@two","Пасс")
@@ -352,11 +363,6 @@ async def run():
     await dispatch("админ")
     await dispatch("mg:search", "Telegram ID", True)
     await dispatch("2", "Пасс")
-    await dispatch("mg:keys", "коллекцию", True)
-    await dispatch("mg:key:2:common", "Введите", True)
-    await dispatch("4", "Подтвердить")
-    await dispatch("mg:ok", "Выдано", True)
-    assert sql("SELECT n FROM fp_chat_keys WHERE uid=2 AND tier='common'") == [(4,)]
     await dispatch("настройки", "Меню")
     await dispatch("opt:short", "Меню", True)
     await dispatch("профил", "ПРОФИЛЬ")
@@ -561,8 +567,6 @@ async def run():
     await dispatch("выдать айди @three 7","Новый ID · 7")
     print("OWNER ID ASSIGNMENT PASS")
     await dispatch("/cancel","отменён")
-    await dispatch("/fpkeys @TWO common 2", "Ключи выданы")
-    await dispatch("/keydrop legendary 3", "РАЗДАЧА")
     sql("INSERT INTO users(user_id,username,balance) VALUES(26,'qa26',10000)")
     await dispatch("/flippypass_grant 26", "выдан")
     await dispatch("/flippypass_status 26", "активен")
@@ -664,7 +668,9 @@ assert not r.winter_mutate(1, ["fp", "claim", "100", "1"])[3]
 assert not r.winter_mutate(1, ["fp", "takeall"])[3]
 assert sql("SELECT count(*) FROM fp_chat_claims WHERE uid=1") == [(200,)]
 for k, n in (("cats", 15), ("peaches", 9), ("dogs", 9)):
-    assert sql("SELECT n FROM fp_chat_keys WHERE uid=1 AND tier=%s", (k,)) == [(n,)]
+    count=sql("SELECT n FROM fp_chat_keys WHERE uid=1 AND tier=%s", (k,))[0][0]
+    assert n+4 <= count <= n+5
+    n=count
     assert r.winter_mutate(1, ["fp", "redeem", k, n])[3]
     assert not r.winter_mutate(1, ["fp", "redeem", k, n])[3]
 assert len(r.winter_state(1)["items"]) >= 7
@@ -840,11 +846,20 @@ fail31(lambda:play31("bonus",kind="ice8"))
 assert r.winter_state(77)["profile"]["balance"]==100000000
 sql("INSERT INTO fp_chat_keys VALUES(77,'common',7)")
 with patch.object(wp.cc,"boosted",side_effect=AssertionError("Telegram luck")):
-    assert r.winter_mutate(77,["fp","open","common"],"open:qa31")[2]
+    assert not r.winter_mutate(77,["fp","open","common"],"open:qa31")[2]
+    with tg.transaction(DB) as c:
+        ref=tg.intent(c,77,"casebuy",["phantom",season.COSTS["phantom"]])
+    sql("UPDATE users SET balance=balance+30000000000000 WHERE user_id=77")
+    assert r.winter_mutate(77,["fp","paid",ref])[2]
+    assert not r.winter_mutate(77,["fp","paid",ref])[2]
 nonce=secrets.token_hex(16)
-play31("batch",tier="common",count=5,nonce=nonce)
 fail31(lambda:play31("batch",tier="common",count=5,nonce=nonce))
-assert r.winter_state(77)["keys"]["common"]==1
+assert "common" not in r.winter_state(77)["keys"]
+assert set(r.winter_state(77)["catalog"])==set(season.COSTS)|{"dailyfree"}
+sql("INSERT INTO fp_chat_keys VALUES(77,'iceking',1)")
+with tg.transaction(DB) as c:
+    for item in wp.cc.snapshot(c)[1]["common"]["items"][:5]:
+        season.mint(c,77,item["slug"],item["name"],item["price"],"common","Зима")
 items=r.winter_state(77)["items"][:5]
 a,b=items[:2]
 play31("protect",id=a["id"],locked=True)
@@ -907,7 +922,7 @@ async def workshop_api_tests():
         print("BACKGROUND READS PASS")
         assert (await req31(77,{"op":"lab"})).status==403
         assert (await req31(1,{"op":"lab"})).status==200
-        request=dict(op="batch",tier="common",count=1,tickets=0,cost=0,nonce=secrets.token_hex(16))
+        request=dict(op="batch",tier="iceking",count=1,tickets=1,cost=0,nonce=secrets.token_hex(16))
         result=await req31(77,request)
         assert result.status==200,result.text
         assert len(json.loads(result.text)["winner"])==1
@@ -965,6 +980,45 @@ with tg.transaction(DB) as c:
     assert c.fetchone()[0]==0
 print("SCHEDULED SEASON PASS")
 
+import auctions as au
+owner=lambda u:u==1
+def lot31(g):
+    with tg.transaction(DB) as c:
+        k=tg.intent(c,1,"auction",[g,100,10,1])
+        return au.publish(c,1,k,owner)
+def trybid(u,l,p):
+    with tg.transaction(DB) as c:au.bid(c,u,l,p)
+def close31(l):
+    sql("UPDATE fp_auction_lots SET ends=now() WHERE id=%s",(l,))
+    au.settle(DB)
+    au.settle(DB)
+sql("UPDATE users SET balance=1000,banned=0 WHERE user_id in (1,2,3)")
+fail31(lambda:au.screen(DB,2,owner,"new"))
+with tg.transaction(DB) as c:
+    gift=au.groups(c)["exclusive"]["items"][0]
+    old=au.groups(c)["common"]["items"][0]
+    old=season.mint(c,1,old["slug"],old["name"],old["price"],"common","Зима")
+lot=lot31(gift)
+fail31(lambda:trybid(1,lot,100))
+trybid(2,lot,100)
+fail31(lambda:trybid(2,lot,100))
+fail31(lambda:trybid(3,lot,100))
+fail31(lambda:au.screen(DB,1,owner,"cancel",lot))
+trybid(3,lot,110)
+assert sql("SELECT balance FROM users WHERE user_id=2")==[(1000,)]
+close31(lot)
+assert sql("SELECT balance FROM users WHERE user_id=3")==[(890,)]
+assert sql("SELECT count(*) FROM fp_chat_items WHERE uid=3 AND slug=%s",(gift["slug"],))==[(1,)]
+lot=lot31(old)
+fail31(lambda:lot31(old))
+r.winter_mutate(1,["fp","sell",old["id"]])
+close31(lot)
+lot=lot31(old)
+trybid(2,lot,100)
+close31(lot)
+assert sql("SELECT uid,serial,background FROM fp_chat_items WHERE id=%s AND NOT sold",(old["id"],))==[(2,old["serial"],"Зима")]
+assert sql("SELECT balance FROM users WHERE user_id=1")==[(1100,)]
+print("AUCTIONS PASS")
 import progress_reset
 sql("UPDATE users SET is_creator=1,banned=1,custom_name='Test' WHERE user_id=2")
 sql("CREATE TABLE unrelated(user_id bigint)")

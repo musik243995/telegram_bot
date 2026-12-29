@@ -129,7 +129,7 @@ class CasesTest(unittest.TestCase):
             with self.assertRaises(ValueError):cc.weight_value(bad)
         with self.assertRaises(ValueError):cc.decode_art("not-an-image")
 
-    def test_actual_open_path_checks_event_before_spending_key(self):
+    def test_discontinued_key_cases_stay_closed_during_events(self):
         tier=self.create_event(start=self.now+600,end=self.now+1200)
         self.db.execute("INSERT INTO fp_chat_keys VALUES(1,?,2)",(tier,))
         self.db.commit()
@@ -151,12 +151,12 @@ class CasesTest(unittest.TestCase):
             self.assertIn("недоступен",action(1,["fp","open",tier])[0])
             self.assertEqual(self.db.execute("SELECT n FROM fp_chat_keys").fetchone()[0],2)
             fake_time.time=lambda:self.now+600
-            self.assertTrue(action(1,["fp","open",tier])[2])
-            self.assertEqual(self.db.execute("SELECT n FROM fp_chat_keys").fetchone()[0],1)
-            self.assertEqual(self.db.execute("SELECT price FROM fp_chat_items").fetchone()[0],1234567890)
+            self.assertFalse(action(1,["fp","open",tier])[2])
+            self.assertEqual(self.db.execute("SELECT n FROM fp_chat_keys").fetchone()[0],2)
+            self.assertEqual(self.db.execute("SELECT count(*) FROM fp_chat_items").fetchone()[0],0)
             fake_time.time=lambda:self.now+1200
             self.assertIn("недоступен",action(1,["fp","open",tier])[0])
-            self.assertEqual(self.db.execute("SELECT n FROM fp_chat_keys").fetchone()[0],1)
+            self.assertEqual(self.db.execute("SELECT n FROM fp_chat_keys").fetchone()[0],2)
         finally:
             cc.is_open=original
             dc.mint_price=original_price

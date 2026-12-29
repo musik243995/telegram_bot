@@ -38,7 +38,7 @@ BOT_FEATURES = {
 FP_FEATURES = {
     "tickets":"pass","redeem":"cases",
     "current":"pass","takeall":"pass","milestone":"pass","find":"market","purchase":"market","change":"market",
-    "cases":"cases", "free_case":"cases", "open":"cases", "market":"market", "lot":"market",
+    "cases":"cases", "free_case":"cases","offer":"cases","paid":"cases", "open":"cases", "market":"market", "lot":"market",
     "buy":"market", "list":"market", "list_start":"market",
     "page":"pass", "premium":"pass", "quests":"pass", "quest":"pass", "claim":"pass",
     "daily":"calendar", "calendar":"calendar",
@@ -75,6 +75,7 @@ NOTICE_ID = re.compile(r"^(?:market|news|daily|support|transfer|gift):[0-9\-]{1,
 
 
 def bot_feature(handler, callback=None):
+    if handler in ("auction_home","auction_action","auction_amount") or callback and callback.startswith("auc:"):return "market"
     if callback and callback.startswith("fp:"):
         return FP_FEATURES.get(callback.split(":")[1]) or BOT_FEATURES.get(handler)
     return BOT_FEATURES.get(handler)

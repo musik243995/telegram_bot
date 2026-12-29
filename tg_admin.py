@@ -72,16 +72,6 @@ def award(c, actor, k, owner):
         c.execute("""INSERT INTO fp_chat_keys(uid,tier,n) VALUES(%s,%s,%s)
                      ON CONFLICT(uid,tier) DO UPDATE SET n=fp_chat_keys.n+excluded.n""",(uid,tier,n))
         detail = f"🎟 {season.NAMES[tier]} · бесплатные открытия ×{n}"
-    elif kind == "key" and 0 < n <= 10000:
-        definition = cc.snapshot(c)[1].get(tier)
-        if tier == daily_case.TIER or not definition or not cc.is_open(definition):
-            return "Кейс недоступен."
-        c.execute(
-            """INSERT INTO fp_chat_keys VALUES(%s,%s,%s) ON CONFLICT(uid,tier)
-          DO UPDATE SET n=fp_chat_keys.n+excluded.n""",
-            (uid, tier, n),
-        )
-        detail = definition["label"] + f" · ключи ×{n}"
     else:
         return "Проверьте параметры выдачи."
     if kind != "pass":
@@ -128,7 +118,6 @@ def install(router, db, run, admins, owner, monitor, operations):
                 version, bal, coins, ban, premium, n = c.fetchone()
                 rows = [
                     [("💵 Деньги", f"mg:balance:{uid}"), ("🪙 Коины", f"mg:coins:{uid}")],
-                    [("🔑 Ключи", f"mg:keys:{uid}")],
                 ]
                 if owner(actor):
                     rows.append([("🎟 Бесплатные открытия", f"mg:tickets:{uid}")])
@@ -165,12 +154,7 @@ def install(router, db, run, admins, owner, monitor, operations):
                     "\n".join(f"{local_time(d)} · {a}\n{s[:110]}" for d, a, s in c.fetchall())
                     or "Выдач пока нет."
                 ), back
-            if op == "keys":
-                return "🔑 Выберите коллекцию", [
-                    [(d["label"], f"mg:key:{args[0]}:{t}")]
-                    for t, d in cc.snapshot(c)[1].items()
-                    if t != daily_case.TIER and cc.is_open(d)
-                ] + back
+            if op == "keys":return "Раздел закрыт.",back
             if op == "prepare":
                 uid, kind, n, tier = args
                 k = intent(c, actor, "grant", args)
@@ -262,7 +246,7 @@ def install(router, db, run, admins, owner, monitor, operations):
             await state.set_state(Flow.player)
             text, rows = "🔎 Отправьте #FlipeID, Telegram ID или @username.", back
         elif op in ("balance", "coins", "key"):
-            if len(args)==2 and args[1] in season.COSTS and not owner(actor):
+            if op=="key" and (len(args)!=2 or args[1] not in season.COSTS or not owner(actor)):
                 return
             await state.set_state(Flow.amount)
             await state.update_data(uid=int(args[0]), kind=op, tier=args[1] if len(args) > 1 else "")
@@ -308,7 +292,7 @@ def install(router, db, run, admins, owner, monitor, operations):
                 d = await state.get_data()
                 n = parse_price(raw)
                 if not n or d["kind"] == "key" and n > 10000:
-                    raise ValueError("Проверьте сумму. Максимум 10 000 ключей.")
+                    raise ValueError("Проверьте сумму. Максимум 10 000 открытий.")
                 text, rows = await run(
                     read, m.from_user.id, "prepare", d["uid"], d["kind"], n, d["tier"]
                 )

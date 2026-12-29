@@ -219,9 +219,7 @@ def admin_help_text(is_owner=False):
             ("/test_off cases", "завершить тест и открыть функцию всем"),
             ("/test_status", "режимы и коды функций"),
         ]),
-        ("🔑 <b>NFT, ключи и пасс</b>", [
-            ("/fpkeys @username common 5", "выдать 5 обычных ключей (можно указать ID)"),
-            ("/keydrop legendary 100", "раздать 100 легендарных ключей, по одному на игрока"),
+        ("🎁 <b>NFT и пасс</b>", [
         ]),
         ("👥 <b>Управление игроками</b>", [
             ("история @username", "история действий игрока (или действия @username)"),
@@ -256,6 +254,7 @@ def admin_help_text(is_owner=False):
     ]
     if is_owner:
         sections[1][1].extend([
+            ("аукцион","выставить NFT из каталога или инвентаря"),
             ("Админ → Администраторы","назначить или снять админа в личном чате"),
             ("/flippypass_grant @username","выдать премиум Флипи-пасса по нику или ID (владелец)"),
             ("/flippypass_status @username","проверить выдачу Флипи-пасса"),
@@ -268,12 +267,10 @@ def admin_help_text(is_owner=False):
     for title,commands in sections:
         text.append("\n"+title)
         text.extend(f"• <code>{cmd}</code> — {desc}" for cmd,desc in commands)
-        if title.startswith("🔑"):
-            text.append("Типы ключей: <code>common</code>, <code>rare</code>, <code>epic</code>, <code>legendary</code>, <code>secret</code>, <code>winter</code> или код временной коллекции из Web App.")
     text.extend(["\n📲 <b>Кнопки панели «админ»</b>",
-        "Статистика, рассылка, баланс, ключи, баны, креаторы, промокоды, история, поддержка, новости и опросы. Выдача Флипи-пасса — отдельная кнопка владельца.",
+        "Статистика, рассылка, баланс, баны, креаторы, промокоды, история, поддержка, новости и опросы. Выдача Флипи-пасса — отдельная кнопка владельца.",
         "В расширенной панели Web App: поиск игроков, экономика, журнал, антиабуз, редактор кейсов, временные коллекции, мониторинг, планировщик, резервные копии и настройки функций.",
-        "\n💡 Управляй ботом в личном чате. Команды поддержки, новостей, ключей и мониторинга требуют личного чата (раздачу /keydrop можно запускать и в группе)."])
+        "\n💡 Управляй ботом в личном чате. Команды поддержки, новостей и мониторинга требуют личного чата."])
     return "\n".join(text)
 
 
@@ -325,7 +322,7 @@ def get_private_keyboard(is_creator_flag=False):
         [KeyboardButton(text="👤 Профиль"), KeyboardButton(text="🏆 Топ")],
         [KeyboardButton(text="🥷 Нычка"), KeyboardButton(text="⭐ Донат")],
         [KeyboardButton(text="❄️ Флипи-пасс"), KeyboardButton(text="🎒 Инвентарь")],
-        [KeyboardButton(text="📅 Календарь"), KeyboardButton(text="🔑 Кейсы")],
+        [KeyboardButton(text="📅 Календарь"), KeyboardButton(text="🎟 Кейсы")],
         [KeyboardButton(text="🛒 NFT-маркет"), KeyboardButton(text="📚 Коллекции")],
         [KeyboardButton(text="Прочее")]
     ]
@@ -367,7 +364,7 @@ def get_admin_keyboard(private=False,owner=False):
             *([[InlineKeyboardButton(text="👑 Выдать Флипи-пасс", callback_data="admin_flippy_pass")]] if private and owner else []),
             *([[InlineKeyboardButton(text="🎁 Выдать NFT себе", callback_data="onft:menu")]] if private and owner else []),
             *([[InlineKeyboardButton(text="🖤 Создать промокод с лимитным NFT",callback_data="lim:menu")]] if private and owner else []),
-            [InlineKeyboardButton(text="🔑 Выдать ключи", callback_data="fp:admin_keys")],
+            *([[InlineKeyboardButton(text="🔨 Аукционы", callback_data="auc:list:0")]] if private and owner else []),
             [InlineKeyboardButton(text="🚫 Баны / Креаторы", callback_data="admin_ban_menu")],
             [InlineKeyboardButton(text="🎟 Промо для кр", callback_data="admin_creator_promo")],
             [InlineKeyboardButton(text="📋 История игрока", callback_data="admin_history_help")]
@@ -3321,7 +3318,7 @@ async def winter_api(request):
     if not await winter_router.winter_run_db(winter_allowed,u):
         return web.json_response({"error":"Откройте бота или проверьте доступ"},status=403)
     if request.method=="GET" and request.query.get("feed")=="1":
-        drops=await winter_router.winter_run_db(winter_router.latest_drops)
+        drops=[]  # Compatibility with cached Web App clients.
         return web.json_response({"drops":drops},headers={"Cache-Control":"no-store"})
     result=""
     winner=None
@@ -5618,6 +5615,8 @@ async def database_health_loop():
         await asyncio.to_thread(ops_monitor.probe_database,get_db)
         await asyncio.sleep(30)
 
+import auctions
+
 def install_game_handlers():
     """Use identical routing, role checks and session middleware in tests and production."""
     async def activity_guard(handler,event,data):
@@ -5704,6 +5703,7 @@ def install_game_handlers():
     dp.callback_query.middleware(gate)
     dp.message.middleware(activity_guard)
     dp.callback_query.middleware(activity_guard)
+    auctions.install(dp,get_db,winter_router.winter_run_db,is_flippy_owner)
     tg_admin.install(dp,get_db,winter_router.winter_run_db,ADMIN_IDS,is_flippy_owner,ops_monitor,operations)
     dp.include_router(install_hub(hub,ADMIN_IDS,winter_router.winter_run_db,winter_allowed,safe_audit))
     dp.include_router(winter_router)
@@ -5775,6 +5775,7 @@ async def main():
     await asyncio.gather(
         menu_update(),
         tg.delivery(get_db,bot),
+        auctions.monitor(get_db,winter_router.winter_run_db),
         control.monitor(get_db,operations,ADMIN_IDS),
         dp.start_polling(bot, tasks_concurrency_limit=96),
         company_accrual_loop(),

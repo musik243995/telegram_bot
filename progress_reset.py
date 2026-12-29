@@ -4,7 +4,7 @@ import time
 
 # Children before parents. Never infer ownership from a column name.
 CLEAR = tuple("""
-fp_upgrades fp_code_uses fp_codes fp_next fp_keydrop_claims fp_keydrops tg_drop_claims tg_drops tg_intents tg_holds tg_mail
+fp_auction_bids fp_auction_lots fp_upgrades fp_code_uses fp_codes fp_next fp_keydrop_claims fp_keydrops tg_drop_claims tg_drops tg_intents tg_holds tg_mail
 fp_market_sales fp_case_feed fp_album_claims fp_chat_calendar fp_chat_claims
 fp_chat_events fp_chat_quests fp_chat_keys fp_chat_items fp_chat_serial fp_chat_players
 fp_free_case_quota fp_profile_style fp_profiles fp_reserved_ids fp_identity
@@ -39,7 +39,7 @@ def confirmation(uid, text):
     phrase = 'обнулить всех ' + str(step) + ' ' + str(secrets.randbelow(900000)+100000)
     _pending[uid] = (now+90, phrase, step)
     warning = (
-        "⚠️ Сброс всех игроков · 1/2\nБаланс станет 10 000, коины — 0. Исчезнут NFT, ключи, "
+        "⚠️ Сброс всех игроков · 1/2\nБаланс станет 10 000, коины — 0. Исчезнут NFT, открытия, "
         "премиум, прогресс обоих пассов, игровые ID, промокоды, имущество и прочие игровые ресурсы. "
         "Сохранятся аккаунты, история статистики, баны, роли и журналы."
         if step == 1 else

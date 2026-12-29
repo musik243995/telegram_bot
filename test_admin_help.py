@@ -46,13 +46,16 @@ class AdminHelpTests(unittest.TestCase):
 
     def test_guide_covers_actual_admin_commands_and_fits_telegram(self):
         text=self.env["admin_help_text"]()
-        for command in ("/admin","/tech_on","/tech_off","/monitor","/daily_admin","/fpkeys","/keydrop",
+        for command in ("/admin","/tech_on","/tech_off","/monitor","/daily_admin",
                         "история @username","бан @username","разбан @username",
                         "выдавать креатора @username","забрать креатора @username",
                         "промокод BONUS","промо BONUS","промокод для кр BONUS",
                         "/support_admin","/support_reply","/publish_news","/poll ","/poll_close",
                         "обнулить @username","/myid","/cancel","/admin_help"):
             self.assertIn(command,text)
+        self.assertNotIn("/fpkeys",text)
+        self.assertNotIn("/keydrop",text)
+        self.assertIn("аукцион",self.env["admin_help_text"](True))
         self.assertNotIn("/flippypass_grant",text)
         self.assertIn("/flippypass_grant",self.env["admin_help_text"](True))
         self.assertNotIn("обнулить всех",text)

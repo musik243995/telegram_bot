@@ -19,6 +19,7 @@ SERIES = {
     "devil": ("Devil",7_500_000_000_000),
     "iceking": ("Ice King",3_000_000_000_000),
 }
+EARLY = ("cats","peaches","iceking","dogs","devil","rainbow")
 NAMES.update({k:v[0] for k,v in SERIES.items()})
 COSTS.update({k:v[1] for k,v in SERIES.items()})
 SECRET_MODELS = {i["slug"] for group in CASES.values() for i in group if i.get("fixed_chance")}
@@ -169,11 +170,12 @@ def claim(c, u, xp, p, a, key, tiers, key_count, reward):
             total += cash(l, b)
         elif l <= 50:
             n = key_count(l, b)
-            key(c, u, tiers[l // 10 - 1], n)
+            key(c, u, EARLY[l // 10 - 1], n)
             keys += n
         elif l in PASSES:
             t, n = PASSES[l]
             key(c, u, t, n * (1 + b))
+            keys += n * (1 + b)
             notes.append(special(l, b))
         else:
             k = (
@@ -194,7 +196,7 @@ def claim(c, u, xp, p, a, key, tiers, key_count, reward):
     title = (
         reward(low, paid)
         if paid is not None
-        else f"{len(grants)} наград · {total // 10**9} млрд ¢ · {keys} ключей"
+        else f"{len(grants)} наград · {total // 10**9} млрд ¢ · {keys} открытий"
     )
     return "\n".join(
         ["✅ " + title] + (notes if paid is None else []) + [desc(i) for i in items]

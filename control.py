@@ -52,7 +52,7 @@ buttons = [
     "❄️ Флипи-пасс",
     "🎒 Инвентарь",
     "📅 Календарь",
-    "🔑 Кейсы",
+    "🎟 Кейсы",
     "🛒 NFT-маркет",
     "📚 Коллекции",
     "👷 Работа",
@@ -133,7 +133,8 @@ def refresh(c):
 
 def init(db):
     with tg.transaction(db) as c:
-        c.execute(d.SCHEMA + SCHEMA)
+        import auctions
+        c.execute(d.SCHEMA + SCHEMA + ";" + auctions.SCHEMA)
         c.execute("SELECT uid,key FROM user_options")
         options.clear()
         for u, k in c.fetchall():

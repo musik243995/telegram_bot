@@ -179,9 +179,9 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         c.execute("SELECT xp,premium,last_day FROM fp_chat_players WHERE uid=%s"+(" FOR UPDATE" if lock else ""),(u,))
         return c.fetchone()
     def key(c,u,t,n=1):
-        if t==dc.TIER:raise ValueError("Бесплатный кейс не использует ключи")
+        if t not in season.COSTS:raise ValueError("Кейс недоступен")
         c.execute("INSERT INTO fp_chat_keys VALUES(%s,%s,%s) ON CONFLICT(uid,tier) DO UPDATE SET n=fp_chat_keys.n+EXCLUDED.n",(u,t,n))
-    quests={"rare_drop":("Выбить редкий NFT или выше",1,150,False),"premium_rare_drop":("Выбить 2 редких NFT или выше",2,300,True),"bank":("Вложить в банк 10 млн",10000000,100,False),"transfer":("Перевести игрокам 5 млн",5000000,100,False),"premium_bank":("Вложить в банк 100 млн",100000000,250,True),"premium_transfer":("Перевести игрокам 50 млн",50000000,250,True),"daily":("Забрать ключ календаря",1,50,False),"open":("Открыть 1 кейс",1,100,False),"sell":("Продать 1 NFT",1,100,False),"premium_open":("Открыть 3 кейса",3,250,True),"premium_sell":("Продать 2 NFT",2,200,True)}
+    quests={"rare_drop":("Выбить редкий NFT или выше",1,150,False),"premium_rare_drop":("Выбить 2 редких NFT или выше",2,300,True),"bank":("Вложить в банк 10 млн",10000000,100,False),"transfer":("Перевести игрокам 5 млн",5000000,100,False),"premium_bank":("Вложить в банк 100 млн",100000000,250,True),"premium_transfer":("Перевести игрокам 50 млн",50000000,250,True),"daily":("Забрать подарок календаря",1,50,False),"open":("Открыть 1 кейс",1,100,False),"sell":("Продать 1 NFT",1,100,False),"premium_open":("Открыть 3 кейса",3,250,True),"premium_sell":("Продать 2 NFT",2,200,True)}
     quests={k:(name,goal,(bonus//2 if paid else {"bank":110,"transfer":60,"daily":100,"open":120,"sell":110,"rare_drop":80}[k]),paid) for k,(name,goal,bonus,paid) in quests.items()}
     weekly={"weekOpen":("За неделю открыть 30 кейсов",30,100,False),
             "weekMaster":("За неделю открыть 70 кейсов",70,150,False)}
@@ -194,10 +194,6 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             c.execute("""INSERT INTO fp_chat_events SELECT uid,(NOW() AT TIME ZONE 'UTC')::date,'after_open',1
                        FROM fp_chat_players WHERE uid=%s AND xp>=10000 ON CONFLICT(uid,day,kind)
                        DO UPDATE SET n=fp_chat_events.n+1""",(u,))
-        if drop is not None:
-            item_id,slug,tier,serial=drop
-            c.execute("INSERT INTO fp_case_feed(item_id,game_id,slug,tier,serial) VALUES(%s,%s,%s,%s,%s)",
-                      (item_id,identity.current(c,u),slug,tier,serial))
         c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,1) ON CONFLICT(uid,day,kind) DO UPDATE SET n=fp_chat_events.n+1",(u,k))
     milestones={5:150,15:250,25:350,35:450,45:550}
     def quest_state(c,u,xp):
@@ -355,7 +351,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     def reward(l,p):
         if l==100 and p:return "🎁 Сюрприз"
         if l>=60 and not l%10:return season.special(l,p)
-        return (LABELS[TIERS[l//10-1]]+" ×"+str(key_count(l,p))) if l%10==0 else money(cash(l,p))+" ¢"
+        return (season.NAMES[season.EARLY[l//10-1]]+" ×"+str(key_count(l,p))) if l%10==0 else money(cash(l,p))+" ¢"
     def pass_data(u):
         with tx() as c:
             xp,p,_=player(c,u,False)
@@ -381,13 +377,13 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             row=[]
             for l in levels:
                 status="✅" if (l,paid) in claimed else "🔒" if l>lv or (paid and not p) else "🎁"
-                value=("🔑×"+str(key_count(l,paid))) if l%10==0 else str(cash(l,paid)//1000000000)+"ккк"
+                value=("🎟×"+str(key_count(l,paid))) if l%10==0 else str(cash(l,paid)//1000000000)+"ккк"
                 if l>=60 and not l%10:value=reward(l,paid).split()[0]
                 row.append((f"{status}{str(l)+'·' if l%10==0 else ''}{value}",f"fp:claim:{l}:{int(paid)}"))
             rows.append(row)
         rows.append([("◀",f"fp:page:{max(0,page-1)}"),(f"{page+1}/20","fp:info"),("▶",f"fp:page:{min(19,page+1)}")])
         rows.append([("📜 Квесты","fp:quests"),("👑 Донат-пасс","fp:premium")])
-        rows.append([("🔑 Кейсы","fp:cases"),("📅 Календарь","fp:calendar")])
+        rows.append([("🎟 Кейсы","fp:cases"),("📅 Календарь","fp:calendar")])
         available=sum((l,b) not in claimed for l in range(1,lv+1) for b in (False,True) if not b or p)
         if available:rows.insert(0,[(f"🎁 Забрать всё · {available}","fp:takeall")])
         rows.append([("‹ Профиль","profile_open")])
@@ -435,12 +431,12 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         rows=[]
         for start in range(1,32,5):
             rows.append([(f"{d}"+("✅" if d<=claimed else "🎁" if d==available else "🔒"),"fp:daily" if d==available else "fp:info") for d in range(start,min(start+5,32))])
-        msg=f"❄️ ЗИМНИЙ КАЛЕНДАРЬ • 31 день\n\nПолучено: {claimed}/31\n🎁 Доступно • ✅ Получено • 🔒 Закрыто\nОдин случайный ключ в день (00:00 UTC)."
+        msg=f"❄️ ЗИМНИЙ КАЛЕНДАРЬ • 31 день\n\nПолучено: {claimed}/31\n🎁 Доступно • ✅ Получено • 🔒 Закрыто\nОдно бесплатное открытие случайного кейса в день (00:00 UTC)."
         msg+=f"\nНаграда: +{state['reward_xp']} XP"
         rows.append([("↻ Обновить","fp:calendar"),("‹ К пассу","fp:current")])
         if claimed==31:msg+="\n🏆 Все подарки получены."
-        elif available:msg+=f"\n✨ Сегодня · день {available} · случайный ключ доступен!"
-        else:msg+=f"\n✅ Сегодня · день {claimed}\nСледующий ключ · день {claimed+1} через {tg.reset_in()}"
+        elif available:msg+=f"\n✨ Сегодня · день {available} · доступно бесплатное открытие!"
+        else:msg+=f"\n✅ Сегодня · день {claimed}\nСледующее открытие · день {claimed+1} через {tg.reset_in()}"
         if state["event"]:msg+="\n🎉 Событие: "+state["event"]
         if notice: msg+="\n\n"+notice
         markup=kb(rows)
@@ -451,7 +447,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             except TelegramAPIError as exc:
                 if "message is not modified" in str(exc).lower(): return
         await m.answer(msg,reply_markup=markup)
-    @r.message(F.text.casefold().in_(["🔑 кейсы","кейсы"]),F.chat.type=="private")
+    @r.message(F.text.casefold().in_(["🎟 кейсы","🔑 кейсы","кейсы"]),F.chat.type=="private")
     async def cases(m):
         await case_menu(m,m.from_user.id)
     def case_menu_data(u):
@@ -463,18 +459,20 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     async def case_menu(m,u):
         definitions,counts,free=await run_db(case_menu_data,u)
-        active=cc.active_catalog(definitions)
         rows=[[(f"🎁 Бесплатный • {free['remaining']}/{free['limit']}" if free["remaining"] else "🔒 Бесплатный • 0/10","fp:free_case")]]
-        rows.extend([[(f"{definitions[t]['label']} • {counts.get(t,0)}",f"fp:open:{t}")] for t in active if t!=dc.TIER])
+        for t,fee in sorted(season.COSTS.items(),key=lambda x:x[1]):
+            tag=f"🎟 {counts[t]}" if counts.get(t) else tg.compact(fee)+" ¢"
+            rows.append([(season.NAMES[t]+" · "+tag,"fp:offer:"+t)])
+        rows.append([("🔨 Аукционы","auc:list:0")])
         if any(counts.get(t) for t in season.NAMES):rows.append([("🎟 Мои открытия","fp:tickets")])
         rows.append([("‹ Профиль","profile_open")])
-        await m.answer("🔑 FLIPE • КЕЙСЫ",reply_markup=kb(rows))
+        await m.answer("🎁 FLIPE • КЕЙСЫ",reply_markup=kb(rows))
 
     async def free_case_view(m,u,edit=False):
         definitions,_,quota=await run_db(case_menu_data,u)
         pool=definitions[dc.TIER]["items"]
         left=quota["remaining"]
-        text=f"🎁 БЕСПЛАТНЫЙ КЕЙС\n\nСегодня доступно: {left}/{quota['limit']}\nНовый лимит в 00:00 UTC. Ключи не нужны.\n\n"
+        text=f"🎁 БЕСПЛАТНЫЙ КЕЙС\n\nСегодня доступно: {left}/{quota['limit']}\nНовый лимит в 00:00 UTC.\n\n"
         total=sum(i["weight"] for i in pool)
         text+="\n".join(f"{i['name']} — {money(i['price'])} ¢ • {100*i['weight']/total:g}%" for i in pool)
         text+="\n\nЦены базовые. Редкие фоны и номера повышают цену обычных NFT до 20 млрд."
@@ -529,82 +527,9 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
 
     @r.message(F.text.casefold().in_(["🎒 инвентарь","инвентарь","мои нфт"]),F.chat.type=="private")
     async def inv(m): await inventory(m,m.from_user.id)
-    def drop_text(label,total,left):
-        return f"🎁 РАЗДАЧА КЛЮЧЕЙ!\n🔑 Тип: {label}\n📦 Осталось: {left} из {total}\n👤 Один ключ на игрока." + ("\n✅ Раздача завершена." if not left else "")
-    @r.message(Command("keydrop"))
-    async def keydrop(m):
-        if not m.from_user or m.from_user.id not in admin_ids: return
-        p=m.text.split()
-        definitions={t:d for t,d in (await run_db(case_definitions)).items() if t!=dc.TIER}
-        if len(p)!=3 or p[1].lower() not in definitions or not p[2].isascii() or not p[2].isdigit() or len(p[2])>5 or not 1<=int(p[2])<=10000:
-            await m.answer("Формат: /keydrop legendary 100\nТипы: "+", ".join(definitions)); return
-        t,total=p[1].lower(),int(p[2])
-        if definitions[t]["end"] is not None and definitions[t]["end"]<=time.time():
-            await m.answer("Коллекция завершена.");return
-        def transaction():
-            with tx() as c:
-                c.execute("INSERT INTO fp_keydrops(tier,total,remaining,chat_id) VALUES(%s,%s,%s,%s) RETURNING id",(t,total,total,m.chat.id))
-                d=c.fetchone()[0]
-            return d
-        d=await run_db(transaction)
-        await m.answer(drop_text(definitions[t]["label"],total,total),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]))
-    @r.callback_query(F.data.regexp(r"^keydrop:[0-9]{1,18}$"))
-    async def keydrop_claim(q):
-        if not q.message: return
-        d=int(q.data.split(":")[1])
-        u=q.from_user.id
-        def transaction():
-            label=total=left=None
-            with tx() as c:
-                c.execute("SELECT tier,total,remaining FROM fp_keydrops WHERE id=%s AND chat_id=%s FOR UPDATE",(d,q.message.chat.id))
-                row=c.fetchone()
-                status="Раздача не найдена."
-                if row:
-                    t,total,left=row
-                    definition=cc.snapshot(c)[1].get(t)
-                    label=definition["label"] if definition else t
-                    c.execute("SELECT 1 FROM fp_keydrop_claims WHERE drop_id=%s AND uid=%s",(d,u))
-                    if c.fetchone(): status="Вы уже получили ключ."
-                    elif not left: status="Все ключи разобраны."
-                    elif not definition or (definition["end"] is not None and definition["end"]<=time.time()): status="Коллекция завершена."
-                    else:
-                        c.execute("SELECT 1 FROM users WHERE user_id=%s",(u,))
-                        if not c.fetchone(): status="Сначала зарегистрируйтесь через /start в личке бота."
-                        else:
-                            c.execute("INSERT INTO fp_keydrop_claims VALUES(%s,%s)",(d,u))
-                            key(c,u,t)
-                            c.execute("UPDATE fp_keydrops SET remaining=remaining-1 WHERE id=%s",(d,))
-                            left-=1
-                            status="✅ Получен ключ: "+label
-            return status,row,label,total,left
-        status,row,label,total,left=await run_db(transaction)
-        await q.answer(status,show_alert=True)
-        if row:
-            try:
-                await q.message.edit_text(drop_text(label,total,left),reply_markup=kb([[("🔑 Забрать ключ",f"keydrop:{d}")]]) if left else None)
-            except TelegramAPIError:
-                pass
-    @r.message(Command("fpkeys"),F.chat.type=="private")
-    async def admin_keys(m):
-        if m.from_user.id not in admin_ids: return
-        parts=m.text.split()
-        definitions={t:d for t,d in (await run_db(case_definitions)).items() if t!=dc.TIER}
-        if len(parts)!=4 or parts[2] not in definitions or not parts[3].isascii() or len(parts[3])>5 or not parts[3].isdigit() or not 1<=int(parts[3])<=10000:
-            await m.answer("Формат: /fpkeys @username common 5\nТипы: "+", ".join(definitions)); return
-        if definitions[parts[2]]["end"] is not None and definitions[parts[2]]["end"]<=time.time():
-            await m.answer("Коллекция завершена.");return
-        def issue():
-            from flippy_pass_admin import resolve_player
-            from control import record
-            with tx() as c:
-                uid,_=resolve_player(c,parts[1])
-                key(c,uid,parts[2],int(parts[3]))
-                record(c,m.from_user.id,uid,"key",int(parts[3]),parts[2])
-                c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,'tg_keys',%s)",(m.from_user.id,f"ID {uid} · {parts[2]} ×{parts[3]}"))
-                return uid
-        try:uid=await run_db(issue)
-        except ValueError as exc:return await m.answer(str(exc))
-        await m.answer(f"✅ Ключи выданы · ID {uid} · {definitions[parts[2]]['label']} ×{parts[3]}")
+    @r.callback_query(F.data.startswith("keydrop:"))
+    async def closed_drop(q):
+        await q.answer("Раздача завершена",show_alert=True)
     def premium_active(u):
         with tx() as c:
             c.execute("SELECT premium FROM fp_chat_players WHERE uid=%s",(u,))
@@ -951,9 +876,21 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         if op=="current":return await show(q.message,u,edit=True)
         if op=="page":
             await show(q.message,u,max(0,min(19,int(a[2]))),edit=True); return
-        if op=="admin_keys":
-            if u in admin_ids: await q.message.answer("🔑 Выдача ключей\n/fpkeys @username common 5\nТипы: "+", ".join(t for t in (await run_db(case_labels)) if t!=dc.TIER))
-            return
+        if op=="offer" and a[2] in season.COSTS:
+            t=a[2]
+            def offer():
+                with tx() as c:
+                    c.execute("SELECT n FROM fp_chat_keys WHERE uid=%s AND tier=%s",(u,t))
+                    n=(c.fetchone() or (0,))[0]
+                    if n:return (f"🎟 Открыть бесплатно · {n}",f"fp:redeem:{t}:{n}")
+                    token=tg.intent(c,u,"casebuy",[t,season.COSTS[t]])
+                    return ("Открыть за "+tg.fmt(season.COSTS[t])+" ¢","fp:paid:"+token)
+            button=await run_db(offer)
+            pool=season.CASES[t] if button[1].startswith("fp:redeem:") else season.PAID_CASES[t]
+            lines=["🎁 "+season.NAMES[t].upper()+" • СОСТАВ",""]
+            for i in pool:
+                lines.append(f"{i['collection']} · {i['name']}  {i['weight']:g}%  ·  {tg.compact(i['price'])} ¢")
+            return await market_replace(q.message,"\n".join(lines),[[button],[("‹ Кейсы","fp:cases")]],True)
         if op=="info": return
         if op=="cases":
             await case_menu(q.message,u)
@@ -992,7 +929,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             for item in photo_slug or []:
                 await gift_card(q.message,item["slug"],season.desc(item),kb([[("🎒 Инвентарь","fp:inv")]]),collectible_traits(item["slug"],item["serial"],item["background"]))
             if op=="redeem":
-                return await market_replace(q.message,result,[[("🎟 Мои открытия","fp:tickets"),("‹ Пасс","fp:current")]],True)
+                return await market_replace(q.message,result,[[("🎟 Мои открытия","fp:tickets"),("‹ Кейсы","fp:cases")]],True)
             return await show(q.message,u,(int(a[2])-1)//5 if op=="claim" else None,True,result)
         if winner:
             try:await q.message.edit_reply_markup(reply_markup=kb([[("‹ К кейсам","fp:cases")]]))
@@ -1009,7 +946,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             t,name,_=winner
             try:
                 definitions=await run_db(case_definitions)
-                pool=definitions.get(t,{}).get("items") or [{"name":name}]
+                pool=season.PAID_CASES.get(t) or definitions.get(t,{}).get("items") or [{"name":name}]
                 spin=await q.message.answer("❄️ Открываем кейс…")
                 for j,delay in enumerate([0.8,1.0,1.2,1.5]):
                     await asyncio.sleep(delay)
@@ -1061,39 +998,47 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                 gained=daily_xp(settings,p)
                 c.execute("UPDATE fp_chat_players SET last_day=(NOW() AT TIME ZONE 'UTC')::date,xp=xp+%s WHERE uid=%s AND (last_day IS NULL OR last_day<(NOW() AT TIME ZONE 'UTC')::date) RETURNING uid",(gained,u))
                 if c.fetchone():
-                    t=random.choices(TIERS,weights=[59,25,10,4.5,.5,1])[0]
+                    t=random.choices(season.EARLY,weights=[59,25,10,4.5,.5,1])[0]
                     key(c,u,t)
                     c.execute("INSERT INTO fp_chat_calendar VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING",(u,))
                     event(c,u,"daily")
-                    result=("❄️ РЕДКИЙ ПОДАРОК • Зимний ключ!" if t=="winter" else "🎁 "+LABELS[t]+" ключ!")+f" +{gained} XP." 
+                    result=("🎟 Бесплатное открытие · "+season.NAMES[t])+f" +{gained} XP." 
                 else: result="Сегодня награда уже получена (UTC)."
             elif op in ("quest","milestone") and len(a)==3:
                 kind="level_"+a[2] if op=="milestone" else a[2]
                 result=claim_xp(c,u,xp,p,kind)
-            elif op=="open" and len(a)==5 and a[3]=="cash" and a[2] in season.COSTS:
-                # Only the authenticated Web App can request a balance opening.
-                if ref is not None:
-                    return "Откройте этот кейс в Web App.",None,None,None
-                t=a[2]
-                cost=season.COSTS[t]
+            elif op=="paid" or (op=="open" and len(a)==5 and a[3]=="cash" and a[2] in season.COSTS):
+                if op=="paid":
+                    offer=tg.take(c,u,"casebuy",a[2])
+                    if not offer or season.COSTS.get(offer[0])!=offer[1]:
+                        return "Предложение устарело. Выберите кейс заново.",kb([[("Кейсы","fp:cases")]]),None,None
+                    t,cost=offer
+                else:
+                    if ref is not None:return "Выберите кейс заново.",None,None,None
+                    t=a[2]
+                    cost=season.COSTS[t]
                 c.execute("SELECT 1 FROM fp_chat_keys WHERE uid=%s AND tier=%s AND n>0",(u,t))
                 if c.fetchone():
                     return "Сначала используйте бесплатное открытие.",None,None,None
                 c.execute("SELECT 1 FROM tg_once WHERE uid=%s AND ref LIKE 'webcase:%%' AND at>clock_timestamp()-interval '1 second'",(u,))
-                if c.fetchone() or not tg.once(c,u,"webcase:"+a[4]):
+                if c.fetchone() or not tg.once(c,u,"webcase:"+(a[2] if op=="paid" else a[4])):
                     return "Повторное нажатие. Баланс не списан.",None,None,None
                 c.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s AND COALESCE(banned,0)=0 AND balance>=%s RETURNING balance",(cost,u,cost))
                 if not c.fetchone():
-                    return "Недостаточно средств для открытия кейса.",None,None,None
-                pool=cc.boosted(season.PAID_CASES[t],cc.luck_state(c)["x"])
+                    return "Недостаточно средств для открытия кейса.",kb([[("К кейсам","fp:cases")]]),None,None
+                pool=season.PAID_CASES[t] if op=="paid" else cc.boosted(season.PAID_CASES[t],cc.luck_state(c)["x"])
                 item=random.choices(pool,weights=[i["weight"] for i in pool])[0]
                 prize=season.mint(c,u,item["slug"],item["collection"]+" · "+item["name"],item["price"],"legendary",dc.choose_background())
                 event(c,u,"open",(prize["id"],prize["slug"],t,prize["serial"]))
                 event(c,u,"rare_drop")
                 winner=(t,item["name"],prize["id"])
                 result=season.desc(prize)
+                if op=="paid":
+                    photo_slug=(prize["slug"],prize["serial"],prize["background"])
+                    markup=kb([[("К кейсам","fp:cases"),("Инвентарь","fp:inv")]])
             elif op=="open":
                 t=a[2]
+                if t!=dc.TIER:return "Кейс недоступен.",kb([[("К кейсам","fp:cases")]]),None,None
                 definition=cc.snapshot(c)[1].get(t)
                 if not definition or not cc.is_open(definition):return "Кейс недоступен: событие ещё не началось или завершилось.",None,None,None
                 pool=definition["items"]
@@ -1107,14 +1052,6 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     free_left=dc.consume(c,u)
                     if free_left is None:
                         return "🔒 Все 10 бесплатных кейсов открыты. Новый лимит в 00:00 UTC.",kb([[("← К кейсам","fp:cases")]]),None,None
-                    available=True
-                else:
-                    c.execute("UPDATE fp_chat_keys SET n=n-1 WHERE uid=%s AND tier=%s AND n>0 RETURNING n",(u,t))
-                    available=bool(c.fetchone())
-                if not available:
-                    result="🔒 Нет ключа этого типа. Получи ключ в календаре или пассе."
-                    markup=kb([[("📅 Календарь","fp:calendar"),("❄️ Пасс","fp:page:0")]])
-                else:
                     if ref and not tg.once(c,u,ref):raise RuntimeError("Duplicate action after player lock")
                     if ref is None:pool=cc.boosted(pool,cc.luck_state(c)["x"])
                     item=random.choices(pool,weights=[i["weight"] for i in pool])[0]
@@ -1178,7 +1115,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                              title="NFT продан" if sold else "NFT куплен",body=f"{name} #{serial} · "+money(price-fee if sold else price)+" ¢",
                              at=ts))
         if cal["ready"]:
-            feed.insert(0,dict(id="daily:"+cal["today"],kind="daily",title="Ежедневный ключ доступен",
+            feed.insert(0,dict(id="daily:"+cal["today"],kind="daily",title="Бесплатное открытие доступно",
                                body=f"Заберите награду за день {cal['next_day']}.",at=None))
         return sorted(feed+news_notifications(c),key=lambda i:(i["at"] is None,i["at"] or 0),reverse=True)
 
@@ -1193,12 +1130,6 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             if not user or user[0]:return ([],None) if include_luck else []
             feed=notifications(c,u,calendar_values(*user[1:]))
             return (feed,cc.luck_state(c)) if include_luck else feed
-
-    def latest_drops():
-        # Snapshot at opening. A later gift or sale must not change the winner.
-        with tx() as c:
-            c.execute("SELECT item_id,game_id,slug,tier,serial FROM fp_case_feed ORDER BY item_id DESC LIMIT 8")
-            return [dict(zip(("id","game_id","slug","tier","serial"),row)) for row in c.fetchall()]
 
     def plus(u,d,owner=False):
         with tx() as c:
@@ -1251,7 +1182,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         quote=bulk_sale_quote(u,((i["id"],i["price"],i["market_price"]) for i in items if not i["locked"]))
         extra["paid"]={}
         extra["paid_prices"]={}
-        web_catalog=cc.active_catalog(definitions)
+        keys={t:n for t,n in keys.items() if t in season.COSTS}
+        web_catalog={t:v for t,v in cc.active_catalog(definitions).items() if t==dc.TIER}
         for t,pool in season.PAID_CASES.items():
             if keys.get(t,0)>0:
                 web_catalog[t]=season.CASES[t]
@@ -1275,7 +1207,6 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     r.winter_run_db=run_db
     r.winter_market=market_page
     r.identity_number=identity_number
-    r.latest_drops=latest_drops
     r.winter_profile=profile_summary
     r.winter_public_profile=public_profile_summary
     r.winter_notifications=notification_summary
