@@ -56,6 +56,9 @@ def load_previews():
 
 @lru_cache(maxsize=64)
 def preview_for(slug):
+    if slug.startswith("phantom") and slug.isascii() and slug.isalnum() and len(slug)<64:
+        path = PACK_DIR / "phantom" / (slug + ".webp")
+        return path.read_bytes() if path.is_file() else None
     if slug.startswith("durovblack") and slug.isascii() and slug.isalnum():
         with ZipFile(PACK_DIR/"durovblack.zip") as pack:
             if slug+".webp" in pack.namelist():return pack.read(slug+".webp")

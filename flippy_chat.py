@@ -946,7 +946,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                     c.execute("SELECT tier,n FROM fp_chat_keys WHERE uid=%s AND n>0",(u,))
                     return [[(f"{season.NAMES[t]} · открыть 1 из {n}",f"fp:redeem:{t}:{n}")] for t,n in c.fetchall() if t in season.NAMES]
             buttons=await run_db(read)
-            await market_replace(q.message,"🎟 Открытия за уровни 60, 70, 80"+("" if buttons else "\nПока нет доступных открытий."),buttons+[[("‹ Пасс","fp:current")]],True)
+            await market_replace(q.message,"🎟 Открытия по билетам"+("" if buttons else "\nПока нет доступных открытий."),buttons+[[("‹ Пасс","fp:current")]],True)
             return
         if op=="current":return await show(q.message,u,edit=True)
         if op=="page":
@@ -1078,7 +1078,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
                 cost=season.COSTS[t]
                 c.execute("SELECT 1 FROM fp_chat_keys WHERE uid=%s AND tier=%s AND n>0",(u,t))
                 if c.fetchone():
-                    return "Сначала используйте бесплатное открытие из пасса.",None,None,None
+                    return "Сначала используйте бесплатное открытие.",None,None,None
                 c.execute("SELECT 1 FROM tg_once WHERE uid=%s AND ref LIKE 'webcase:%%' AND at>clock_timestamp()-interval '1 second'",(u,))
                 if c.fetchone() or not tg.once(c,u,"webcase:"+a[4]):
                     return "Повторное нажатие. Баланс не списан.",None,None,None

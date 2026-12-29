@@ -292,6 +292,13 @@ async def run():
     await dispatch("админ", "АДМИН")
     await dispatch("mg:search", "Telegram ID", True)
     await dispatch("@two", "Пасс")
+    await dispatch("mg:key:2:phantom", "Введите", True)
+    await dispatch("2", "Подтвердить")
+    await dispatch("mg:ok", "Выдано", True)
+    assert sql("SELECT n FROM fp_chat_keys WHERE uid=2 AND tier='phantom'")==[(2,)]
+    await dispatch("админ")
+    await dispatch("mg:search", "Telegram ID", True)
+    await dispatch("@two", "Пасс")
     await dispatch("mg:coins", "Введите", True)
     await dispatch("22", "Подтвердить")
     await dispatch("mg:ok", "Выдано", True)
@@ -704,15 +711,17 @@ with tg.transaction(DB) as c:
     assert bot.pass_admin.resolve_player(c, "#" + str(c.fetchone()[0]))[0] == 1
 print("DISTRICT AND ADMIN PASS")
 # Exercise both Web App payment methods against a disposable account.
-sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',6500000000000)")
+sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',36500000000000)")
 import case_catalog as paid_cc
 for num,(tier,fee) in enumerate(season.COSTS.items()):
     paid=season.PAID_CASES[tier]
-    assert all(i["slug"]==old["slug"] and i["price"]==old["price"]*91//100
+    assert all(i["slug"]==old["slug"] and i["price"]==(old["price"] if tier=="phantom" else old["price"]*91//100)
                for i,old in zip(paid,season.CASES[tier],strict=True))
     for x in (1,2,4):
         pool=paid_cc.boosted(paid,x)
         assert abs(sum(i["weight"] for i in pool)-100)<1e-8
+        if tier=="phantom":
+            assert pool[-1]["weight"]==0.05 and pool[-1]["price"]==500*10**12
         share=sum(i["weight"] for i in pool if i["price"]>=fee)
         assert abs(share-18)<1e-8 if x==1 else share<20
         assert sum(i["price"]*i["weight"] for i in pool)<100*fee
@@ -727,11 +736,11 @@ for num,(tier,fee) in enumerate(season.COSTS.items()):
     assert not r.winter_mutate(77,args)[2]
 assert r.winter_state(77)["profile"]["balance"]==0
 assert not r.winter_mutate(77,["fp","open","dogs","cash","b"*32])[2]
-assert len(r.winter_state(77)["items"])==3
+assert len(r.winter_state(77)["items"])==4
 sql("INSERT INTO fp_chat_keys(uid,tier,n) VALUES(77,'cats',1)")
 assert r.winter_mutate(77,["fp","redeem","cats","1"])[3]
 assert r.winter_state(77)["profile"]["balance"]==0
-assert len(r.winter_state(77)["items"])==4
+assert len(r.winter_state(77)["items"])==5
 print("BALANCE CASES AND TICKETS PASS")
 
 import winter_plus as wp
@@ -747,6 +756,24 @@ def fail31(fn):
     raise AssertionError("Invalid request accepted")
 def batch31(t,n,**kw):
     return play31("batch",tier=t,count=n,nonce=secrets.token_hex(16),**kw)[1]
+with tg.transaction(DB) as c:
+    def ticket():
+        return tg.intent(c,1,"grant",[77,"key",17,"phantom"])
+    assert "владелец" in tg_admin.award(c,1,ticket(),False)
+    ref=ticket()
+    assert "Выдано" in tg_admin.award(c,1,ref,True)
+    assert "использовано" in tg_admin.award(c,1,ref,True)
+assert r.winter_state(77)["keys"]["phantom"]==17
+assert r.winter_mutate(77,["fp","redeem","phantom","17"])[3]
+assert not r.winter_mutate(77,["fp","redeem","phantom","17"])[3]
+assert len(batch31("phantom",10,tickets=10,cost=0))==10
+fail31(lambda:batch31("phantom",10,tickets=6,cost=120*10**12))
+assert r.winter_state(77)["keys"]["phantom"]==6
+assert r.winter_state(77)["profile"]["balance"]==0
+sql("UPDATE users SET balance=120000000000000 WHERE user_id=77")
+assert len(batch31("phantom",10,tickets=6,cost=120*10**12))==10
+assert r.winter_state(77)["profile"]["balance"]==0
+print("PHANTOM PASS")
 sql("UPDATE users SET balance=1000000000000 WHERE user_id=77")
 sql("UPDATE fp_chat_players SET xp=10000 WHERE uid=77")
 sql("UPDATE fp_chat_keys SET n=1 WHERE uid=77 AND tier='cats'")
@@ -765,7 +792,7 @@ assert r.winter_state(77)["profile"]["balance"]==0
 fail31(lambda:batch31("dailyfree",2))
 assert len(batch31("dailyfree",10))==10
 fail31(lambda:batch31("dailyfree",1))
-assert len(r.winter_state(77)["items"])==17
+assert len(r.winter_state(77)["items"])==39
 play31("bonus",kind="ice8")
 fail31(lambda:play31("bonus",kind="ice8"))
 assert r.winter_state(77)["profile"]["balance"]==100000000

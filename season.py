@@ -8,8 +8,8 @@ import daily_case as dc
 CASES = json.loads(
     Path(__file__).with_name("season_cases.json").read_text(encoding="utf8")
 )
-NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий"}
-COSTS = {"cats": 500_000_000_000, "peaches": 10**12, "dogs": 5*10**12}
+NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий", "phantom": "Фантом"}
+COSTS = {"cats": 500_000_000_000, "peaches": 10**12, "dogs": 5*10**12, "phantom": 30*10**12}
 # Balance purchases only. Tickets, upgrades and gifts retain the original catalog.
 PAID_WEIGHTS = (44, 25, 13, 9, 4.8, 2.3, 1.2, 0.45, 0.20, 0.05)
 
@@ -21,7 +21,7 @@ def paid_pool(items):
     return [dict(i, price=i["price"]*91//100, weight=weights[i["slug"]]) for i in items]
 
 
-PAID_CASES = {t: paid_pool(items) for t,items in CASES.items()}
+PAID_CASES = {t: (items if t=="phantom" else paid_pool(items)) for t,items in CASES.items()}
 PASSES = {60: ("cats", 5), 70: ("peaches", 3), 80: ("dogs", 3)}
 T = 10**12
 PRIZES = {
@@ -69,7 +69,7 @@ def gift_catalog(cases):
 
 
 def gift_template(group, item):
-    tier = "secret" if group == "pass" else "legendary" if group in CASES else group
+    tier = "secret" if group == "pass" or item["slug"] == "phantomscaredcat" else "legendary" if group in CASES else group
     return dict(name=item["name"], slug=item["slug"], price=int(item["price"]), tier=tier,
                 rainbow=group == "pass" and item["slug"] not in ("wintercup", "winterring"))
 
@@ -97,6 +97,8 @@ def next_serial(c, slug):
 
 
 def mint(c, u, slug, name, price, tier, bg):
+    if slug == "phantomscaredcat":
+        tier = "secret"
     serial = next_serial(c, slug)
     c.execute(
         "INSERT INTO fp_chat_items(uid,slug,name,serial,price,tier,background) VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id",
@@ -182,7 +184,7 @@ def claim(c, u, xp, p, a, key, tiers, key_count, reward):
 
 
 def redeem(c, u, t, n, event):
-    if t not in CASES or not 1 <= n <= 15:
+    if t not in CASES or not 1 <= n <= 2147483647:
         raise ValueError()
     c.execute(
         "UPDATE fp_chat_keys SET n=n-1 WHERE uid=%s AND tier=%s AND n=%s RETURNING n",

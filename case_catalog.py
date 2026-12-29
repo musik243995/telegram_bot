@@ -260,6 +260,17 @@ def boosted(pool, x):
     """Multiply the top three probabilities without changing their relative weights."""
     if x not in (2, 4) or len(pool) < 4:
         return pool
+    if any(i.get("fixed_chance") for i in pool):
+        # Keep the jackpot fixed. Boost only the other two premium models.
+        eligible = [i for i in pool if not i.get("fixed_chance")]
+        top_two = sorted(eligible, key=lambda i: -i["price"])[:2]
+        high = sum(i["weight"] for i in top_two)
+        total = sum(i["weight"] for i in eligible)
+        if not 0 < high < total:
+            return pool
+        goal = min(total, high*x)
+        return [i if i.get("fixed_chance") else dict(i, weight=i["weight"]*(
+                goal/high if i in top_two else (total-goal)/(total-high))) for i in pool]
     top = set(sorted(range(len(pool)), key=lambda k: -pool[k]["price"])[:3])
     total = sum(i["weight"] for i in pool)
     share = sum(pool[k]["weight"] for k in sorted(top))/total
