@@ -133,8 +133,8 @@ def refresh(c):
 
 def init(db):
     with tg.transaction(db) as c:
-        import auctions
-        c.execute(d.SCHEMA + SCHEMA + ";" + auctions.SCHEMA)
+        import auctions, mines
+        c.execute(d.SCHEMA + SCHEMA + ";" + auctions.SCHEMA + mines.SCHEMA)
         c.execute("SELECT uid,key FROM user_options")
         options.clear()
         for u, k in c.fetchall():
@@ -431,6 +431,7 @@ COMMANDS = set(
         "промокод",
         "промо",
         "баскет",
+        "мины",
         "покер",
         "дартс",
         "рул",

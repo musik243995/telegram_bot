@@ -328,6 +328,11 @@ async def run():
     assert "изменились" in roles("access",stale)[0]
     assert 2 not in bot.ADMIN_IDS
     print("OWNER ACCESS PASS")
+    await dispatch("мины","FLIPE • МИНЫ")
+    await dispatch("мины 1ккк 4","Мин · 4")
+    token=sql("SELECT token FROM fp_mines WHERE uid=1")[0][0]
+    await dispatch("мины","Мин · 4")
+    await dispatch(f"mn:{token}:0:take","Зачислено",True)
     await dispatch("кейсы","КЕЙСЫ")
     await dispatch("fp:offer:phantom","СОСТАВ",True)
     await dispatch("аукцион","АУКЦИОНЫ")
@@ -979,6 +984,54 @@ with tg.transaction(DB) as c:
     c.execute("SELECT count(*) FROM fp_next")
     assert c.fetchone()[0]==0
 print("SCHEDULED SEASON PASS")
+
+import mines
+from math import comb
+for n in range(3,25):
+    for k in range(1,26-n):
+        factor=mines.factor(n,k)
+        assert factor>mines.factor(n,k-1)
+        assert factor*comb(25-n,k)<=95*comb(25,k)<(factor+1)*comb(25-n,k)
+        assert mines.limit(n)*factor//100<=2**63-1
+sql("UPDATE users SET balance=1000,banned=0 WHERE user_id=3")
+def wallet3():
+    return sql("SELECT balance FROM users WHERE user_id=3")[0][0]
+def start3(key,n=3,amount="100"):
+    return mines.play(DB,3,request=key,args=(amount,str(n)))
+for n in [0,2,25,100]:
+    assert start3("bad",n)[1] is None
+assert all(start3("bad",amount=a)[1] is None for a in ("0","-1","1001","1e10"))
+assert wallet3()==1000
+start3("first")
+token,hazards=sql("SELECT token,hazards FROM fp_mines WHERE uid=3")[0]
+assert hazards.bit_count()==3
+safe=[str(i) for i in range(25) if not hazards&(1<<i)]
+def click3(rev,key):
+    return mines.play(DB,3,move=(token,str(rev),key))
+start3("second")
+assert wallet3()==900
+assert not mines.play(DB,2,move=(token,"0","take"))[1]
+click3(0,safe[0])
+click3(0,safe[1])
+click3(0,"take")
+assert wallet3()==900
+assert sql("SELECT opened FROM fp_mines WHERE uid=3")==[(1<<int(safe[0]),)]
+click3(1,"take")
+expected=900+mines.factor(3,1)
+assert wallet3()==expected
+assert not click3(1,"take")[1] and not start3("first")[1]
+assert wallet3()==expected
+start3("loss")
+token,hazards=sql("SELECT token,hazards FROM fp_mines WHERE uid=3")[0]
+assert "💥" in click3(0,str(hazards.bit_length()-1))[0]
+assert wallet3()==expected-100
+start3("final",24)
+token,hazards=sql("SELECT token,hazards FROM fp_mines WHERE uid=3")[0]
+pos=next(i for i in range(25) if not hazards&(1<<i))
+assert "Зачислено" in click3(0,str(pos))[0]
+assert wallet3()==expected-200+2375
+assert not sql("SELECT uid FROM fp_mines WHERE uid=3")
+print("MINES PASS")
 
 import auctions as au
 owner=lambda u:u==1

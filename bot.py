@@ -1003,7 +1003,8 @@ HELP_TEXT = (
     "❄️ пасс → Мои открытия · уровни 60, 70 и 80\n\n"
     "🎰 Казино (пишите строго по шаблонам):\n"
     "• рул кра [ставка] (или чер, чет, нечет, мал, бол, ряд 1-3, число 0-36)\n"
-    "• покер [ставка]\n"
+    "• мины 1ккк 4 · от 3 до 24 мин\n"
+        "• покер [ставка]\n"
     "• дартс [ставка] центр (или мимо)\n"
     "• баскет [ставка]\n\n"
     "💰 Переводы и Банк:\n"
@@ -2006,6 +2007,7 @@ async def text_casino(message: Message):
         "• рул бол [ставка] (19-36, х2)\n"
         "• рул ряд 1 / ряд 2 / ряд 3 [ставка] (х3)\n"
         "• [число 0-36] [ставка] (х36)\n\n"
+        "• мины 1ккк 4 · от 3 до 24 мин\n"
         "• покер [ставка]\n"
         "• дартс [ставка] центр (или мимо)\n"
         "• баскет [ставка]"
@@ -3186,6 +3188,7 @@ async def admin_reset_user(message: Message):
             uid,_=pass_admin.resolve_player(c,parts[1])
             c.execute("UPDATE users SET balance=10000,bank_balance=0,nyachka=0,invested=0,bottles=0,metal=0 WHERE user_id=%s RETURNING user_id",(uid,))
             if not c.fetchone():raise ValueError("Игрок не найден.")
+            c.execute("DELETE FROM fp_mines WHERE uid=%s",(uid,))
             admin_tx_audit(c,message.from_user.id,"admin_reset_user",f"ID {uid}")
             return uid
     try:uid=await asyncio.to_thread(reset_one)
@@ -5616,6 +5619,7 @@ async def database_health_loop():
         await asyncio.sleep(30)
 
 import auctions
+import mines
 
 def install_game_handlers():
     """Use identical routing, role checks and session middleware in tests and production."""
@@ -5703,6 +5707,7 @@ def install_game_handlers():
     dp.callback_query.middleware(gate)
     dp.message.middleware(activity_guard)
     dp.callback_query.middleware(activity_guard)
+    mines.install(dp,get_db,winter_router.winter_run_db,check_ban_and_register)
     auctions.install(dp,get_db,winter_router.winter_run_db,is_flippy_owner)
     tg_admin.install(dp,get_db,winter_router.winter_run_db,ADMIN_IDS,is_flippy_owner,ops_monitor,operations)
     dp.include_router(install_hub(hub,ADMIN_IDS,winter_router.winter_run_db,winter_allowed,safe_audit))
