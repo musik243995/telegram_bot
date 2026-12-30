@@ -32,7 +32,7 @@ BOT_FEATURES = {
     "pass_menu": "pass", "text_quests":"pass", "calendar": "calendar",
     "gift_start": "gifts", "gift_recipient": "gifts", "gift_number": "gifts", "gift_finish": "gifts",
     "mines_start":"casino", "mines_move":"casino",
-    "text_casino": "casino", "casino_roulette": "casino", "casino_poker": "casino",
+    "text_casino": "casino", "casino_roulette": "casino",
     "game_darts": "casino", "game_basketball": "casino", "transfer_money": "transfers",
     "text_top_coins": "coin_top",
 }

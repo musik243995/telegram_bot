@@ -1006,7 +1006,6 @@ HELP_TEXT = (
     "🎰 Казино (пишите строго по шаблонам):\n"
     "• рул кра [ставка] (или чер, чет, нечет, мал, бол, ряд 1-3, число 0-36)\n"
     "• мины 1ккк 4 · от 3 до 24 мин\n"
-        "• покер [ставка]\n"
     "• дартс [ставка] центр (или мимо)\n"
     "• баскет [ставка]\n\n"
     "💰 Переводы и Банк:\n"
@@ -2010,7 +2009,6 @@ async def text_casino(message: Message):
         "• рул ряд 1 / ряд 2 / ряд 3 [ставка] (х3)\n"
         "• [число 0-36] [ставка] (х36)\n\n"
         "• мины 1ккк 4 · от 3 до 24 мин\n"
-        "• покер [ставка]\n"
         "• дартс [ставка] центр (или мимо)\n"
         "• баскет [ставка]"
     )
@@ -2084,26 +2082,6 @@ async def casino_roulette(message: Message):
         await send_result_media(message, True, f"🎉 Выпало {rolled_num} {rolled_color}\nВыигрыш: +{payout - amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
     else:
         await send_result_media(message, False, f"🫠 Выпало {rolled_num} {rolled_color}\nПроигрыш: -{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
-
-@router.message(F.text.regexp(r"(?i)^покер\s+.+"))
-async def casino_poker(message: Message):
-    if not await check_ban_and_register(message): return
-    user_id = message.from_user.id
-    args = message.text.split()
-    if len(args) < 2:
-        await message.answer("❌ Формат: покер 10к")
-        return
-    amount=parse_sum(" ".join(args[1:]))
-    def draw(stake):
-        won=random.choice([True,False])
-        return (stake*2 if won else 0),won
-    result=await load_guard.db.run(tg.instant_game,get_db,user_id,f"roll:{message.chat.id}:{message.message_id}",amount,2,draw)
-    if isinstance(result,str):return await message.answer(result)
-    amount,won,new_bal=result
-    await load_guard.db.run(update_quest_progress,user_id,3,amount if get_current_quest_day()==3 else 0)
-
-    if won: await message.answer(f"🎉 Победа в покере! +{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
-    else: await message.answer(f"😢 Проигрыш в покере. -{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
 
 @router.message(F.text.regexp(r"(?i)^дартс\b"))
 async def game_darts(message: Message):
