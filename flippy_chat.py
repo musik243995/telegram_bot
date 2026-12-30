@@ -41,7 +41,7 @@ CAT = json.loads(Path(__file__).with_name("flippy_catalog.json").read_text())
 TIERS = [tier for tier in CAT if tier!=dc.TIER]
 LABELS = dict(zip(TIERS, ["⚪ Обычный","🔵 Редкий","🟣 Эпический","🟡 Легендарный","🔴 Секретный","❄️ Зимний"]))
 def record_progress(c,u,k,amount):
-    c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,%s) ON CONFLICT(uid,day,kind) DO UPDATE SET n=fp_chat_events.n+EXCLUDED.n",(u,k,amount))
+    c.execute("INSERT INTO fp_chat_events VALUES(%s,(NOW() AT TIME ZONE 'UTC')::date,%s,%s) ON CONFLICT(uid,day,kind) DO UPDATE SET n=CASE WHEN fp_chat_events.n>9223372036854775807-EXCLUDED.n THEN 9223372036854775807 ELSE fp_chat_events.n+EXCLUDED.n END",(u,k,amount))
 
 def install(get_db,admin_ids=(),can_play=lambda u: True):
     r = Router(name="flippy_chat")
@@ -647,7 +647,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         profile=dict(game_id=gid if gid is not None else identity.current(c,u),telegram_id=u,title=style["display_title"],style=style,favorite=favorite,
                      nft_count=len(items),nft_value=sum(i["price"] for i in items),
                      unique_count=sum(a["owned"] for a in album),catalog_count=sum(a["total"] for a in album),
-                     collections_claimed=complete,collections_total=len(album),balance=balance,coins=coins,
+                     collections_claimed=complete,collections_total=len(album),balance=balance,balance_exact=str(balance),coins=coins,
                      display_name=custom or username,referrals=refs)
         return profile,album
 

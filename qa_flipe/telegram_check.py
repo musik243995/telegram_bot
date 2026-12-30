@@ -38,6 +38,7 @@ class DB:
     def execute(self, sql, args=()):
         for i in range(len(args)):
             sql = sql.replace("%s", "$" + str(i + 1), 1)
+        args=[str(n) if isinstance(n,int) and abs(n)>=2**53 else n for n in args]
         p.stdin.write(json.dumps([sql, args], default=str) + "\n")
         p.stdin.flush()
         result = json.loads(p.stdout.readline())
@@ -1100,6 +1101,19 @@ lot=lot31(gift)
 au.screen(DB,1,owner,"cancel",lot)
 assert not au.reserve_announcements(DB)
 print("AUCTIONS PASS")
+sql("UPDATE users SET balance=1000000000000000123,bank_balance=0 WHERE user_id=2")
+sql("UPDATE users SET balance=0 WHERE user_id=3")
+assert json.loads(bot._api_get_data(2).text)["balance_exact"]=="1000000000000000123"
+assert r.winter_state(2)["profile"]["balance_exact"]=="1000000000000000123"
+huge=bot.parse_sum("1кккккк")
+assert huge==10**18
+text,buttons=tg.transfer(DB,2,"large",3,huge)
+assert "1 000 000 000 000 000 000" in text
+key=buttons.inline_keyboard[0][0].callback_data.split(":")[-1]
+tg.transfer(DB,2,"large_ok",token=key)
+assert sql("SELECT balance FROM users WHERE user_id=2")==[(123,)]
+assert sql("SELECT balance FROM users WHERE user_id=3")==[(huge,)]
+print("LARGE TRANSFER PASS")
 import progress_reset
 sql("UPDATE users SET is_creator=1,banned=1,custom_name='Test' WHERE user_id=2")
 sql("CREATE TABLE unrelated(user_id bigint)")

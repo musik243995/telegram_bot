@@ -54,9 +54,9 @@ class CollectiblesTest(unittest.TestCase):
         return self.db.execute(sql).fetchall()
 
     def test_price_and_fee(self):
-        for raw,n in [("1ккк",10**9),("1,25ккк",1250000000),("1 000",1000),(str(MAX_PRICE),MAX_PRICE)]:
+        for raw,n in [("1ккккк",10**15),("1квд",10**15),("1ккк",10**9),("1,25ккк",1250000000),("1 000",1000),(str(MAX_PRICE),MAX_PRICE)]:
             self.assertEqual(parse_price(raw),n)
-        for raw in ["0","-1","1.1","NaN","Infinity","1e9","1ккккк",str(MAX_PRICE+1)]:
+        for raw in ["0","-1","1.1","NaN","Infinity","1e9","1кккккк",str(MAX_PRICE+1)]:
             self.assertIsNone(parse_price(raw))
         self.assertEqual(seller_proceeds(1000000000),950000000)
         self.assertEqual(seller_proceeds(101),96)

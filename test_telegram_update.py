@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 from aiogram.types import CallbackQuery, Message
 from psycopg2 import OperationalError
 
-from collectibles import parse_price
+from collectibles import parse_price, parse_amount
 from tg_core import InputGate, compact, kb, startup
 from tg_profile import artwork
 
@@ -99,6 +99,18 @@ class Taps(unittest.IsolatedAsyncioTestCase):
         with patch("asyncio.sleep", new=AsyncMock()), self.assertLogs(level="ERROR"):
             await startup(init)
         self.assertEqual(n, 2)
+
+    def test_large_wallet_amounts(self):
+        for value in ("1ккккк", "1 квд", "1КВД", "1квадриллион"):
+            self.assertEqual(parse_amount(value),10**15)
+        for value in ("1кккккк","1квн","1 квин","1квинтиллион","1квинтилион"):
+            self.assertEqual(parse_amount(value),10**18)
+        self.assertEqual(parse_amount("1,25кккккк"),1250000000000000000)
+        self.assertEqual(parse_amount(str(2**63-1)),2**63-1)
+        for value in ("10кккккк","1ккккккк",str(2**63),"-1квд","0квин"):
+            self.assertIsNone(parse_amount(value))
+        self.assertEqual(compact(10**15),"1 квд")
+        self.assertEqual(compact(1250000000000000000),"1,25 квин")
 
     def test_amounts(self):
         for text, value in zip(

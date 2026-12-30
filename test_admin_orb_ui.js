@@ -21,3 +21,16 @@ listeners.click({detail:0});
 assert.equal(opens,2,'keyboard opens new panel');
 assert.equal((html.match(/winter-image\/[^\n]*\?v=20261219c/g)||[]).length,3,'all image consumers use a fresh cache version');
 console.log('Admin orb tap, drag, keyboard and cache-version checks passed.');
+
+const wallet=html.slice(html.indexOf("const amount=we('ice-amount')"),html.indexOf(' amount.onclick='));
+const source={textContent:''}, display={getAttribute:()=> 'false',setAttribute(){}};
+const paintWallet=vm.runInNewContext(wallet+'\npaint',{we:id=>id==='ice-amount'?display:source});
+for(const [value,label] of [['1000000000000000','1 квд ¢'],['1250000000000000000','1,25 квин ¢']]){
+ source.textContent=value;
+ paintWallet();
+ assert.equal(display.textContent,label);
+}
+source.textContent='1000000000000000123';
+display.getAttribute=()=> 'true';
+paintWallet();
+assert.equal(display.textContent.replace(/\s/g,''),'1000000000000000123¢');

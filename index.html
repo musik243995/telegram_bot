@@ -1026,6 +1026,10 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
         const firstName = tgUser?.first_name || 'Игрок';
 
         let userBalance = 0;
+        function walletValue(payload, fallback) {
+            const raw=payload.balance_exact;
+            return typeof raw==="string" && /^-?\d+$/.test(raw) ? BigInt(raw) : fallback;
+        }
         let userCoins = 0;
         let inventory = [];
         let selectedItemForSell = null;
@@ -1579,7 +1583,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 });
                 const data = await res.json();
                 if (data.error || !data.success) { alert(data.error || 'Ошибка продажи'); return; }
-                userBalance = data.new_balance;
+                userBalance = walletValue(data, data.new_balance);
                 userCoins = data.new_coins;
                 document.getElementById('user-balance').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
                 document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
@@ -1672,7 +1676,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 const res = await fetch(`/api/get_data?user_id=${userId}`);
                 if(!res.ok)return;
                 const data = await res.json();
-                userBalance = data.balance;
+                userBalance = walletValue(data, data.balance);
                 userCoins = data.coins || 0;
                 if (data.created_at) firstJoinDate = data.created_at;
                 if (typeof data.cases_opened === 'number') casesOpenedCount = data.cases_opened;
@@ -1738,7 +1742,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 return;
             }
 
-            userBalance = data.new_balance;
+            userBalance = walletValue(data, data.new_balance);
             userCoins = data.new_coins || 0;
             document.getElementById('user-balance').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
             document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
@@ -1949,7 +1953,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                     alert(reqError);
                     return;
                 }
-                userBalance = rolled.balance;
+                userBalance = walletValue(rolled, rolled.balance);
                 document.getElementById('user-balance').innerText = userBalance.toLocaleString() + ' ¢';
                 document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
 
@@ -2158,7 +2162,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
             const data = await res.json();
             if(data.error) { alert(data.error); return; }
 
-            userBalance = data.new_balance;
+            userBalance = walletValue(data, data.new_balance);
             document.getElementById('user-balance').innerText = userBalance.toLocaleString() + ' ¢';
             document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
             
@@ -2302,7 +2306,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 });
                 const data = await res.json();
                 if(!res.ok || data.error) { alert(data.error || 'Ошибка покупки'); return; }
-                userBalance = data.new_balance;
+                userBalance = walletValue(data, data.new_balance);
                 document.getElementById('user-balance').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
                 document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
                 alert("Вы успешно купили сим-карту");
@@ -2387,7 +2391,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
             });
             const data = await res.json();
             if(data.success) {
-                userBalance = data.new_balance;
+                userBalance = walletValue(data, data.new_balance);
                 userCoins = data.new_coins;
                 document.getElementById('user-balance').innerText = userBalance.toLocaleString() + ' ¢';
                 document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
@@ -2423,7 +2427,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 });
                 const data = await res.json();
                 if (!data.success) { alert(data.error || 'Ошибка продажи'); closeSellAllModal(); return; }
-                userBalance = data.new_balance;
+                userBalance = walletValue(data, data.new_balance);
                 userCoins = data.new_coins;
                 document.getElementById('user-balance').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
                 document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
@@ -2458,7 +2462,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 const data = await res.json();
                 if(data.error) { alert(data.error); return; }
 
-                userBalance = data.balance;
+                userBalance = walletValue(data, data.balance);
                 document.getElementById('user-balance').innerText = userBalance.toLocaleString() + ' ¢';
                 document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
                 targetCrashPoint = data.crash_point;
@@ -2482,7 +2486,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 });
                 const data = await res.json();
                 
-                userBalance = data.balance;
+                userBalance = walletValue(data, data.balance);
                 document.getElementById('user-balance').innerText = userBalance.toLocaleString() + ' ¢';
                 document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
 
@@ -2944,7 +2948,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 bpState = data.state;
                 if (bpState && bpState.server_now) bpServerDelta = bpState.server_now - Date.now() / 1000;
                 if (typeof data.state.new_balance === 'number') {
-                    userBalance = data.state.new_balance;
+                    userBalance = walletValue(data.state, data.state.new_balance);
                     userCoins = data.state.new_coins || 0;
                     updateBalanceUI();
                 }
@@ -2968,7 +2972,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 bpState = data.state;
                 if (bpState && bpState.server_now) bpServerDelta = bpState.server_now - Date.now() / 1000;
                 if (typeof data.state.new_balance === 'number') {
-                    userBalance = data.state.new_balance;
+                    userBalance = walletValue(data.state, data.state.new_balance);
                     userCoins = data.state.new_coins || 0;
                     updateBalanceUI();
                 }
@@ -2986,7 +2990,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
 </style><section id="winter-panel" hidden><div class="snow"></div><button id="winter-back-button" onclick="winterPanelBack()">← Назад</button><h2 id="winter-title"></h2><div id="winter-status"></div><div id="nft-notice" role="status" hidden></div><div id="winter-body"></div></section>
 <script>
 let winterState,winterView='cases',winterBusy=false;
-const we=id=>document.getElementById(id), wm=n=>Number(n).toLocaleString('ru-RU')+' ¢';
+const we=id=>document.getElementById(id), wm=n=>(typeof n==='string'&&/^-?\d+$/.test(n)?BigInt(n):Number(n)).toLocaleString('ru-RU')+' ¢';
 function wi(i){return '<img class="winter-cutout" loading="lazy" decoding="async" alt="'+nftEsc(i.name)+'" src="/winter-image/'+encodeURIComponent(i.slug)+'?v=20261219c">'}
 async function winterRequest(d){let r=await fetch('/api/winter',{method:d?'POST':'GET',headers:{'Content-Type':'application/json','X-Init-Data':window.Telegram.WebApp.initData},...(d?{body:JSON.stringify(d)}:{})});let j=await r.json();if(!r.ok)throw Error(j.error||'Ошибка сервера');winterState=j.state;return j}
 async function winterShow(tier=null){if(winterBusy)return;we('winter-panel').hidden=false;we('winter-panel').scrollTop=0;we('winter-title').textContent=tier?'❄️ Коллекционный кейс':winterView==='pass'?'❄️ Флипи-пасс':winterView==='daily'?'📅 Зимний календарь':'🎒 Инвентарь';we('winter-status').hidden=winterView!=='pass';we('winter-body').textContent='Загрузка…';try{await winterRequest();if(tier){we('winter-title').textContent='❄️ '+winterState.labels[tier];winterCase(tier)}else winterRender()}catch(e){we('winter-body').textContent=e.message}}
@@ -3333,7 +3337,7 @@ async function nftMarketRender(){
     winterBackState();
     if(filter==='categories'){
         we('winter-title').textContent='NFT-маркет';
-        b.innerHTML='<div class="nft-market-wallet"><div><span>Ваш баланс</span><strong>'+wm(s.profile.balance)+'</strong></div><span id="nft-market-total" aria-live="polite"></span></div>'
+        b.innerHTML='<div class="nft-market-wallet"><div><span>Ваш баланс</span><strong>'+wm(s.profile.balance_exact??s.profile.balance)+'</strong></div><span id="nft-market-total" aria-live="polite"></span></div>'
           +'<div class="nft-market-section-title"><h3>Категории</h3><span>Выберите редкость</span></div><div class="nft-category-grid">'
           +Object.entries(s.labels).map(([key,label])=>'<button class="nft-category-card rarity-'+key+'" onclick="nftMarketNav(\''+key+'\')">'+(s.catalog[key]?.[0]?nftArtwork(s.catalog[key][0]):'')+'<span class="nft-category-label">'+nftEsc(label)+'</span><span class="nft-category-meta"><span id="nft-category-count-'+key+'">Смотреть лоты</span><span aria-hidden="true">›</span></span></button>').join('')
           +'</div><div class="nft-market-management"><button onclick="nftMarketNav(\'mine\')">📦 Мои лоты <span id="nft-my-count"></span></button><button onclick="nftGo(\'items\')">＋ Выставить NFT</button></div><p class="nft-market-fee">Комиссия продавца — 5% · внутриигровая валюта</p>';
@@ -3353,7 +3357,7 @@ async function nftMarketRender(){
     }
     const label=filter==='mine'?'📦 Мои лоты':s.labels[filter];
     we('winter-title').textContent=label;
-    b.innerHTML='<div class="nft-market-wallet nft-market-wallet-compact"><div><span>Ваш баланс</span><strong>'+wm(s.profile.balance)+'</strong></div><span id="nft-market-count" aria-live="polite"></span></div><div id="nft-results" aria-live="polite">'+nftMarketSkeleton()+'</div>';
+    b.innerHTML='<div class="nft-market-wallet nft-market-wallet-compact"><div><span>Ваш баланс</span><strong>'+wm(s.profile.balance_exact??s.profile.balance)+'</strong></div><span id="nft-market-count" aria-live="polite"></span></div><div id="nft-results" aria-live="polite">'+nftMarketSkeleton()+'</div>';
     try{
         const res=await fetch('/api/nft-market?tier='+encodeURIComponent(filter)+'&page='+page,{headers:nftHeader()});
         const data=await res.json();
@@ -3572,12 +3576,12 @@ async function activityTick(){
 }
 function syncCollectibleBalances(s){
     const p=s?.profile;if(!p)return;
-    if(p.balance!==undefined){userBalance=Number(p.balance);we('user-balance').textContent=wm(p.balance);we('profile-balance-badge').textContent=wm(p.balance)}
+    if(p.balance!==undefined){userBalance=Number(p.balance);we('user-balance').textContent=wm(p.balance_exact??p.balance);we('profile-balance-badge').textContent=wm(p.balance_exact??p.balance)}
     if(p.coins!==undefined){userCoins=Number(p.coins);we('user-coins').textContent='🪙 '+nftNumber(p.coins)+' коинов'}
 }
 // Flipe live case shelf. Prices, balances, outcomes and free entries come from PostgreSQL.
 function liveMoney(n){
- return n>=1e12?(n/1e12).toLocaleString('ru-RU')+' трлн ¢':n>=1e9?(n/1e9).toLocaleString('ru-RU')+' млрд ¢':wm(n)
+ return n>=1e18?(n/1e18).toLocaleString('ru-RU')+' квин ¢':n>=1e15?(n/1e15).toLocaleString('ru-RU')+' квд ¢':n>=1e12?(n/1e12).toLocaleString('ru-RU')+' трлн ¢':n>=1e9?(n/1e9).toLocaleString('ru-RU')+' млрд ¢':wm(n)
 }
 function phantomShell(side){
  const rear=side==='back';
@@ -4466,7 +4470,7 @@ const idRates31={rare:['Редкий',7,5e9],epic:['Эпический',6,5e10],
 function renderID31(){
  const p=winterState.profile;
  we('winter-body').innerHTML='<div class="glass31"><small>FLIPE ID</small><div id="idDigits31">'+digits31(p.game_id)+'</div><small>Telegram ID · '+nftEsc(String(p.telegram_id))+'</small><p>Новый номер заменит текущий. Возврат старого номера недоступен.</p>'+
- Object.entries(idRates31).map(([k,[name,n,cost]])=>'<button class="rate31" onclick="spinID31(\''+k+'\')" '+(p.balance<cost?'disabled':'')+'><span>'+name+' · '+n+' цифр</span><strong>'+amount31(cost)+'</strong></button>').join('')+'<p>Баланс · '+wm(p.balance)+'</p></div>';
+ Object.entries(idRates31).map(([k,[name,n,cost]])=>'<button class="rate31" onclick="spinID31(\''+k+'\')" '+(p.balance<cost?'disabled':'')+'><span>'+name+' · '+n+' цифр</span><strong>'+amount31(cost)+'</strong></button>').join('')+'<p>Баланс · '+wm(p.balance_exact??p.balance)+'</p></div>';
 }
 async function spinID31(tier){
  if(winterBusy)return;
@@ -5095,7 +5099,7 @@ body[data-app-theme="ice"] .bottom-nav .nav-btn.active{background:#eff4ff;color:
   if(!raw||!Number.isFinite(n)){amount.textContent=source.textContent;return}
   const exact=amount.getAttribute('aria-pressed')==='true';
   const full=BigInt(raw).toLocaleString('ru-RU')+' ¢';
-  const unit=n>=1e12?[1e12,'трлн']:n>=1e9?[1e9,'млрд']:n>=1e6?[1e6,'млн']:null;
+  const unit=BigInt(raw)>=10n**18n?[1e18,'квин']:BigInt(raw)>=10n**15n?[1e15,'квд']:n>=1e12?[1e12,'трлн']:n>=1e9?[1e9,'млрд']:n>=1e6?[1e6,'млн']:null;
   amount.textContent=exact||!unit?full:(n/unit[0]).toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+unit[1]+' ¢';
   amount.setAttribute('aria-label',full+(exact?' · Сократить':' · Показать полностью'));
  };

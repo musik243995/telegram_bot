@@ -7,7 +7,7 @@ import tg_profile
 import tg_admin
 import progress_reset
 from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
-from collectibles import parse_price
+from collectibles import MAX_BALANCE, parse_amount, parse_price
 import re
 import time
 import os
@@ -881,7 +881,7 @@ async def send_result_media(message: Message, is_win: bool, text: str):
     await message.answer(text, parse_mode="MARKDOWN")
 
 def parse_sum(text_val):
-    return parse_price(text_val)
+    return parse_amount(text_val)
 
 @router.message(Command("myid"))
 async def show_my_id(message: Message, state: FSMContext):
@@ -995,7 +995,7 @@ async def process_coin_exchange(message: Message, state: FSMContext):
     await smart_answer(message, "💎 FLIPE • ГЛАВНАЯ")
 
 HELP_TEXT = (
-    "📖 FLIPE • ПОМОЩЬ\n\n💎 Профиль и коллекция\n• я · баланс · инвентарь · нфт маркет\n• флипи-пасс · календарь · коллекции\n• история переводов · повторить перевод\n• 1к · 1кк · 1ккк · 1т = 1кккк\n\n"
+    "📖 FLIPE • ПОМОЩЬ\n\n💎 Профиль и коллекция\n• я · баланс · инвентарь · нфт маркет\n• флипи-пасс · календарь · коллекции\n• история переводов · повторить перевод\n• 1к · 1кк · 1ккк · 1т = 1кккк\n• 1ккккк = 1 квд · 1кккккк = 1 квин\n\n"
     "⚙️ настройки · отмена · сим · обмен @ник мой_ID его_ID\n"
     "🏦 вклады · вклад 1ккк 3 · нычка улучшить\n"
     "🏢 компания · нанять · квартиры · рынок квартир\n"
@@ -1129,7 +1129,7 @@ async def cmd_obran(message: Message):
         return await message.answer("❌ Формат: обранить [сумма] [кол-во людей]\nПример: обранить 10кк 10")
     
     raw_sum, count_str = parts[1], parts[2]
-    amount = parse_sum(raw_sum)
+    amount = parse_price(raw_sum)
     try:
         count = int(count_str)
     except:
@@ -1200,7 +1200,7 @@ async def nyachka_actions(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
     parts = message.text.split()
-    action, amount = parts[1].lower(), parse_sum(parts[2])
+    action, amount = parts[1].lower(), parse_price(parts[2])
     if not amount or amount <= 0:
         await message.answer("❌ Неверная сумма!")
         return
@@ -2052,7 +2052,7 @@ async def casino_roulette(message: Message):
         cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
         bal = cursor.fetchone()[0]
 
-        amount = bal if raw_amount_str in ["вб", "все", "all"] else parse_sum(raw_amount_str)
+        amount = bal if raw_amount_str in ["вб", "все", "all"] else parse_price(raw_amount_str)
         if not amount or amount <= 0 or bal < amount:
             conn.close()
             return "❌ Неверная сумма или недостаточно средств."
@@ -2106,7 +2106,7 @@ async def casino_poker(message: Message):
     if len(args) < 2:
         await message.answer("❌ Формат: покер 10к")
         return
-    amount = parse_sum(args[1])
+    amount = parse_price(args[1])
     def db_action():
         conn = get_db()
         cursor = conn.cursor()
@@ -2142,7 +2142,7 @@ async def game_darts(message: Message):
         await message.answer("❌ Строгий формат: дартс [ставка] центр ИЛИ дартс [ставка] мимо")
         return
 
-    amount = parse_sum(args[1])
+    amount = parse_price(args[1])
     mode = args[2].lower()
     user_id = message.from_user.id
     if not amount or amount <= 0:
@@ -2171,7 +2171,7 @@ async def game_darts(message: Message):
 async def game_basketball(message: Message):
     if not await check_ban_and_register(message): return
     args = message.text.split()
-    amount = parse_sum(args[1]) if len(args)>1 else None
+    amount = parse_price(args[1]) if len(args)>1 else None
     if not amount or amount <= 0:
         await message.answer("❌ Формат: баскет [ставка]")
         return
@@ -2209,9 +2209,11 @@ async def bank_deposit(message: Message):
     user_id = message.from_user.id
     def move_money():
         with tg.transaction(get_db) as cursor:
-            cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-            if cursor.fetchone()[0] < amount:
+            cursor.execute("SELECT balance,bank_balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            cash,bank=cursor.fetchone()
+            if cash < amount:
                 return ("❌ Недостаточно налички.")
+            if bank>MAX_BALANCE-amount:return "Превышен лимит банковского счёта."
             if not tg.once(cursor,user_id,f"bank:{message.chat.id}:{message.message_id}"):
                 return ("Вклад уже обработан.")
             cursor.execute("UPDATE users SET balance = balance - %s, bank_balance = bank_balance + %s WHERE user_id = %s", (amount, amount, user_id))
@@ -2230,9 +2232,11 @@ async def bank_withdraw(message: Message):
     user_id = message.from_user.id
     def move_money():
         with tg.transaction(get_db) as cursor:
-            cursor.execute("SELECT bank_balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-            if cursor.fetchone()[0] < amount:
+            cursor.execute("SELECT bank_balance,balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+            bank,cash=cursor.fetchone()
+            if bank < amount:
                 return ("❌ В банке нет столько.")
+            if cash>MAX_BALANCE-amount:return "Превышен лимит баланса."
             if not tg.once(cursor,user_id,f"bank:{message.chat.id}:{message.message_id}"):
                 return ("Снятие уже обработано.")
             cursor.execute("UPDATE users SET bank_balance = bank_balance - %s, balance = balance + %s WHERE user_id = %s", (amount, amount, user_id))
@@ -2643,7 +2647,7 @@ def _parse_promo_message(text: str):
     if len(parts) != 4 or parts[0].casefold() != "промокод":
         return None
     code = parts[1].upper()
-    reward = parse_sum(parts[2])
+    reward = parse_price(parts[2])
     try:
         activations = int(parts[3])
     except Exception:
@@ -2658,7 +2662,7 @@ async def create_creator_promo_admin_cmd(message: Message, state: FSMContext):
     parts = message.text.split()
     # формат: промокод для кр CODE SUM N
     code = parts[3].upper()
-    reward = parse_sum(parts[4])
+    reward = parse_price(parts[4])
     try:
         activations = int(parts[5])
     except Exception:
@@ -2717,7 +2721,7 @@ async def admin_creator_promo_process(message: Message, state: FSMContext):
     else:
         await message.answer("❌ Неверный формат.\nПример: промокод для кр ANAPA 1ккк 13\n(или /cancel)")
         return
-    reward = parse_sum(sum_idx)
+    reward = parse_price(sum_idx)
     try:
         activations = int(act_idx)
     except Exception:
@@ -2818,7 +2822,7 @@ async def create_promo_universal(message: Message):
     if not is_adm and not creatr: return
 
     args = message.text.split()
-    code, reward, activations = args[1].upper(), parse_sum(args[2]), int(args[3])
+    code, reward, activations = args[1].upper(), parse_price(args[2]), int(args[3])
     if not reward or reward <= 0:
         await message.answer("❌ Ошибка суммы.")
         return
@@ -2999,7 +3003,7 @@ async def admin_balance_process(message: Message, state: FSMContext):
     parts=(message.text or "").split(maxsplit=1)
     if len(parts)!=2:return await message.answer("Пример: @user 1кк")
     raw=parts[1]
-    amount=parse_sum(raw.removeprefix("-"))
+    amount=parse_price(raw.removeprefix("-"))
     if not amount or amount<0:return await message.answer("Укажите корректную сумму.")
     if raw.startswith("-"):amount=-amount
     def adjust():
@@ -3706,7 +3710,7 @@ def _api_get_data(user_id):
             grant_achievements(c,user_id,codes)
         conn.commit()
     boost=dict(boost=mult,until=end,left=end-now) if mult in (2,4,6,10) and end and end>now else None
-    return web.json_response(dict(balance=balance,coins=coins,cases_opened=opened,free_cases=free,
+    return web.json_response(dict(balance=balance,balance_exact=str(balance),coins=coins,cases_opened=opened,free_cases=free,
         bp_boost=boost,bp_season=season,is_admin=user_id in ADMIN_IDS,server_now=time.time(),
         medals=" ".join(ACHIEVEMENTS[k]["emoji"] for k in medals if k in ACHIEVEMENTS)))
 
@@ -4089,6 +4093,7 @@ async def api_bp_claim(request):
         cursor.execute("SELECT COALESCE(balance, 0), COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
         bal = cursor.fetchone() or (0, 0)
         state["new_balance"], state["new_coins"] = bal[0], bal[1]
+        state["balance_exact"] = str(bal[0])
         state["success"] = True
         conn.commit()
         conn.close()
@@ -4160,6 +4165,7 @@ async def api_bp_claim_quest(request):
         cursor.execute("SELECT COALESCE(balance, 0), COALESCE(coins, 0) FROM users WHERE user_id = %s", (user_id,))
         bal = cursor.fetchone() or (0, 0)
         state["new_balance"], state["new_coins"] = bal[0], bal[1]
+        state["balance_exact"] = str(bal[0])
         conn.commit()
         conn.close()
         return web.json_response({"success": True, "quest": q, "state": state})
@@ -4304,7 +4310,7 @@ async def api_open_case(request):
         conn.close()
         first = next((i for i in items if i["name"]), None)
         return web.json_response({
-            "new_balance": balances[0], "new_coins": balances[1],
+            "new_balance": balances[0], "balance_exact": str(balances[0]), "new_coins": balances[1],
             "count": count,
             "items": items,
             "item_name": first["name"] if first else None,
@@ -4350,7 +4356,7 @@ async def api_sell_item(request):
         conn.commit()
         conn.close()
 
-        return web.json_response({"success": True, "new_balance": new_bal, "new_coins": new_coins})
+        return web.json_response({"success": True, "new_balance": new_bal, "balance_exact": str(new_bal), "new_coins": new_coins})
     return await winter_router.winter_run_db(execute_db)
 
 
@@ -4397,7 +4403,7 @@ async def api_sell_items(request):
         return web.json_response({
             "success": True, "sold_count": len(sold),
             "total_balance": total_balance, "total_coins": total_coins,
-            "new_balance": row[0], "new_coins": row[1]
+            "new_balance": row[0], "balance_exact": str(row[0]), "new_coins": row[1]
         })
     return await winter_router.winter_run_db(execute_db)
 
@@ -4440,7 +4446,7 @@ async def api_sell_all(request):
         return web.json_response({
             "success": True, "sold_count": len(sold),
             "total_balance": total_balance, "total_coins": total_coins,
-            "new_balance": row[0], "new_coins": row[1]
+            "new_balance": row[0], "balance_exact": str(row[0]), "new_coins": row[1]
         })
     return await winter_router.winter_run_db(execute_db)
 
@@ -4554,7 +4560,7 @@ async def api_roll_sim(request):
 
         return web.json_response({
             "success": True, "number": number, "category": category,
-            "coins": SIM_COIN_REWARDS[category], "balance": new_balance})
+            "coins": SIM_COIN_REWARDS[category], "balance": new_balance, "balance_exact": str(new_balance)})
     return await winter_router.winter_run_db(execute_db)
 
 async def api_buy_phone(request):
@@ -4586,7 +4592,7 @@ async def api_buy_phone(request):
         new_balance = cursor.fetchone()[0]
         conn.commit()
         conn.close()
-        return web.json_response({"success": True, "new_balance": new_balance})
+        return web.json_response({"success": True, "new_balance": new_balance, "balance_exact": str(new_balance)})
     return await winter_router.winter_run_db(execute_db)
 
 async def api_get_sims(request):
@@ -4841,7 +4847,7 @@ async def api_market_buy_sim(request):
         await bot.send_message(seller_id, f"✅ Вы успешно продали сим-карту {number} за {price:,} ¢.".replace(",", " "))
     except Exception as e:
         print(f"Не удалось отправить продавцу уведомление о продаже: {e}")
-    return web.json_response({"success": True, "new_balance": new_balance, "seller_notified": True})
+    return web.json_response({"success": True, "new_balance": new_balance, "balance_exact": str(new_balance), "seller_notified": True})
 
 async def api_market_cancel_sim(request):
     data = await request.json()
@@ -4930,7 +4936,7 @@ async def api_crash_bet(request):
 
             ACTIVE_CRASH_ROUNDS[user_id] = {"bet": bet, "crash_point": crash_point}
             return web.json_response({
-                "balance": new_balance,
+                "balance": new_balance, "balance_exact": str(new_balance),
                 "crash_point": crash_point
             })
 
@@ -4957,7 +4963,7 @@ async def api_crash_bet(request):
             del ACTIVE_CRASH_ROUNDS[user_id]
 
             return web.json_response({
-                "balance": row[0],
+                "balance": row[0], "balance_exact": str(row[0]),
                 "win_amount": win_amount
             })
 

@@ -4,6 +4,7 @@ import re
 import hashlib
 from nft_art import LEGACY_DAILY_REPLACEMENTS
 
+MAX_BALANCE = 2**63 - 1
 MAX_PRICE = 1_000_000_000_000_000
 FEE_PERCENT = 5
 PAGE_SIZE = 12
@@ -11,19 +12,26 @@ ALBUM_XP = dict(zip(("common", "rare", "epic", "legendary", "secret", "winter", 
                     (300, 400, 500, 600, 800, 700, 900)))
 
 
-def parse_price(value):
+def parse_amount(value, maximum=MAX_BALANCE):
     """Accept integer amounts and familiar game shorthand, without floats."""
     raw = str(value).strip().lower().replace(" ", "").replace(",", ".")
-    m = re.fullmatch(r"([0-9]{1,16}(?:\.[0-9]{1,6})?)(кккк|ккк|кк|к|tr|т|t|b|m|k|м)?", raw)
+    m = re.fullmatch(r"([0-9]{1,19}(?:\.[0-9]{1,6})?)(к{1,6}|квд|квин|квн|квинт|квинтиллион|квинтилион|квадриллион|tr|т|t|b|m|k|м)?", raw)
     if not m:
         return None
     scales = {"к": 1000, "k": 1000, "кк": 10**6, "m": 10**6, "м": 10**6,
-              "ккк": 10**9, "b": 10**9, "кккк": 10**12, "tr": 10**12, "т": 10**12,"t":10**12}
+              "ккк": 10**9, "b": 10**9, "кккк": 10**12, "tr": 10**12, "т": 10**12,"t":10**12,
+              "ккккк":10**15, "квд":10**15, "квадриллион":10**15,
+              "кккккк":10**18, "квин":10**18, "квн":10**18, "квинт":10**18,
+              "квинтиллион":10**18, "квинтилион":10**18}
     try:
         n = Decimal(m[1]) * scales.get(m[2], 1)
-        return int(n) if 1 <= n <= MAX_PRICE and n == n.to_integral_value() else None
+        return int(n) if 1 <= n <= maximum and n == n.to_integral_value() else None
     except InvalidOperation:
         return None
+
+
+def parse_price(value):
+    return parse_amount(value, MAX_PRICE)
 
 
 def seller_proceeds(price):
@@ -73,7 +81,6 @@ def format_money(n):
     return f"{n:,}".replace(",", " ")
 
 
-MAX_BALANCE = 2**63 - 1
 
 
 def bulk_sale_quote(uid, rows):
