@@ -3581,7 +3581,7 @@ function syncCollectibleBalances(s){
 }
 // Flipe live case shelf. Prices, balances, outcomes and free entries come from PostgreSQL.
 function liveMoney(n){
- return n>=1e18?(n/1e18).toLocaleString('ru-RU')+' квин ¢':n>=1e15?(n/1e15).toLocaleString('ru-RU')+' квд ¢':n>=1e12?(n/1e12).toLocaleString('ru-RU')+' трлн ¢':n>=1e9?(n/1e9).toLocaleString('ru-RU')+' млрд ¢':wm(n)
+ return n>=1e21?(n/1e21).toLocaleString('ru-RU')+' секст ¢':n>=1e18?(n/1e18).toLocaleString('ru-RU')+' квин ¢':n>=1e15?(n/1e15).toLocaleString('ru-RU')+' квд ¢':n>=1e12?(n/1e12).toLocaleString('ru-RU')+' трлн ¢':n>=1e9?(n/1e9).toLocaleString('ru-RU')+' млрд ¢':wm(n)
 }
 function phantomShell(side){
  const rear=side==='back';
@@ -5048,7 +5048,7 @@ body.ice-home[data-app-theme="ice"]{background:#f2f5fa!important;padding-bottom:
 .ice-home .balance-box small{color:#dcf0ff;font-size:12px;font-weight:700}
 .ice-home #user-balance{display:none}
 .ice-home .balance-box #ice-amount{background:none;border:0;padding:0;text-align:left;border-radius:0;font-size:clamp(21px,6.5vw,31px);font-weight:800;letter-spacing:-.65px;color:white;text-shadow:none;line-height:1.2;margin:5px 0;max-width:100%;overflow-wrap:anywhere}
-.ice-home .balance-box #ice-amount[aria-pressed="true"]{font-size:clamp(14px,4.1vw,20px)}
+.ice-home .balance-box #ice-amount[aria-pressed="true"]{font-size:clamp(14px,4.1vw,20px);white-space:normal;overflow-wrap:anywhere;max-width:100%}
 .ice-home #user-coins{color:#ffde85;text-shadow:none;font-size:13px}
 .ice-home #header-phone-status{font-size:11px;color:#def0ff}
 .ice-home .balance-box button{border:0;border-radius:20px;background:#fff;color:#2956cf;padding:10px 14px;cursor:pointer;font-weight:750;font-size:12px;margin-top:11px}
@@ -5099,7 +5099,7 @@ body[data-app-theme="ice"] .bottom-nav .nav-btn.active{background:#eff4ff;color:
   if(!raw||!Number.isFinite(n)){amount.textContent=source.textContent;return}
   const exact=amount.getAttribute('aria-pressed')==='true';
   const full=BigInt(raw).toLocaleString('ru-RU')+' ¢';
-  const unit=BigInt(raw)>=10n**18n?[1e18,'квин']:BigInt(raw)>=10n**15n?[1e15,'квд']:n>=1e12?[1e12,'трлн']:n>=1e9?[1e9,'млрд']:n>=1e6?[1e6,'млн']:null;
+  const unit=BigInt(raw)>=10n**21n?[1e21,'секст']:BigInt(raw)>=10n**18n?[1e18,'квин']:BigInt(raw)>=10n**15n?[1e15,'квд']:n>=1e12?[1e12,'трлн']:n>=1e9?[1e9,'млрд']:n>=1e6?[1e6,'млн']:null;
   amount.textContent=exact||!unit?full:(n/unit[0]).toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+unit[1]+' ¢';
   amount.setAttribute('aria-label',full+(exact?' · Сократить':' · Показать полностью'));
  };

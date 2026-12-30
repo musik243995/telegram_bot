@@ -9,7 +9,8 @@ import unittest
 from types import SimpleNamespace
 from contextvars import ContextVar
 from aiohttp import web
-from collectibles import bulk_sale_quote, sell_bulk, MAX_BALANCE
+from collectibles import bulk_sale_quote, sell_bulk
+from unittest.mock import patch
 
 
 class Cursor:
@@ -77,9 +78,11 @@ class BulkSaleTests(unittest.TestCase):
     def test_only_market_items_and_overflow_and_ban(self):
         self.assertEqual(self.sale(1,"invalid")[1],0)
         self.assertEqual(self.sale(3,self.quote(3)["token"])[1],0)
-        self.db.execute("UPDATE users SET balance=? WHERE user_id=1",(MAX_BALANCE-29,))
-        self.db.commit()
-        self.assertIn("лимит",self.sale(1,self.quote()["token"])[0])
+        # SQLite's INTEGER range is narrower than the production NUMERIC wallet.
+        with patch("collectibles.MAX_BALANCE",2**63-1):
+            self.db.execute("UPDATE users SET balance=? WHERE user_id=1",(2**63-30,))
+            self.db.commit()
+            self.assertIn("лимит",self.sale(1,self.quote()["token"])[0])
         self.assertEqual(self.read("SELECT sold FROM fp_chat_items WHERE id IN (1,2)"),[(0,),(0,)])
         self.db.execute("UPDATE fp_chat_items SET market_price=price WHERE uid=1");self.db.commit()
         self.assertEqual(self.quote()["count"],0)

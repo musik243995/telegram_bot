@@ -83,7 +83,24 @@ bot.init_db()
 r = flippy_chat.install(DB, [1])
 r.winter_initialize()
 bot.dashboard.get_db = DB
+# Upgrade a populated legacy schema including its existing audit trigger.
+import game_dashboard
+with tg.transaction(DB) as c:
+    legacy=game_dashboard.SCHEMA.split("-- Keep the ledger")[0]+"CREATE OR REPLACE FUNCTION"+game_dashboard.SCHEMA.split("CREATE OR REPLACE FUNCTION")[1]
+    c.execute(legacy)
+    c.execute("INSERT INTO users(user_id,balance,bank_balance) VALUES(555,123,77)")
+    c.execute("UPDATE users SET balance=456 WHERE user_id=555")
+    c.execute(__import__("mines").SCHEMA.replace("stake numeric(38,0)","stake bigint"))
 bot.dashboard.initialize()
+with tg.transaction(DB) as c:
+    c.execute("SELECT balance,bank_balance FROM users WHERE user_id=555")
+    assert c.fetchone()==(456,77)
+    c.execute("SELECT balance_delta,balance_after FROM game_balance_ledger WHERE uid=555")
+    assert c.fetchall()==[(333,456)]
+    c.execute("DELETE FROM users WHERE user_id=555")
+    c.execute("DELETE FROM game_balance_ledger WHERE uid=555")
+    c.execute(game_dashboard.SCHEMA)
+print("WALLET MIGRATION PASS")
 bot.operations.get_db = DB
 bot.operations.refresh()
 bot.control.init(DB)
@@ -594,7 +611,7 @@ async def run():
     cash_before=sql("SELECT balance FROM users WHERE user_id=1")[0][0]
     await dispatch("себе 1кккккк","изменён")
     assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before+10**18,)]
-    await dispatch("рул 7 1квин","Максимальная ставка")
+    await dispatch("рул 7 3секст","недостаточно")
     await dispatch("админ")
     await dispatch("admin_balance","Введите",True)
     await dispatch("себе -1квин","изменён")
@@ -1003,7 +1020,7 @@ for n in range(3,25):
         factor=mines.factor(n,k)
         assert factor>mines.factor(n,k-1)
         assert factor*comb(25-n,k)<=95*comb(25,k)<(factor+1)*comb(25-n,k)
-        assert mines.limit(n)*factor//100<=2**63-1
+        assert mines.limit(n)*factor//100<=tg.MAX_BALANCE
 sql("UPDATE users SET balance=1000,banned=0 WHERE user_id=3")
 def wallet3():
     return sql("SELECT balance FROM users WHERE user_id=3")[0][0]
@@ -1130,12 +1147,14 @@ with tg.transaction(DB) as c:
     key=tg.intent(c,3,"grant",[3,"balance",9*huge,""])
     assert "Выдано" in tg_admin.award(c,3,key,False)
     assert "использовано" in tg_admin.award(c,3,key,False)
+    c.execute("UPDATE users SET balance=%s WHERE user_id=3",(tg.MAX_BALANCE,))
     key=tg.intent(c,3,"grant",[3,"balance",huge,""])
     assert "лимит" in tg_admin.award(c,3,key,False)
-assert wallet3()==9*huge
-sql("UPDATE users SET balance=1000000000000000000 WHERE user_id=3")
+assert wallet3()==tg.MAX_BALANCE
 assert "Максимальная ставка" in tg.instant_game(DB,3,"large36","all",36,None)
 assert "максимальная ставка" in mines.play(DB,3,request="unsafe",args=("1квин","3"))[0]
+assert wallet3()==tg.MAX_BALANCE
+sql("UPDATE users SET balance=1000000000000000000 WHERE user_id=3")
 assert wallet3()==huge
 def win(n):return n*2,True
 assert tg.instant_game(DB,3,"large2",huge,2,win)[2]==2*huge
@@ -1143,15 +1162,32 @@ assert "обработана" in tg.instant_game(DB,3,"large2",huge,2,win)
 assert tg.reserve_roll(DB,3,"roll:3:larger",huge,3) is None
 assert tg.settle_roll(DB,3,"roll:3:larger",3)==4*huge
 assert tg.reserve_roll(DB,3,"roll:3:race",huge,2) is None
-sql("UPDATE users SET balance=9000000000000000000 WHERE user_id=3")
+sql("UPDATE users SET balance=%s WHERE user_id=3",(tg.MAX_BALANCE,))
 assert tg.settle_roll(DB,3,"roll:3:race",2) is None
 assert sql("SELECT amount FROM tg_holds WHERE uid=3 AND ref='credit:roll:3:race'")==[(2*huge,)]
 sql("UPDATE users SET balance=0 WHERE user_id=3")
 sql("UPDATE tg_holds SET started=now()-interval '4 minutes'")
 tg.recover(DB)
 assert wallet3()==2*huge
-assert "Максимальная ставка" in tg.reserve_roll(DB,3,"roll:3:unsafe",huge*2,6)
-assert wallet3()==2*huge
+sx=bot.parse_sum("1ккккккк")
+assert sx==10**21
+stake=3*sx+123
+sql("UPDATE users SET balance=%s WHERE user_id=3",(stake,))
+assert tg.instant_game(DB,3,"sx36","all",36,lambda n:(36*n,True))[2]==36*stake
+assert wallet3()==36*stake
+assert sql("SELECT balance_delta,balance_after FROM game_balance_ledger WHERE uid=3 ORDER BY id DESC LIMIT 1")==[(35*stake,36*stake)]
+assert tg.reserve_roll(DB,3,"roll:3:sx",stake,3) is None
+assert tg.settle_roll(DB,3,"roll:3:sx",3)==38*stake
+assert "Мин · 3" in mines.play(DB,3,request="sxmines",args=("3секст","3"))[0]
+token=sql("SELECT token FROM fp_mines WHERE uid=3")[0][0]
+mines.play(DB,3,move=(token,"0","take"))
+assert wallet3()==38*stake
+text,buttons=tg.transfer(DB,3,"sx-transfer",2,stake)
+key=buttons.inline_keyboard[0][0].callback_data.split(":")[-1]
+tg.transfer(DB,3,"sx-ok",token=key)
+assert wallet3()==37*stake
+assert r.winter_state(3)["profile"]["balance_exact"]==str(37*stake)
+print("SEXTILLION PASS")
 print("LARGE GRANTS AND WAGERS PASS")
 
 import progress_reset

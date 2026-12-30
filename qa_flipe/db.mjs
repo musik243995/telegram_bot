@@ -3,7 +3,7 @@ import readline from 'node:readline'
 
 // Pass PostgreSQL bigint and JSONB straight through to Python without a JS Number round-trip.
 class RawJSON { constructor(value){ this.value=value } }
-const db=new PGlite({parsers:{3802:v=>new RawJSON(v)}})
+const db=new PGlite({parsers:{3802:v=>new RawJSON(v),1700:v=>/^-?\d+$/.test(v)?BigInt(v):v}})
 function encode(value){
   if(value instanceof RawJSON)return value.value
   if(typeof value==='bigint')return String(value)

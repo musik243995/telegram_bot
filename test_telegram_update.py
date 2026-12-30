@@ -107,7 +107,12 @@ class Taps(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(parse_amount(value),10**18)
         self.assertEqual(parse_amount("1,25кккккк"),1250000000000000000)
         self.assertEqual(parse_amount(str(2**63-1)),2**63-1)
-        for value in ("10кккккк","1ккккккк",str(2**63),"-1квд","0квин"):
+        for value in ("1ккккккк","1секст","1 секстиллион","1секстилион"):
+            self.assertEqual(parse_amount(value),10**21)
+        self.assertEqual(parse_amount("3,141592секст"),3141592*10**15)
+        self.assertEqual(parse_amount(str(10**30-1)),10**30-1)
+        self.assertEqual(compact(325*10**19),"3,25 секст")
+        for value in ("1кккккккк",str(10**30),"-1квд","0квин"):
             self.assertIsNone(parse_amount(value))
         self.assertEqual(compact(10**15),"1 квд")
         self.assertEqual(compact(1250000000000000000),"1,25 квин")

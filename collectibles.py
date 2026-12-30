@@ -1,10 +1,9 @@
 """Shared, game-only collectible marketplace and album helpers."""
-from decimal import Decimal, InvalidOperation
 import re
 import hashlib
 from nft_art import LEGACY_DAILY_REPLACEMENTS
 
-MAX_BALANCE = 2**63 - 1
+MAX_BALANCE = 10**30 - 1
 MAX_PRICE = 1_000_000_000_000_000
 FEE_PERCENT = 5
 PAGE_SIZE = 12
@@ -15,19 +14,19 @@ ALBUM_XP = dict(zip(("common", "rare", "epic", "legendary", "secret", "winter", 
 def parse_amount(value, maximum=MAX_BALANCE):
     """Accept integer amounts and familiar game shorthand, without floats."""
     raw = str(value).strip().lower().replace(" ", "").replace(",", ".")
-    m = re.fullmatch(r"([0-9]{1,19}(?:\.[0-9]{1,6})?)(к{1,6}|квд|квин|квн|квинт|квинтиллион|квинтилион|квадриллион|tr|т|t|b|m|k|м)?", raw)
+    m = re.fullmatch(r"([0-9]{1,30}(?:\.[0-9]{1,6})?)(к{1,7}|секст|скст|секстиллион|секстилион|квд|квин|квн|квинт|квинтиллион|квинтилион|квадриллион|tr|т|t|b|m|k|м)?", raw)
     if not m:
         return None
     scales = {"к": 1000, "k": 1000, "кк": 10**6, "m": 10**6, "м": 10**6,
               "ккк": 10**9, "b": 10**9, "кккк": 10**12, "tr": 10**12, "т": 10**12,"t":10**12,
               "ккккк":10**15, "квд":10**15, "квадриллион":10**15,
               "кккккк":10**18, "квин":10**18, "квн":10**18, "квинт":10**18,
-              "квинтиллион":10**18, "квинтилион":10**18}
-    try:
-        n = Decimal(m[1]) * scales.get(m[2], 1)
-        return int(n) if 1 <= n <= maximum and n == n.to_integral_value() else None
-    except InvalidOperation:
-        return None
+              "квинтиллион":10**18, "квинтилион":10**18,
+              "ккккккк":10**21, "секст":10**21, "скст":10**21,
+              "секстиллион":10**21, "секстилион":10**21}
+    whole,_,frac=m[1].partition(".")
+    n,remainder=divmod(int(whole+frac)*scales.get(m[2],1),10**len(frac))
+    return n if not remainder and 1<=n<=maximum else None
 
 
 def parse_price(value):
@@ -182,7 +181,7 @@ def collectible_mutate(c,u,op,a,catalog,xp_by_tier=None):
             return "Покупка недоступна."
         if users[u][0]<price: return "Недостаточно средств."
         proceeds=seller_proceeds(price)
-        if users[seller][0]>9223372036854775807-proceeds: return "Баланс продавца достиг лимита."
+        if users[seller][0]>MAX_BALANCE-proceeds: return "Баланс продавца достиг лимита."
         c.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s",(price,u))
         c.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(proceeds,seller))
         c.execute("UPDATE fp_chat_items SET uid=%s,market_price=NULL,listed_at=NULL WHERE id=%s",(u,i))

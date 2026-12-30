@@ -60,7 +60,7 @@ def award(c, actor, k, owner):
         detail = "👑 Флипи-пасс"
     elif kind in ("balance", "coins") and type(n) is int and 0 < n <= (MAX_GRANT if kind=="balance" else 10**15):
         c.execute(
-            f"UPDATE users SET {kind}=coalesce({kind},0)+%s WHERE user_id=%s AND coalesce({kind},0)<=%s RETURNING user_id", (n, uid, MAX_BALANCE-n)
+            f"UPDATE users SET {kind}=coalesce({kind},0)+%s WHERE user_id=%s AND coalesce({kind},0)<=%s RETURNING user_id", (n, uid, (MAX_BALANCE if kind=="balance" else 2**63-1)-n)
         )
         if not c.fetchone():
             return "Игрок не найден или превышен лимит счёта. Выдача не выполнена."

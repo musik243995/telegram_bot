@@ -394,6 +394,16 @@ def _init_pool():
                 )
     return _db_pool
 
+def numeric_value(raw, cursor):
+    # PostgreSQL NUMERIC wallets must stay integers in math and JSON.
+    if raw is None:return None
+    if raw.lstrip("-").isdigit():return int(raw)
+    return pg_ext.DECIMAL(raw,cursor)
+
+
+GAME_NUMERIC = pg_ext.new_type((1700,), "GAME_NUMERIC", numeric_value)
+
+
 class OperationCursor(pg_ext.cursor):
     """Attach trusted operation tags only to wallet-writing statements."""
     def execute(self, query, vars=None):
@@ -415,7 +425,9 @@ class PooledConnection:
 
     def cursor(self,*args,**kwargs):
         if not args and "cursor_factory" not in kwargs:kwargs["cursor_factory"]=OperationCursor
-        return self._conn.cursor(*args,**kwargs)
+        cur=self._conn.cursor(*args,**kwargs)
+        pg_ext.register_type(GAME_NUMERIC,cur)
+        return cur
 
     def __enter__(self):
         return self
@@ -784,7 +796,7 @@ def update_quest_progress(user_id, quest_type, amount=1):
         conn.close()
         return
 
-    new_progress = min(MAX_BALANCE,progress + amount)
+    new_progress = min(2**63-1,progress + amount)
     reward, is_done = 0, 0
 
     if day_num == 1:
@@ -997,7 +1009,7 @@ async def process_coin_exchange(message: Message, state: FSMContext):
     await smart_answer(message, "💎 FLIPE • ГЛАВНАЯ")
 
 HELP_TEXT = (
-    "📖 FLIPE • ПОМОЩЬ\n\n💎 Профиль и коллекция\n• я · баланс · инвентарь · нфт маркет\n• флипи-пасс · календарь · коллекции\n• история переводов · повторить перевод\n• 1к · 1кк · 1ккк · 1т = 1кккк\n• 1ккккк = 1 квд · 1кккккк = 1 квин\n\n"
+    "📖 FLIPE • ПОМОЩЬ\n\n💎 Профиль и коллекция\n• я · баланс · инвентарь · нфт маркет\n• флипи-пасс · календарь · коллекции\n• история переводов · повторить перевод\n• 1к · 1кк · 1ккк · 1т = 1кккк\n• 1ккккк = 1 квд · 1кккккк = 1 квин\n• 1ккккккк = 1 секстиллион\n\n"
     "⚙️ настройки · отмена · сим · обмен @ник мой_ID его_ID\n"
     "🏦 вклады · вклад 1ккк 3 · нычка улучшить\n"
     "🏢 компания · нанять · квартиры · рынок квартир\n"
@@ -2000,6 +2012,7 @@ async def text_casino(message: Message):
     if not await check_ban_and_register(message): return
     text = (
         "🎰 FLIPE • КАЗИНО\n\n"
+        "1 секстиллион · 1секст или 1ккккккк\n\n"
         "• рул кра [ставка] (х2)\n"
         "• рул чер [ставка] (х2)\n"
         "• рул чет [ставка] (х2)\n"

@@ -10,7 +10,7 @@ from collectibles import MAX_BALANCE, parse_amount
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fp_mines(
- uid bigint PRIMARY KEY, token text NOT NULL, stake bigint NOT NULL CHECK(stake>0),
+ uid bigint PRIMARY KEY, token text NOT NULL, stake numeric(38,0) NOT NULL CHECK(stake>0),
  hazards int NOT NULL CHECK(hazards BETWEEN 1 AND 33554431),
  opened int NOT NULL DEFAULT 0 CHECK(opened BETWEEN 0 AND 33554431),
  CHECK((opened & hazards)=0)

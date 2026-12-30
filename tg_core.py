@@ -48,7 +48,7 @@ def fmt(n):
 
 
 def compact(n):
-    for scale, label in [(10**18, "квин"), (10**15, "квд"), (10**12, "трлн"), (10**9, "млрд"), (10**6, "млн")]:
+    for scale, label in [(10**21, "секст"), (10**18, "квин"), (10**15, "квд"), (10**12, "трлн"), (10**9, "млрд"), (10**6, "млн")]:
         if abs(n) >= scale:
             return f"{Decimal(n) / scale:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " " + label
     return fmt(n)

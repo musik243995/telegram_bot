@@ -34,11 +34,28 @@ CREATE TABLE IF NOT EXISTS game_metric_samples(
  bucket BIGINT PRIMARY KEY, active INTEGER NOT NULL, bot INTEGER NOT NULL, web INTEGER NOT NULL,
  players INTEGER NOT NULL, economy NUMERIC(30,0) NOT NULL, coins NUMERIC(30,0) NOT NULL
 );
+-- Keep the ledger trigger and its columns in sync in one transaction.
+-- The lock in Dashboard.initialize serializes overlapping Railway starts.
+DO $wide$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM tg_boot WHERE version=32) THEN
+  DROP TRIGGER IF EXISTS game_balance_audit ON users;
+  ALTER TABLE users ALTER COLUMN balance TYPE numeric(38,0),
+                    ALTER COLUMN bank_balance TYPE numeric(38,0);
+  ALTER TABLE game_balance_ledger ALTER COLUMN balance_delta TYPE numeric(38,0),
+                                  ALTER COLUMN balance_after TYPE numeric(38,0);
+  ALTER TABLE game_transfer_log ALTER COLUMN amount TYPE numeric(38,0);
+  ALTER TABLE game_metric_samples ALTER COLUMN economy TYPE numeric(60,0);
+  ALTER TABLE tg_holds ALTER COLUMN amount TYPE numeric(38,0);
+  ALTER TABLE IF EXISTS fp_mines ALTER COLUMN stake TYPE numeric(38,0);
+  INSERT INTO tg_boot VALUES(32);
+ END IF;
+END $wide$;
 CREATE OR REPLACE FUNCTION game_track_balance() RETURNS TRIGGER LANGUAGE plpgsql AS $$
 DECLARE
- old_balance BIGINT := COALESCE(OLD.balance,0);
+ old_balance NUMERIC :=  COALESCE(OLD.balance,0);
  old_coins BIGINT := COALESCE(OLD.coins,0);
- new_balance BIGINT := COALESCE(NEW.balance,0);
+ new_balance NUMERIC :=  COALESCE(NEW.balance,0);
  new_coins BIGINT := COALESCE(NEW.coins,0);
 BEGIN
  IF old_balance IS DISTINCT FROM new_balance OR old_coins IS DISTINCT FROM new_coins THEN
