@@ -93,8 +93,10 @@ def read(c,lot,lock=False):
 def bid(c,u,lot,price):
     seller,g,start,step,leader,amount,ends,status=read(c,lot,True)
     ensure(status=="active" and u not in (seller,leader),"Ставка недоступна.")
-    ensure(price==(amount+step if leader else start) and price<=MAX_PRICE,
-           "Ставку уже перебили. Обновите лот.")
+    minimum=amount+step if leader else start
+    ensure(minimum<=MAX_PRICE,"Достигнут предел ставок.")
+    ensure(type(price) is int and minimum<=price<=MAX_PRICE,
+           f"Цена изменилась. Минимальная ставка сейчас · ¢ {tg.fmt(minimum)}. Деньги не списаны.")
     c.execute("SELECT user_id FROM users WHERE user_id IN (%s,%s) ORDER BY user_id FOR UPDATE",(u,leader))
     ensure(len(c.fetchall())==(2 if leader else 1))
     if "id" in g:
@@ -207,7 +209,7 @@ def notice_data(db,lot,ids):
     lines.extend([f"Минимальная ставка · {tg.fmt(price)} ¢" if price<=MAX_PRICE else "Достигнут предел ставок",
                   f"⏳ Осталось при отправке · {tg.clock(left)}",
                   f"🏁 Конец · {tg.local_time(ends)}:{ends.second:02d} (UTC+6)","",
-                  "Открой лот, нажми «Ставка» и подтверди сумму. В лоте указана актуальная цена.",
+                  "Открой лот, выбери минимальную ставку или «Своя сумма» и подтверди. Вводи полную сумму ставки.",
                   "Сумма спишется сразу. Если ставку перебьют, деньги вернутся автоматически.",
                   "В конце торгов NFT получит игрок с наибольшей ставкой."])
     return g,"\n".join(lines),allowed,left
@@ -313,15 +315,47 @@ def details(c,u,lot,owner):
     price=amount+step if leader else start
     rows=[]
     if u==leader:text+="\n🟢 Ваша ставка лидирует"
-    elif u!=seller and price<=MAX_PRICE:rows.append([(f"Ставка {tg.fmt(price)} ¢",f"auc:ask:{lot}:{price}")])
+    elif u!=seller and price<=MAX_PRICE:
+        rows.append([(f"Ставка {tg.fmt(price)} ¢",f"auc:ask:{lot}:{price}")])
+        if price<MAX_PRICE:rows.append([("✏️ Своя сумма",f"auc:custom:{lot}")])
+    elif price>MAX_PRICE:text+="\nДостигнут предел ставок."
     elif u==seller and not leader and owner(u):rows.append([("Снять лот",f"auc:remove:{lot}")])
     return text,rows+[[("Обновить",f"auc:view:{lot}")]]+BACK
 
 
+def preview_bid(c,u,lot,balance,op,value=None):
+    seller,g,start,step,leader,amount,ends,status=read(c,lot)
+    c.execute("SELECT clock_timestamp()<%s",(ends,))
+    ensure(status=="active" and c.fetchone()[0],"Торги завершены.")
+    ensure(u!=seller,"Нельзя ставить на свой лот.")
+    ensure(u!=leader,"Ваша ставка уже лидирует.")
+    minimum=amount+step if leader else start
+    ensure(minimum<=MAX_PRICE,"Достигнут предел ставок.")
+    ensure(balance>=minimum,f"Недостаточно средств. Минимальная ставка · ¢ {tg.fmt(minimum)}.")
+    title=f"🔨 ЛОТ №{lot} · "+g["name"]+(f" #{g['serial']}" if "id" in g else "")
+    limit=min(balance,MAX_PRICE)
+    price=parse_price(value) if value is not None else None
+    if op=="ask" and price!=minimum:
+        raise ValueError(f"Ставку перебили. Новый минимум · ¢ {tg.fmt(minimum)}.")
+    if not price or not minimum<=price<=limit:
+        notice=""
+        if value is not None:
+            notice="Сумма вне диапазона. Попробуйте ещё раз.\n" if price else "Проверьте сумму и введите её ещё раз.\n"
+        return (f"{title}\n\n{notice}Минимум · ¢ {tg.fmt(minimum)}\nМаксимум · ¢ {tg.fmt(limit)}"
+                f"\nВаш баланс · {tg.fmt(balance)} ¢\n\nВведите полную ставку, не прибавку. "
+                "Можно указать любую сумму в диапазоне, например 250ккк или 1,5т."),None
+    return (f"{title}\n\nВаша ставка · ¢ {tg.fmt(price)}\nОстанется · {tg.fmt(balance-price)} ¢"
+            "\n\nСумма спишется после подтверждения и вернётся, если ставку перебьют."),[
+                [("Подтвердить",f"auc:bid:{lot}:{price}"),("Отмена",f"auc:view:{lot}")]]
+
+
 def screen(db,u,owner,op,*args):
     with tg.transaction(db) as c:
-        c.execute("SELECT 1 FROM users WHERE user_id=%s AND coalesce(banned,0)=0",(u,))
-        ensure(c.fetchone(),"Сначала откройте /start.")
+        c.execute("SELECT coalesce(balance,0) FROM users WHERE user_id=%s AND coalesce(banned,0)=0",(u,))
+        wallet=c.fetchone()
+        ensure(wallet,"Сначала откройте /start.")
+        if op in ("custom","ask"):
+            return preview_bid(c,u,int(args[0]),wallet[0],op,*args[1:])
         if op=="list":
             p=int(args[0])
             c.execute("""SELECT id,gift,amount,start_price FROM fp_auction_lots WHERE status='active'
@@ -331,12 +365,9 @@ def screen(db,u,owner,op,*args):
             pages(rows,items,p,"auc:list:")
             if owner(u):rows.append([("＋ Создать лот","auc:new")])
             return "🔨 FLIPE • АУКЦИОНЫ\n\n"+("Выберите лот" if items else "Активных лотов пока нет."),rows+[[("‹ Кейсы","fp:cases")]]
-        if op in ("view","ask","bid","remove","cancel","publish"):
+        if op in ("view","bid","remove","cancel","publish"):
             if op=="publish":lot=publish(c,u,args[0],owner)
             else:lot=int(args[0])
-            if op=="ask":
-                price=int(args[1])
-                return f"Лот №{lot} · поставить {tg.fmt(price)} ¢?\nСумма спишется сразу и вернётся, если ставку перебьют.",[[("Подтвердить",f"auc:bid:{lot}:{price}"),("Назад",f"auc:view:{lot}")]]
             if op=="bid":bid(c,u,lot,int(args[1]))
             if op in ("remove","cancel"):
                 ensure(owner(u))
@@ -383,13 +414,16 @@ def screen(db,u,owner,op,*args):
 
 
 class Auction(StatesGroup):
+    custom_bid=State()
     amount=State()
 
 
 def install(dp,db,run,owner):
     async def execute(u,op,*args):
         try:return await run(screen,db,u,owner,op,*args)
-        except ValueError as exc:return str(exc) or "Проверьте параметры.",BACK
+        except ValueError as exc:
+            rows=[[("‹ К лоту",f"auc:view:{args[0]}")]] if op in ("ask","bid","custom") else BACK
+            return str(exc) or "Проверьте параметры.",rows
 
     @dp.message(F.chat.type=="private",F.text.lower().in_({"аукцион","аукционы","/auction"}))
     async def auction_home(m,state):
@@ -405,7 +439,11 @@ def install(dp,db,run,owner):
         text,rows=await execute(q.from_user.id,op,*args)
         if q.message.photo and op=="view":
             return await q.message.answer(text,reply_markup=tg.kb(rows))
-        if rows is None:
+        if rows is None and op=="custom":
+            await state.set_state(Auction.custom_bid)
+            await state.update_data(lot=args[0])
+            rows=[[("Отмена",f"auc:view:{args[0]}")]]
+        elif rows is None:
             await state.set_state(Auction.amount)
             await state.update_data(gift=text)
             text=text["name"]+"\nВведите старт, шаг и длительность в минутах (1–10080).\nНапример, 1т 100ккк 60"
@@ -413,6 +451,19 @@ def install(dp,db,run,owner):
         try:await q.message.edit_text(text,reply_markup=tg.kb(rows))
         except TelegramBadRequest as e:
             if "not modified" not in str(e):await q.message.answer(text,reply_markup=tg.kb(rows))
+
+    @dp.message(Auction.custom_bid,F.chat.type=="private",F.text)
+    async def auction_custom_bid(m,state):
+        lot=(await state.get_data()).get("lot")
+        if not lot:
+            await state.clear()
+            return await m.answer("Откройте лот заново.",reply_markup=tg.kb(BACK))
+        text,rows=await execute(m.from_user.id,"custom",lot,m.text.strip())
+        if rows is None:
+            rows=[[("Отмена",f"auc:view:{lot}")]]
+        else:
+            await state.clear()
+        await m.answer(text,reply_markup=tg.kb(rows))
 
     @dp.message(Auction.amount,F.chat.type=="private",F.text)
     async def auction_amount(m,state):

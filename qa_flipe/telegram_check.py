@@ -362,6 +362,18 @@ async def run():
     await dispatch("auc:publish","ЛОТ",True)
     await dispatch("auc:remove","Снять",True)
     await dispatch("auc:cancel","завершены",True)
+    testlot=sql("INSERT INTO fp_auction_lots(seller,gift,start_price,step,ends) SELECT 2,gift,100,10,now()+interval '30 minutes' FROM fp_auction_lots ORDER BY id DESC LIMIT 1 RETURNING id")[0][0]
+    before_bid=sql("SELECT balance FROM users WHERE user_id=1")
+    await dispatch("аукцион","АУКЦИОНЫ")
+    await dispatch(f"auc:view:{testlot}","ЛОТ",True)
+    await dispatch("auc:custom:", "Введите полную",True)
+    await dispatch("99","Минимум")
+    await dispatch("0,125к","Ваша ставка")
+    await dispatch("auc:view:", "ЛОТ",True)
+    await dispatch("auc:ask:", "Ваша ставка",True)
+    await dispatch("auc:view:", "ЛОТ",True)
+    assert before_bid==sql("SELECT balance FROM users WHERE user_id=1")
+    sql("DELETE FROM fp_auction_lots WHERE id=%s",(testlot,))
     await dispatch("админ")
     await dispatch("mg:search","Telegram ID",True)
     await dispatch("@two","Пасс")
@@ -1127,6 +1139,27 @@ assert not sql("SELECT uid FROM fp_auction_notices")
 lot=lot31(gift)
 au.screen(DB,1,owner,"cancel",lot)
 assert not au.reserve_announcements(DB)
+lot=lot31(gift)
+sql("UPDATE users SET balance=1000 WHERE user_id IN(2,3)")
+fail31(lambda:au.screen(DB,1,owner,"custom",lot))
+assert au.screen(DB,2,owner,"custom",lot,"99")[1] is None
+assert au.screen(DB,2,owner,"custom",lot,"1001")[1] is None
+text,buttons=au.screen(DB,2,owner,"custom",lot,"125")
+assert buttons[0][0][1]==f"auc:bid:{lot}:125"
+assert "¢ 125" in text
+assert au.screen(DB,2,owner,"custom",lot,"abc")[1] is None
+assert sql("SELECT balance FROM users WHERE user_id=2")==[(1000,)]
+trybid(2,lot,125)
+fail31(lambda:trybid(2,lot,200))
+assert "Минимум" in au.screen(DB,3,owner,"custom",lot,"134")[0]
+trybid(3,lot,278)
+fail31(lambda:trybid(2,lot,275))
+assert sql("SELECT balance FROM users WHERE user_id IN(2,3) ORDER BY user_id")==[(1000,),(722,)]
+trybid(2,lot,288)
+assert sql("SELECT balance FROM users WHERE user_id=3")==[(1000,)]
+close31(lot)
+fail31(lambda:trybid(3,lot,400))
+print("CUSTOM BID PASS")
 print("AUCTIONS PASS")
 sql("UPDATE users SET balance=1000000000000000123,bank_balance=0 WHERE user_id=2")
 sql("UPDATE users SET balance=0 WHERE user_id=3")
