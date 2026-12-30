@@ -590,6 +590,16 @@ async def run():
     await dispatch("@QA26 1кк", "изменён")
     assert sql("SELECT balance FROM users WHERE user_id=26")==[(1010000,)]
     await dispatch("админ")
+    await dispatch("admin_balance","Введите",True)
+    cash_before=sql("SELECT balance FROM users WHERE user_id=1")[0][0]
+    await dispatch("себе 1кккккк","изменён")
+    assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before+10**18,)]
+    await dispatch("рул 7 1квин","Максимальная ставка")
+    await dispatch("админ")
+    await dispatch("admin_balance","Введите",True)
+    await dispatch("себе -1квин","изменён")
+    assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before,)]
+    await dispatch("админ")
     await dispatch("admin_broadcast", "Введите", True)
     await dispatch("разбан 26", "не заблокирован")
     assert sql("SELECT count(*) FROM users WHERE user_id=26 AND banned=0")==[(1,)]
@@ -1114,6 +1124,36 @@ tg.transfer(DB,2,"large_ok",token=key)
 assert sql("SELECT balance FROM users WHERE user_id=2")==[(123,)]
 assert sql("SELECT balance FROM users WHERE user_id=3")==[(huge,)]
 print("LARGE TRANSFER PASS")
+# Check both non-owner grants and the payout boundary before any random draw.
+sql("UPDATE users SET balance=0 WHERE user_id=3")
+with tg.transaction(DB) as c:
+    key=tg.intent(c,3,"grant",[3,"balance",9*huge,""])
+    assert "Выдано" in tg_admin.award(c,3,key,False)
+    assert "использовано" in tg_admin.award(c,3,key,False)
+    key=tg.intent(c,3,"grant",[3,"balance",huge,""])
+    assert "лимит" in tg_admin.award(c,3,key,False)
+assert wallet3()==9*huge
+sql("UPDATE users SET balance=1000000000000000000 WHERE user_id=3")
+assert "Максимальная ставка" in tg.instant_game(DB,3,"large36","all",36,None)
+assert "максимальная ставка" in mines.play(DB,3,request="unsafe",args=("1квин","3"))[0]
+assert wallet3()==huge
+def win(n):return n*2,True
+assert tg.instant_game(DB,3,"large2",huge,2,win)[2]==2*huge
+assert "обработана" in tg.instant_game(DB,3,"large2",huge,2,win)
+assert tg.reserve_roll(DB,3,"roll:3:larger",huge,3) is None
+assert tg.settle_roll(DB,3,"roll:3:larger",3)==4*huge
+assert tg.reserve_roll(DB,3,"roll:3:race",huge,2) is None
+sql("UPDATE users SET balance=9000000000000000000 WHERE user_id=3")
+assert tg.settle_roll(DB,3,"roll:3:race",2) is None
+assert sql("SELECT amount FROM tg_holds WHERE uid=3 AND ref='credit:roll:3:race'")==[(2*huge,)]
+sql("UPDATE users SET balance=0 WHERE user_id=3")
+sql("UPDATE tg_holds SET started=now()-interval '4 minutes'")
+tg.recover(DB)
+assert wallet3()==2*huge
+assert "Максимальная ставка" in tg.reserve_roll(DB,3,"roll:3:unsafe",huge*2,6)
+assert wallet3()==2*huge
+print("LARGE GRANTS AND WAGERS PASS")
+
 import progress_reset
 sql("UPDATE users SET is_creator=1,banned=1,custom_name='Test' WHERE user_id=2")
 sql("CREATE TABLE unrelated(user_id bigint)")

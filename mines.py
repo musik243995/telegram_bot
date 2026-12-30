@@ -6,7 +6,7 @@ from aiogram import F
 from aiogram.exceptions import TelegramBadRequest
 
 import tg_core as tg
-from collectibles import MAX_BALANCE, MAX_PRICE, parse_price
+from collectibles import MAX_BALANCE, parse_amount
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fp_mines(
@@ -36,8 +36,11 @@ def label(hundredths):
     return f"×{hundredths//100},{hundredths%100:02}"
 
 
-def limit(count):
-    return min(MAX_PRICE, MAX_BALANCE*100//factor(count,SIZE-count))
+def limit(count,balance=None):
+    top=factor(count,SIZE-count)
+    if balance is None:return MAX_BALANCE*100//top
+    # The stake leaves the wallet before the gross prize is credited.
+    return min(balance,((MAX_BALANCE-balance)*100+99)//(top-100))
 
 
 def board(token,stake,hazards,opened,balance,hit=None,paid=None):
@@ -88,9 +91,10 @@ def play(db,uid,*,request=None,args=(),move=None):
             if not args:return HELP,None
             if len(args)!=2 or not args[1].isascii() or not args[1].isdigit() or len(args[1])>2 or not 3<=int(args[1])<=24:
                 return "Выбери от 3 до 24 мин. Пример · мины 1ккк 4",None
-            stake,n=parse_price(args[0]),int(args[1])
-            if not stake or stake>limit(n):return f"Ставка от 1 до {tg.fmt(limit(n))} ¢.",None
+            stake,n=parse_amount(args[0]),int(args[1])
+            if not stake:return "Проверьте сумму ставки.",None
             if balance<stake:return f"Недостаточно средств. Баланс · {tg.fmt(balance)} ¢",None
+            if stake>limit(n,balance):return f"При {n} минах максимальная ставка · {tg.fmt(limit(n,balance))} ¢. Учитывается выигрыш за всё поле.",None
             if not request or not tg.once(c,uid,"mines:"+request):
                 return "Эта команда уже обработана.",None
             token=secrets.token_hex(10)
@@ -128,7 +132,9 @@ def install(dp,db,run,register):
     async def mines_start(m):
         if not await register(m):return
         def start():
-            return play(db,m.from_user.id,request=f"{m.chat.id}:{m.message_id}",args=m.text.split()[1:])
+            parts=m.text.split()[1:]
+            if len(parts)>2:parts=[" ".join(parts[:-1]),parts[-1]]
+            return play(db,m.from_user.id,request=f"{m.chat.id}:{m.message_id}",args=parts)
         text,markup=await run(start)
         await m.answer(text,reply_markup=markup)
 

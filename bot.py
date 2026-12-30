@@ -784,7 +784,7 @@ def update_quest_progress(user_id, quest_type, amount=1):
         conn.close()
         return
 
-    new_progress = progress + amount
+    new_progress = min(MAX_BALANCE,progress + amount)
     reward, is_done = 0, 0
 
     if day_num == 1:
@@ -801,7 +801,9 @@ def update_quest_progress(user_id, quest_type, amount=1):
         elif quest_type == 3 and new_progress >= 1_000_000: reward, is_done = 1_500_000, 1
 
     if is_done == 1 and completed == 0:
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (reward, user_id))
+        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s AND coalesce(balance,0)<=%s", (reward, user_id,MAX_BALANCE-reward))
+        if not cursor.rowcount:
+            cursor.execute("INSERT INTO tg_holds(uid,ref,amount) VALUES(%s,%s,%s) ON CONFLICT DO NOTHING",(user_id,f"credit:quest:{today_str}:{quest_type}",reward))
         cursor.execute("UPDATE user_quests SET progress = %s, completed = 1 WHERE user_id = %s AND day_num = %s AND quest_id = %s", (new_progress, user_id, day_num, quest_type))
     else:
         cursor.execute("UPDATE user_quests SET progress = %s WHERE user_id = %s AND day_num = %s AND quest_id = %s", (new_progress, user_id, day_num, quest_type))
@@ -2029,10 +2031,10 @@ async def casino_roulette(message: Message):
             await message.answer("❌ Пример: рул ряд 1 10к")
             return
         row = int(args[2])
-        raw_amount_str = args[3].lower()
+        raw_amount_str = " ".join(args[3:]).lower()
         target_str = f"ряд {row}"
     else:
-        raw_amount_str = args[2].lower()
+        raw_amount_str = " ".join(args[2:]).lower()
 
     valid_exact_targets = ["кра", "чер", "чет", "нечет", "мал", "бол", "1-12", "13-24", "25-36", "ряд 1", "ряд 2", "ряд 3"]
     is_valid = target_str in valid_exact_targets
@@ -2046,17 +2048,11 @@ async def casino_roulette(message: Message):
         await message.answer("❌ Неверная ставка! Пишите строго: рул кра, рул чер, рул мал, рул бол, рул 1-12, или число от 0 до 36.")
         return
 
-    def db_action():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-        bal = cursor.fetchone()[0]
-
-        amount = bal if raw_amount_str in ["вб", "все", "all"] else parse_price(raw_amount_str)
-        if not amount or amount <= 0 or bal < amount:
-            conn.close()
-            return "❌ Неверная сумма или недостаточно средств."
-
+    if target_str not in valid_exact_targets:multiplier=36
+    elif target_str.startswith("ряд ") or "-" in target_str:multiplier=3
+    else:multiplier=2
+    amount="all" if raw_amount_str in ("вб","все","all") else parse_sum(raw_amount_str)
+    def draw(amount):
         rolled_num = random.randint(0, 36)
         rolled_color = "🟢" if rolled_num == 0 else ("🔴" if rolled_num in RED_NUMBERS else "⚫")
 
@@ -2078,20 +2074,11 @@ async def casino_roulette(message: Message):
                 if int(target_str) == rolled_num: won, payout = True, amount * 36
             except: pass
 
-        net_profit = payout - amount if won else -amount
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net_profit, user_id))
-        conn.commit()
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-        new_bal = cursor.fetchone()[0]
-        conn.close()
-
-        update_quest_progress(user_id, 1, amount if get_current_quest_day() == 1 else 0)
-        return amount,won,rolled_num,rolled_color,payout,new_bal
-    result = await load_guard.db.run(db_action)
-    if isinstance(result,str):
-        return await message.answer(result)
-    amount,won,rolled_num,rolled_color,payout,new_bal = result
-
+        return payout,(won,rolled_num,rolled_color,payout)
+    result=await load_guard.db.run(tg.instant_game,get_db,user_id,f"roll:{message.chat.id}:{message.message_id}",amount,multiplier,draw)
+    if isinstance(result,str):return await message.answer(result)
+    amount,(won,rolled_num,rolled_color,payout),new_bal=result
+    await load_guard.db.run(update_quest_progress,user_id,1,amount if get_current_quest_day()==1 else 0)
 
     if won:
         await send_result_media(message, True, f"🎉 Выпало {rolled_num} {rolled_color}\nВыигрыш: +{payout - amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
@@ -2106,30 +2093,14 @@ async def casino_poker(message: Message):
     if len(args) < 2:
         await message.answer("❌ Формат: покер 10к")
         return
-    amount = parse_price(args[1])
-    def db_action():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-        bal = cursor.fetchone()[0]
-        if not amount or amount <= 0 or bal < amount:
-            conn.close()
-            return "❌ Ошибка ставки."
-
-        won = random.choice([True, False])
-        net = amount if won else -amount
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (net, user_id))
-        conn.commit()
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-        new_bal = cursor.fetchone()[0]
-        conn.close()
-
-        update_quest_progress(user_id, 3, amount if get_current_quest_day() == 3 else 0)
-        return won,new_bal
-    result = await load_guard.db.run(db_action)
-    if isinstance(result,str):
-        return await message.answer(result)
-    won,new_bal = result
+    amount=parse_sum(" ".join(args[1:]))
+    def draw(stake):
+        won=random.choice([True,False])
+        return (stake*2 if won else 0),won
+    result=await load_guard.db.run(tg.instant_game,get_db,user_id,f"roll:{message.chat.id}:{message.message_id}",amount,2,draw)
+    if isinstance(result,str):return await message.answer(result)
+    amount,won,new_bal=result
+    await load_guard.db.run(update_quest_progress,user_id,3,amount if get_current_quest_day()==3 else 0)
 
     if won: await message.answer(f"🎉 Победа в покере! +{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
     else: await message.answer(f"😢 Проигрыш в покере. -{amount:,} ¢\nБаланс: {new_bal:,} ¢".replace(",", " "))
@@ -2138,19 +2109,20 @@ async def casino_poker(message: Message):
 async def game_darts(message: Message):
     if not await check_ban_and_register(message): return
     args = message.text.split()
-    if len(args) < 3 or args[2].lower() not in ["центр", "мимо"]:
+    if len(args) < 3 or args[-1].lower() not in ["центр", "мимо"]:
         await message.answer("❌ Строгий формат: дартс [ставка] центр ИЛИ дартс [ставка] мимо")
         return
 
-    amount = parse_price(args[1])
-    mode = args[2].lower()
+    amount = parse_sum(" ".join(args[1:-1]))
+    mode = args[-1].lower()
     user_id = message.from_user.id
     if not amount or amount <= 0:
         await message.answer("❌ Неверная ставка.")
         return
     ref=f"roll:{message.chat.id}:{message.message_id}"
-    if not await asyncio.to_thread(tg.reserve,get_db,user_id,ref,amount):
-        return await message.answer("Недостаточно средств или ставка уже принята.")
+    mult=2 if mode=="центр" else 3
+    error=await asyncio.to_thread(tg.reserve_roll,get_db,user_id,ref,amount,mult)
+    if error:return await message.answer(error)
     try:
         msg_dice=await message.answer_dice(emoji="🎯")
     except Exception:
@@ -2158,7 +2130,6 @@ async def game_darts(message: Message):
         raise
     dice_val=msg_dice.dice.value
     won=(mode=="центр" and dice_val==6) or (mode=="мимо" and dice_val==1)
-    mult=2 if mode=="центр" else 3
     net=amount*(mult-1) if won else -amount
     new_bal=await asyncio.to_thread(tg.settle_roll,get_db,user_id,ref,mult if won else 0)
     if new_bal is None:return
@@ -2171,14 +2142,15 @@ async def game_darts(message: Message):
 async def game_basketball(message: Message):
     if not await check_ban_and_register(message): return
     args = message.text.split()
-    amount = parse_price(args[1]) if len(args)>1 else None
+    amount = parse_sum(" ".join(args[1:])) if len(args)>1 else None
     if not amount or amount <= 0:
         await message.answer("❌ Формат: баскет [ставка]")
         return
     user_id = message.from_user.id
     ref=f"roll:{message.chat.id}:{message.message_id}"
-    if not await asyncio.to_thread(tg.reserve,get_db,user_id,ref,amount):
-        return await message.answer("Недостаточно средств или ставка уже принята.")
+    mult=2
+    error=await asyncio.to_thread(tg.reserve_roll,get_db,user_id,ref,amount,mult)
+    if error:return await message.answer(error)
     try:
         msg_dice=await message.answer_dice(emoji="🏀")
     except Exception:
@@ -2993,7 +2965,7 @@ async def admin_broadcast_process(message: Message, state: FSMContext):
 @router.callback_query(F.data == "admin_balance")
 async def admin_balance_start(callback: CallbackQuery, state: FSMContext):
     if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.answer("💰 Введите юзернейм/ID и сумму (например: `@username 5кк` или `123456 1ккк`):")
+    await callback.message.answer("💰 Введите получателя и сумму до 9 квин.\nНапример, себе 1кккккк или @username 5квд.")
     await state.set_state(AdminStates.waiting_for_balance_change)
     await callback.answer()
 
@@ -3003,14 +2975,17 @@ async def admin_balance_process(message: Message, state: FSMContext):
     parts=(message.text or "").split(maxsplit=1)
     if len(parts)!=2:return await message.answer("Пример: @user 1кк")
     raw=parts[1]
-    amount=parse_price(raw.removeprefix("-"))
-    if not amount or amount<0:return await message.answer("Укажите корректную сумму.")
+    amount=parse_amount(raw.removeprefix("-"),tg_admin.MAX_GRANT)
+    if not amount:return await message.answer("Укажите сумму от 1 до 9 квин. Пример · себе 1кккккк")
     if raw.startswith("-"):amount=-amount
     def adjust():
         with tg.transaction(get_db) as c:
-            uid,_=pass_admin.resolve_player(c,parts[0])
-            c.execute("UPDATE users SET balance=coalesce(balance,0)+%s WHERE user_id=%s AND coalesce(balance,0)+%s>=0 RETURNING balance",(amount,uid,amount))
-            if not c.fetchone():raise ValueError("Игрок не найден или недостаточно средств.")
+            target=str(message.from_user.id) if parts[0].lower() in ("я","себе") else parts[0]
+            uid,_=pass_admin.resolve_player(c,target)
+            if not tg.once(c,message.from_user.id,f"grant:{message.chat.id}:{message.message_id}"):
+                raise ValueError("Выдача уже обработана.")
+            c.execute("UPDATE users SET balance=coalesce(balance,0)+%s WHERE user_id=%s AND coalesce(balance,0) BETWEEN %s AND %s RETURNING balance",(amount,uid,max(0,-amount),MAX_BALANCE-max(0,amount)))
+            if not c.fetchone():raise ValueError("Недостаточно средств или превышен лимит баланса. Изменений нет.")
             if amount>0:control.record(c,message.from_user.id,uid,"balance",amount,"")
             admin_tx_audit(c,message.from_user.id,"tg_balance",f"ID {uid}; изменение {amount} ¢")
             return uid

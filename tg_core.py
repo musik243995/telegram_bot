@@ -558,20 +558,47 @@ CREATE INDEX IF NOT EXISTS tg_holds_time ON tg_holds(started);
 """
 
 
-def reserve(db, uid, ref, amount):
-    if amount <= 0:
-        return False
+def wager_error(balance, amount, multiplier):
+    if type(amount) is not int or amount<1 or amount>balance:
+        return "Неверная ставка или недостаточно средств."
+    limit=min(balance,(MAX_BALANCE-balance)//(multiplier-1))
+    if amount>limit:
+        return f"Выигрыш не поместится на баланс. Максимальная ставка · {fmt(limit)} ¢."
+    return None
+
+
+def instant_game(db,uid,ref,amount,multiplier,draw):
     with transaction(db) as c:
-        if not once(c, uid, ref):
-            return False
-        c.execute(
-            "UPDATE users SET balance=balance-%s WHERE user_id=%s AND balance>=%s AND coalesce(banned,0)=0 RETURNING balance",
-            (amount, uid, amount),
-        )
-        if not c.fetchone():
-            return False
-        c.execute("INSERT INTO tg_holds(uid,ref,amount) VALUES(%s,%s,%s)", (uid, ref, amount))
-        return True
+        c.execute("SELECT balance FROM users WHERE user_id=%s AND coalesce(banned,0)=0 FOR UPDATE",(uid,))
+        row=c.fetchone()
+        if not row:return "Игра недоступна."
+        bal=row[0] or 0
+        if amount=="all":amount=bal
+        error=wager_error(bal,amount,multiplier)
+        if error:return error
+        if not once(c,uid,ref):return "Ставка уже обработана."
+        payout,details=draw(amount)
+        if payout not in (0,amount*multiplier):raise ValueError("Unexpected game payout")
+        after=bal-amount+payout
+        c.execute("UPDATE users SET balance=%s WHERE user_id=%s",(after,uid))
+        return amount,details,after
+
+
+def reserve_roll(db,uid,ref,amount,multiplier):
+    with transaction(db) as c:
+        c.execute("SELECT balance FROM users WHERE user_id=%s AND coalesce(banned,0)=0 FOR UPDATE",(uid,))
+        row=c.fetchone()
+        if not row:return "Игра недоступна."
+        error=wager_error(row[0] or 0,amount,multiplier)
+        if error:return error
+        if not once(c,uid,ref):return "Ставка уже принята."
+        c.execute("UPDATE users SET balance=balance-%s WHERE user_id=%s",(amount,uid))
+        c.execute("INSERT INTO tg_holds(uid,ref,amount) VALUES(%s,%s,%s)",(uid,ref,amount))
+        return None
+
+
+def reserve(db,uid,ref,amount):
+    return reserve_roll(db,uid,ref,amount,3) is None
 
 
 def finish_hold(c, uid, ref, multiplier):
@@ -582,11 +609,21 @@ def finish_hold(c, uid, ref, multiplier):
     amount = row[0]
     credit = amount if multiplier is None else amount * multiplier
     c.execute(
-        "UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s RETURNING balance",
-        (credit, uid),
+        "UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s AND coalesce(balance,0)<=%s RETURNING balance",
+        (credit,uid,MAX_BALANCE-credit),
     )
-    balance = c.fetchone()[0]
-    if multiplier is None:
+    credited=c.fetchone()
+    if not credited:
+        # A concurrent credit can fill the wallet while Telegram rolls the dice.
+        pending=ref if ref.startswith("credit:") else "credit:"+ref
+        c.execute("INSERT INTO tg_holds(uid,ref,amount) VALUES(%s,%s,%s)",(uid,pending,credit))
+        if pending!=ref:
+            mail(c,uid,f"Выплата {fmt(credit)} ¢ сохранена. Освободите место на балансе. Бот повторит зачисление автоматически.")
+        return None
+    balance=credited[0]
+    if ref.startswith("credit:"):
+        mail(c,uid,f"✅ Отложенная выплата · {fmt(credit)} ¢ зачислена.")
+    elif multiplier is None:
         mail(c, uid, f"↩️ FLIPE • ВОЗВРАТ\n\nОперация не завершилась. Возвращено {fmt(amount)} ¢.")
     return balance
 
