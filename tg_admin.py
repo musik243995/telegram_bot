@@ -230,7 +230,14 @@ def install(router, db, run, admins, owner, monitor, operations):
         raise ValueError("Откройте админ-панель заново.")
 
     @router.callback_query(F.data.startswith("mg:"), F.message.chat.type == "private")
-    async def manage(q, state):
+    async def manage(q,state):
+        try:
+            await manage_action(q,state)
+        except ValueError as exc:
+            await state.clear()
+            await q.message.answer(str(exc) or "Откройте панель заново.",reply_markup=kb(back),parse_mode=None)
+
+    async def manage_action(q, state):
         actor = q.from_user.id
         if actor not in admins:
             return await q.answer("Нет доступа", show_alert=True)

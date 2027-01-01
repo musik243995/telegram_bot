@@ -231,3 +231,19 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  assert.equal((await (await win.fetch('/api/winter')).json()).ok,true);
  console.log('Read and write timeout recovery without duplicate requests passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// A proxy may send a plain status line even with a misleading content type.
+(async()=>{
+ let calls=0;
+ const win={fetch:async()=>{
+   calls++;
+   return new Response(calls===2?'{"ok":true}':'500 Internal Server Error',{status:calls===2?200:500,headers:{'content-type':'application/json'}});
+ }};
+ const ctx={window:win,tg:{initData:'test'},location:new URL("https://example.org/"),URL,Headers,Response,AbortController,setTimeout,clearTimeout};
+ vm.runInNewContext(html.slice(html.indexOf('const rawFetch ='),html.indexOf('const tgUser =')),ctx);
+ assert.equal((await (await win.fetch('/api/winter')).json()).ok,true);
+ assert.equal(calls,2);
+ await assert.rejects(win.fetch('/api/winter',{method:'POST'}),/перед повтором/);
+ assert.equal(calls,3);
+ console.log('Malformed response recovery and single write passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});

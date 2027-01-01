@@ -6,7 +6,7 @@ import control
 import tg_profile
 import tg_admin
 import progress_reset
-from aiogram.exceptions import TelegramAPIError, TelegramNetworkError
+from aiogram.exceptions import TelegramAPIError, TelegramNetworkError, TelegramBadRequest
 from collectibles import MAX_BALANCE, parse_amount, parse_price
 import re
 import time
@@ -891,7 +891,7 @@ async def send_result_media(message: Message, is_win: bool, text: str):
             if chosen_file.lower().endswith(('.mp4', '.gif')): await message.answer_animation(input_file, caption=text, parse_mode="MARKDOWN")
             else: await message.answer_photo(input_file, caption=text, parse_mode="MARKDOWN")
             return
-        except: pass
+        except (TelegramBadRequest, OSError): pass
     await message.answer(text, parse_mode="MARKDOWN")
 
 def parse_sum(text_val):
@@ -2504,7 +2504,7 @@ async def text_referral(message: Message):
         reply_markup=kb
     )
 
-@router.message(F.text.regexp(r"(?i)^промокод\s+\w+$"))
+@router.message(F.text.regexp(r"(?i)^\s*(?:промокод|промо)\s+[\w-]{1,64}\s*$"))
 async def activate_promo_code(message: Message):
     if not await check_ban_and_register(message): return
     user_id = message.from_user.id
@@ -2576,74 +2576,53 @@ async def callback_creator_new_promo(callback: CallbackQuery, state: FSMContext)
         "• первый арг — сам промокод\n"
         "• второе — сумма (кк / ккк)\n"
         "• третье — количество людей, которые смогут забрать\n\n"
-        "🇰 Креаторы: максимум 5ккк · 💪 Админы: безлимит\n"
+        "🇰 Креаторы: максимум 5ккк · 💪 Админы: до 1 квд\n"
         "→ Пиши одним сообщением (или /cancel для отмены):"
     )
     await state.set_state(AdminStates.waiting_for_creator_promo)
     await callback.answer()
 
-async def _create_promo_core(message: Message, code: str, reward, activations: int, is_admin: bool) -> bool:
-    """Единая проверка+создание обычного промокода. Возвращает True, если промокод создан."""
-    if not reward or reward <= 0 or activations <= 0:
-        await message.answer("❌ Ошибка суммы или количества людей.")
+def _parse_promo_message(text):
+    parts=(text or "").split()
+    if len(parts)!=4 or parts[0].casefold() not in ("промокод","промо"):
+        return None
+    if not re.fullmatch(r"[\w-]{1,64}",parts[1]) or not re.fullmatch(r"[0-9]{1,10}",parts[3]):
+        return None
+    return parts[1].upper(),parse_price(parts[2]),int(parts[3])
+
+
+async def _create_promo_core(message, parsed, creators=False):
+    uid=message.from_user.id
+    admin=uid in ADMIN_IDS
+    if not admin and (creators or not await is_creator(uid)):return False
+    if not await check_ban_and_register(message):return False
+    if not parsed or not parsed[1] or not 1<=parsed[2]<=2147483647:
+        example="промокод для кр BONUS 1ккк 10" if creators else "промокод BONUS 1ккк 10"
+        await message.answer(f"Проверьте код, сумму (до 1 квд) и число активаций. Пример · {example}")
         return False
-    if not is_admin and reward > 5_000_000_000:
-        await message.answer("❌ Креаторы могут создавать промокоды максимум на 5ккк.")
+    code,reward,activations=parsed
+    if not admin and reward>5_000_000_000:
+        await message.answer("Креаторы могут создавать промокоды максимум на 5ккк.")
         return False
-    def db_action():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
-            "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
-            (code, reward, activations)
-        )
-        conn.commit()
-        conn.close()
-    await load_guard.db.run(db_action)
-    await message.answer(f"✅ Промокод {code} создан на {reward:,} ¢ (активаций: {activations})!".replace(",", " "))
+    def create():
+        table="creator_promo_codes" if creators else "promo_codes"
+        with tg.transaction(get_db) as c:
+            c.execute(f"""INSERT INTO {table}(code,reward,activations_left) VALUES(%s,%s,%s)
+                       ON CONFLICT(code) DO NOTHING RETURNING code""",(code,reward,activations))
+            return bool(c.fetchone())
+    if not await load_guard.db.run(create):
+        await message.answer("Такой промокод уже существует. Выберите другой код. Остаток активаций сохранён.")
+        return False
+    kind=" для креаторов" if creators else ""
+    await message.answer(f"✅ Промокод{kind} {code} создан на {tg.fmt(reward)} ¢ (активаций: {activations})!")
     return True
 
-def _parse_promo_message(text: str):
-    """'промокод ASMM 1кк 16' -> (code, reward, activations) или None."""
-    parts = text.split()
-    if len(parts) != 4 or parts[0].casefold() != "промокод":
-        return None
-    code = parts[1].upper()
-    reward = parse_price(parts[2])
-    try:
-        activations = int(parts[3])
-    except Exception:
-        activations = 0
-    return (code, reward, activations)
 
-@router.message(F.text.regexp(r"(?i)^промокод\s+для\s+кр\s+\w+\s+.+\s+\d+$"))
+@router.message(F.text.regexp(r"(?i)^\s*промокод\s+для\s+кр(?:\s|$)"))
 async def create_creator_promo_admin_cmd(message: Message, state: FSMContext):
-    if message.from_user.id not in ADMIN_IDS: return
-    if not await check_ban_and_register(message): return
-    await state.clear()  # если админ был в режиме создания — выходим
-    parts = message.text.split()
-    # формат: промокод для кр CODE SUM N
-    code = parts[3].upper()
-    reward = parse_price(parts[4])
-    try:
-        activations = int(parts[5])
-    except Exception:
-        activations = 0
-    if not reward or reward <= 0 or activations <= 0:
-        return await message.answer("❌ Ошибка суммы или количества людей.\nПример: промокод для кр ANAPA 1ккк 13")
-    def db_action():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO creator_promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
-            "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
-            (code, reward, activations)
-        )
-        conn.commit()
-        conn.close()
-    await load_guard.db.run(db_action)
-    await message.answer(f"✅ Промокод для креаторов {code} создан на {reward:,} ¢ (активаций: {activations})!".replace(",", " "))
+    if message.from_user.id not in ADMIN_IDS:return
+    await state.clear()
+    await _create_promo_core(message,_parse_promo_message("промо "+" ".join(message.text.split()[3:])),True)
 
 @router.callback_query(F.data == "admin_creator_promo")
 async def admin_creator_promo_callback(callback: CallbackQuery, state: FSMContext):
@@ -2665,74 +2644,21 @@ async def admin_creator_promo_callback(callback: CallbackQuery, state: FSMContex
 
 @router.message(AdminStates.waiting_for_admin_creator_promo)
 async def admin_creator_promo_process(message: Message, state: FSMContext):
-    if message.from_user.id not in ADMIN_IDS:
-        await state.clear(); return
-    if message.text.casefold() == "/cancel":
+    if message.from_user.id not in ADMIN_IDS:return
+    if await _create_promo_core(message,_parse_promo_message("промо "+(message.text or "")),True):
         await state.clear()
-        await message.answer("❌ Отменено.")
-        return
-    parts = message.text.split()
-    # Поддерживаем оба формата:
-    #   «промокод для кр КОД СУММА N»  и короткий  «КОД СУММА N»
-    if parts and parts[0].casefold() == "промокод" and len(parts) >= 2 and parts[1].casefold() == "для":
-        if len(parts) != 6:
-            await message.answer("❌ Неверный формат.\nПример: промокод для кр ANAPA 1ккк 13\n(или /cancel)")
-            return
-        code, sum_idx, act_idx = parts[3].upper(), parts[4], parts[5]
-    elif len(parts) == 3:
-        code, sum_idx, act_idx = parts[0].upper(), parts[1], parts[2]
-    else:
-        await message.answer("❌ Неверный формат.\nПример: промокод для кр ANAPA 1ккк 13\n(или /cancel)")
-        return
-    reward = parse_price(sum_idx)
-    try:
-        activations = int(act_idx)
-    except Exception:
-        activations = 0
-    if not reward or reward <= 0 or activations <= 0:
-        await message.answer("❌ Ошибка суммы или количества людей.\nПример: промокод для кр ANAPA 1ккк 13")
-        return
-    def db_action():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO creator_promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) "
-            "ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left",
-            (code, reward, activations)
-        )
-        conn.commit()
-        conn.close()
-    await load_guard.db.run(db_action)
-    await state.clear()
-    await message.answer(f"✅ Промокод для креаторов {code} создан на {reward:,} ¢ (активаций: {activations})!".replace(",", " "))
+
 
 @router.message(AdminStates.waiting_for_creator_promo)
 async def creator_promo_process(message: Message, state: FSMContext):
-    if not await is_creator(message.from_user.id): return
-    if message.text.casefold() == "/cancel":
+    if await _create_promo_core(message,_parse_promo_message(message.text)):
         await state.clear()
-        await message.answer("❌ Отменено.")
-        return
-    parsed = _parse_promo_message(message.text)
-    if not parsed:
-        await message.answer("❌ Неверный формат. Пример: промокод ASMM 1кк 16\n(или /cancel)")
-        return
-    await state.clear()
-    await _create_promo_core(message, parsed[0], parsed[1], parsed[2], message.from_user.id in ADMIN_IDS)
 
-@router.message(F.text.regexp(r"(?i)^промокод\s+\w+\s+.+\s+\d+$"))
+
+@router.message(F.text.regexp(r"(?i)^\s*(?:промокод|промо)\s+\S+\s+\S+"))
 async def create_promo_message_cmd(message: Message):
-    user_id = message.from_user.id
-    is_adm = user_id in ADMIN_IDS
-    creatr = await is_creator(user_id)
-    if not is_adm and not creatr: return
-    if not await check_ban_and_register(message): return
-    if message.text.casefold().startswith("промокод для кр"):
-        return  # обрабатывается выше отдельным админским обработчиком
-    parsed = _parse_promo_message(message.text)
-    if not parsed:
-        return
-    await _create_promo_core(message, parsed[0], parsed[1], parsed[2], is_adm)
+    await _create_promo_core(message,_parse_promo_message(message.text))
+
 
 @router.callback_query(F.data == "creator_claim_salary")
 async def callback_creator_salary(callback: CallbackQuery):
@@ -2776,32 +2702,6 @@ async def callback_creator_banlist(callback: CallbackQuery):
     except Exception:
         await callback.message.answer(text, reply_markup=kb)
     await callback.answer()
-
-@router.message(F.text.regexp(r"(?i)^промо\s+\w+\s+.+\s+\d+$"))
-async def create_promo_universal(message: Message):
-    user_id = message.from_user.id
-    is_adm = user_id in ADMIN_IDS
-    creatr = await is_creator(user_id)
-    if not is_adm and not creatr: return
-
-    args = message.text.split()
-    code, reward, activations = args[1].upper(), parse_price(args[2]), int(args[3])
-    if not reward or reward <= 0:
-        await message.answer("❌ Ошибка суммы.")
-        return
-
-    if not is_adm and creatr and reward > 5_000_000_000:
-        await message.answer("❌ Креаторы могут ставить награду максимум 5ккк ¢.")
-        return
-
-    def db_action():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("INSERT INTO promo_codes (code, reward, activations_left) VALUES (%s, %s, %s) ON CONFLICT (code) DO UPDATE SET reward = EXCLUDED.reward, activations_left = EXCLUDED.activations_left", (code, reward, activations))
-        conn.commit()
-        conn.close()
-    await load_guard.db.run(db_action)
-    await message.answer(f"✅ Промокод {code} создан на {reward:,} ¢ (активаций: {activations})!".replace(",", " "))
 
 @router.message(F.text.casefold().in_(["админ", "/admin"]))
 async def cmd_admin_panel(message: Message):
@@ -2918,7 +2818,7 @@ async def admin_back_callback(callback: CallbackQuery,state:FSMContext):
     if msg.text:
         try:
             return await msg.edit_text(title,reply_markup=keyboard)
-        except TelegramAPIError as exc:
+        except TelegramBadRequest as exc:
             if "message is not modified" in str(exc).lower():return
     await msg.answer(title,reply_markup=keyboard)
 
@@ -3251,6 +3151,7 @@ def telegram_nft_promo(uid, data):
         if not owner:
             raise PermissionError("Только для владельца")
         dashboard.initialize()
+        data=dict(data,receipt=True)
     elif uid not in ADMIN_IDS and (control.blocked(uid,"cases") or not operations.allowed("cases")):
         raise ValueError("Механика временно недоступна")
     return winter_router.plus(uid,data,owner)
@@ -3381,7 +3282,7 @@ ADMIN_AUDITED_BOT={
     "enable_maintenance","disable_maintenance","admin_balance_process",
     "admin_broadcast_process","admin_ban_user","admin_unban_user","admin_give_creator","admin_take_creator",
     "admin_reset_all_players","admin_reset_user","admin_creator_promo_process","create_creator_promo_admin_cmd",
-    "create_promo_universal","create_promo_message_cmd","admin_keys","keydrop",
+    "create_promo_message_cmd","admin_keys","keydrop",
 }
 
 async def safe_audit(uid,action,detail):
@@ -3632,9 +3533,14 @@ async def monitor_web_errors(request,handler):
     except web.HTTPException as exc:
         ok=exc.status<500
         if not ok:ops_monitor.error("web",f"HTTP {exc.status}")
+        if request.path.startswith("/api/") and exc.status>=400:
+            return web.json_response({"error":"Обновите раздел и проверьте результат действия."},status=exc.status)
         raise
     except Exception as exc:
         tg.report_button_error("web",exc)
+        if request.path.startswith("/api/"):
+            ops_monitor.error("web",type(exc).__name__)
+            return web.json_response({"error":"Не удалось загрузить данные. Проверьте результат перед повтором."},status=500)
         raise
     finally:
         if request.path.startswith("/api/") and request.path!="/api/admin/operations":
@@ -5388,7 +5294,10 @@ async def web_server():
     async def ready(request,handler):
         if request.path=="/healthz":
             return web.Response(text="ready" if db_ready.is_set() else "starting",status=200 if db_ready.is_set() else 503)
-        if not db_ready.is_set():raise web.HTTPServiceUnavailable(text="Идёт запуск. Повторите через несколько секунд.")
+        if not db_ready.is_set():
+            if request.path.startswith("/api/"):
+                return web.json_response({"error":"Бот запускается. Обновите раздел через несколько секунд."},status=503)
+            raise web.HTTPServiceUnavailable(text="Идёт запуск. Повторите через несколько секунд.")
         return await handler(request)
     app = web.Application(middlewares=[ready,monitor_web_errors,telegram_auth_middleware,legacy_web_access])
     app.router.add_get("/", index_handler)
@@ -5598,6 +5507,13 @@ def install_game_handlers():
     async def activity_guard(handler,event,data):
         u=getattr(event,"from_user",None)
         if not u or u.is_bot:return await handler(event,data)
+        # Deduplicate matched commands across workers and restarts before invoking handlers.
+        if not data.get("delivery_claimed"):
+            ref=("cb:"+event.id if isinstance(event,CallbackQuery)
+                 else f"msg:{event.chat.id}:{event.message_id}")
+            if not await load_guard.db.run(tg.claim_delivery,get_db,u.id,ref):
+                return
+            data["delivery_claimed"]=True
         ops_monitor.touch(u.id,"bot")
         name=getattr(getattr(data.get("handler"),"callback",None),"__name__","telegram")
         feature=bot_feature(name,event.data if isinstance(event,CallbackQuery) else None)

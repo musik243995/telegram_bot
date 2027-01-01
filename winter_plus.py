@@ -177,7 +177,8 @@ def act(c,u,xp,d,event):
 
 
 def promo_code(d):
-    code=d["code"]
+    code=d.get("code")
+    if isinstance(code,str):code=code.strip()
     check(isinstance(code,str) and re.fullmatch("[A-Za-z0-9_-]{4,32}",code),"Код должен содержать 4–32 символа A–Z, 0–9, _ или -")
     return code.upper()
 
@@ -240,6 +241,9 @@ def lab(c,u,d,owner):
     if task!="read":
         detail=code if task=="code" else f"{gift['slug']} x{d['limit']}" if task=="limited" else str(d["starts"])
         c.execute("INSERT INTO game_admin_audit(actor,action,detail) VALUES(%s,%s,%s)",(u,"lab:"+task,detail))
+    # Issuance and audit commit together, independently of analytics and catalog refresh.
+    if task in ("code","limited") and d.get("receipt") is True:
+        return {"created":[code,gift["name"],d["limit"]]}
     c.execute("SELECT label,starts,days FROM fp_next WHERE id=1")
     pending=c.fetchone()
     c.execute("SELECT to_char(made AT TIME ZONE 'UTC','DD.MM HH24:MI'),changes FROM fp_case_log ORDER BY id DESC LIMIT 25")

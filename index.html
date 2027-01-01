@@ -1009,10 +1009,35 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
             try{
                 // Bound both headers and body, even if the WebView ignores abort().
                 return await Promise.race([deadline,(async()=>{
-                    const res=await rawFetch(input,opts);
-                    if(res.status===204||res.status===205||res.status===304)return res;
-                    const bytes=await res.arrayBuffer();
-                    return new Response(bytes,{status:res.status,statusText:res.statusText,headers:res.headers});
+                    // Retry transient reads once within the original deadline. Never replay writes.
+                    for(let attempt=0;attempt<2;attempt++){
+                        if(ctrl.signal.aborted)throw Error('Запрос отменён');
+                        let res,bytes;
+                        try{
+                            res=await rawFetch(input,opts);
+                            if(res.status===204||res.status===205||res.status===304)return res;
+                            bytes=await res.arrayBuffer();
+                        }catch(e){
+                            if(ctrl.signal.aborted)throw e;
+                            if(write)throw Error('Связь прервалась. Проверьте результат перед повтором.');
+                            if(attempt)throw Error('Нет связи с сервером. Обновите раздел.');
+                        }
+                        const transient=!res||[429,502,503,504].includes(res.status);
+                        if(!write&&!attempt&&transient&&!res?.headers.get('X-Game-Paused')){
+                            await new Promise(resolve=>setTimeout(resolve,res?.status===429?1000:350));
+                            continue;
+                        }
+                        let valid=true;
+                        try{await new Response(bytes).json()}catch{valid=false}
+                        if(!valid&&!write&&!attempt){
+                            await new Promise(resolve=>setTimeout(resolve,350));
+                            continue;
+                        }
+                        if(!valid){
+                            throw Error(write?'Сервер не подтвердил действие. Проверьте результат перед повтором.':'Сервер временно недоступен. Обновите раздел.');
+                        }
+                        return new Response(bytes,{status:res.status,statusText:res.statusText,headers:res.headers});
+                    }
                 })()]);
             }finally{
                 clearTimeout(timer);
@@ -1674,7 +1699,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
         async function fetchData() {
             try {
                 const res = await fetch(`/api/get_data?user_id=${userId}`);
-                if(!res.ok)return;
+                if(!res.ok)throw Error((await res.json()).error||'Баланс временно недоступен');
                 const data = await res.json();
                 userBalance = walletValue(data, data.balance);
                 userCoins = data.coins || 0;
@@ -1698,6 +1723,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                     const orb = document.getElementById('admin-orb');
                     if (orb) orb.style.display = data.is_admin ? 'flex' : 'none';
                     updateAdminMusicBtn();
+                    if(webIsAdmin&&window.openAdminOnLoad){window.openAdminOnLoad=false;openAdminStats()}
                 }
                 if (data.bp_season) {
                     bpSeason = data.bp_season;
@@ -1707,7 +1733,15 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 if (data.server_now) bpServerDelta = data.server_now - Date.now() / 1000;
                 updateBoostBadge();
                 updateFreeCasesBadge();
-            } catch(e) { console.error(e); }
+                document.getElementById('wallet-retry')?.remove();
+            } catch(e) {
+                if(document.getElementById('wallet-retry'))return;
+                const button=document.createElement('button');
+                button.id='wallet-retry';button.type='button';
+                button.textContent=e.message+' · Обновить';
+                button.onclick=async()=>{button.disabled=true;try{await fetchData()}finally{button.disabled=false}};
+                document.getElementById('ice-amount')?.parentElement?.after(button);
+            }
         }
 
         async function openCurrentCase() {
@@ -3217,6 +3251,7 @@ winterRequest=async function(d, fresh=false){
         const response=await fetch('/api/winter',{method:d?'POST':'GET',headers:nftHeader(),...(d?{body:JSON.stringify(d)}:{})});
         const data=await response.json();
         if(!response.ok)throw Error(data.error||'Не удалось загрузить данные');
+        if(!data.receipt&&(!data.state?.profile||!data.state.catalog))throw Error('Не удалось получить профиль. Обновите раздел.');
         if(data.receipt===true && d?.receipt===true)return data;
         if(revision===nftRevision){
             winterState=data.state;
@@ -3663,7 +3698,10 @@ function renderWinterMainCases(){
 }
 winterMainCases=async function(){
     const grid=we('cases-grid');if(!winterState)grid.textContent='Загрузка зимних кейсов…';
-    try{await winterRequest();renderWinterMainCases()}catch(e){if(!winterState)grid.textContent=e.message}
+    try{await winterRequest();renderWinterMainCases()}catch(e){if(!winterState){
+        grid.textContent=e.message;
+        const retry=document.createElement('button');retry.textContent='Обновить кейсы';retry.onclick=()=>winterMainCases();grid.appendChild(retry);
+    }}
 };
 function nftStyleTab(kind){if(!winterBusy&&['theme','frame','title'].includes(kind)){nftStyleMode=kind;nftStyleRender()}}
 function nftStyleRender(){
@@ -4071,7 +4109,7 @@ function appThemesMarkup(){
 
 applyGamePrefs();
 if(new URLSearchParams(location.search).get('admin')==='1'){
-    let tries=0;const timer=setInterval(()=>{if(webIsAdmin){clearInterval(timer);openAdminStats()}else if(++tries>20)clearInterval(timer)},500);
+    if(webIsAdmin)openAdminStats();else window.openAdminOnLoad=true;
 }
 
 // Operations and personalized home. Administrative actions are authorized server-side.
@@ -4633,16 +4671,23 @@ function finale31(items){
 let lab31=null, wallet31=100e12, stash31=[], simTier31='', simX31=1;
 async function loadLab31(data={}){
  if(!webIsAdmin||adminBusy)return;
- adminBusy=true;
+ const epoch=adminPanelEpoch,writing=!!data.task;
+ if(writing)adminBusy=true;
  try{
-  const response=await fetch('/api/winter',{method:'POST',headers:nftHeader(),body:JSON.stringify({op:'lab',...data})});
+  const response=await fetch('/api/winter',{method:'POST',headers:nftHeader(),body:JSON.stringify({op:'lab',...data,receipt:true})});
   const j=await response.json();
   if(!response.ok)throw Error(j.error||'Не удалось открыть лабораторию');
-  lab31=j;
-  if(data.task)appToast('Сохранено');
-  if(adminTab==='lab')renderLab31()
- }catch(e){if(!data.task)we('admin-stats-body').textContent=e.message;appToast(e.message,true)}
- finally{adminBusy=false}
+  if(writing)appToast(data.code?'Промокод '+data.code+' создан · '+data.limit+' активаций':'Сохранено');
+  if(epoch!==adminPanelEpoch||adminTab!=='lab')return;
+  if(j.created)lab31.codes=[j.created,...lab31.codes.filter(row=>row[0]!==j.created[0])].slice(0,20);
+  else lab31=j;
+  renderLab31()
+ }catch(e){
+  if(!writing&&epoch!==adminPanelEpoch)return;
+  if(!writing)we('admin-stats-body').textContent=e.message;
+  appToast(e.message,true)
+ }
+ finally{if(writing)adminBusy=false}
 }
 function renderLab31(){
  const j=lab31,keys=Object.keys(j.pool),gifts=j.gifts||pool31(j.pool),labels={...winterState?.labels,final:'Финальный кейс'};
@@ -4695,7 +4740,9 @@ function createLimited(){
  if(confirm(item.name+' · '+code+' · игроков '+limit+'?'))loadLab31({task:'limited',slug:item.slug,code,limit})
 }
 function makeCode31(){
- const i=(lab31.gifts||pool31(lab31.pool))[Number(we('model31').value)],code=we('code31').value.trim(),limit=Number(we('limit31').value);
+ if(adminBusy||!lab31)return;
+ const i=(lab31.gifts||pool31(lab31.pool))[Number(we('model31').value)],code=we('code31').value.trim().toUpperCase(),limit=Number(we('limit31').value);
+ if(!i||!/^[A-Z0-9_-]{4,32}$/.test(code)||!Number.isInteger(limit)||limit<1||limit>1000)return appToast('Код от 4 до 32 символов (A–Z, 0–9, _ или -), от 1 до 1000 игроков',true);
  if(confirm('Создать код '+code+' на '+i.name+' для '+limit+' игроков?'))loadLab31({task:'code',slug:i.slug,code,limit})
 }
 function testPool31(){

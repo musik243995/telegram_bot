@@ -261,6 +261,23 @@ async def run():
         if expect:
             assert expect in (replies[-1].text or replies[-1].caption), key
 
+    promo=Update(update_id=751998,message=Message(message_id=751998,chat=chat,from_user=user,
+        text="промо RE-PLAY 2ккк 4",date=int(time.time())))
+    await dp.feed_update(b,promo)
+    assert "создан" in replies[-1].text
+    sql("UPDATE promo_codes SET activations_left=3 WHERE code='RE-PLAY'")
+    gate.recent.clear()
+    previous=len(replies)
+    await dp.feed_update(b,promo)
+    assert len(replies)==previous
+    await dispatch("промокод RE-PLAY 1ккк 5", "уже существует")
+    assert sql("SELECT reward,activations_left FROM promo_codes WHERE code='RE-PLAY'")==[(2000000000,3)]
+    await dispatch("Промокод CASH 1т 99999999999999999", "Проверьте")
+    await dispatch("админ","АДМИН")
+    await dispatch("admin_creator_promo","для креаторов",True)
+    await dispatch("GIFT 100ккк 5","создан")
+    assert sql("SELECT activations_left FROM creator_promo_codes WHERE code='GIFT'")==[(5,)]
+    print("REPLAY AND PROMO PASS")
     await dispatch("я", "ПРОФИЛЬ")
     await dispatch("me:stats", "СТАТИСТИКА", True)
     await dispatch("pay:history", "ПЕРЕВОДЫ", True)
@@ -942,7 +959,8 @@ fail31(lambda:r.plus(1,bad))
 fail31(lambda:r.plus(1,dict(bad,task="code"),True))
 fail31(lambda:r.plus(1,dict(bad,limit=0),True))
 fail31(lambda:r.plus(1,dict(bad,code="BLACK28"),True))
-r.plus(1,dict(op="lab",task="code",limit=2,slug=goal["slug"],code="WINTER31"))
+receipt=r.plus(1,dict(op="lab",task="code",limit=2,slug=goal["slug"],code=" WINTER31 ",receipt=True))[1]
+assert receipt["created"][0]=="WINTER31" and receipt["created"][2]==2
 play31("redeem_code",code="winter31")
 fail31(lambda:play31("redeem_code",code="WINTER31"))
 assert sql("SELECT remaining FROM fp_codes WHERE code='WINTER31'")==[(1,)]

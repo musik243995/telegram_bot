@@ -294,12 +294,18 @@
 
   const S = { isAdmin: false, isCreator: true, ideas: [], bans: [] };
 
-  function apiGet(url) {
-    return fetch(url, { headers: AUTH }).then(r => r.json());
+  async function creatorRequest(url,data){
+    const ctrl=new AbortController();
+    const timer=setTimeout(()=>ctrl.abort(),20000);
+    try{
+      const res=await fetch(url,{signal:ctrl.signal,headers:AUTH,...(data===undefined?{}:{method:"POST",body:JSON.stringify(data)})});
+      return await res.json();
+    }catch{
+      return {success:false,message:data===undefined?"Обновите страницу.":"Проверьте результат перед повтором."};
+    }finally{clearTimeout(timer)}
   }
-  function apiPost(url, data) {
-    return fetch(url, { method: "POST", headers: AUTH, body: JSON.stringify(data) }).then(r => r.json());
-  }
+  function apiGet(url){return creatorRequest(url)}
+  function apiPost(url,data){return creatorRequest(url,data)}
 
   function uidFromInitData() {
     try {
@@ -453,7 +459,11 @@
       msg.textContent = "❌ Введите промокод";
       return;
     }
-    const res = await apiPost("/api/creator_promo", { code: code });
+    const button=document.getElementById("promo-activate");
+    if(button.disabled)return;
+    button.disabled=true;
+    let res;
+    try{res=await apiPost("/api/creator_promo",{code})}finally{button.disabled=false}
     if (res && res.success) {
       msg.className = "promo-msg show ok";
       msg.textContent = "✅ " + (res.message || "Промокод активирован");

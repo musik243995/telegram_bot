@@ -89,3 +89,11 @@ class ErrorMonitorHandler(logging.Handler):
     def emit(self,record):
         kind=record.exc_info[0].__name__ if record.exc_info and record.exc_info[0] else record.levelname
         self.monitor.error(record.name,kind)
+        # Railway receives only bounded metadata, never Telegram content or DB parameters.
+        tb=record.exc_info[2] if record.exc_info else None
+        where=""
+        while tb:
+            if "/site-packages/" not in tb.tb_frame.f_code.co_filename:
+                where=f"{tb.tb_frame.f_code.co_name}:{tb.tb_lineno}"
+            tb=tb.tb_next
+        print("runtime error",record.name[:60],kind,where,flush=True)

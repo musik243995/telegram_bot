@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from secrets import token_urlsafe
 
-from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
+from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from admin_operations import restricted_transfer
@@ -102,6 +102,11 @@ def once(c, uid, ref):
         "INSERT INTO tg_once(uid,ref) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING uid", (uid, ref)
     )
     return bool(c.fetchone())
+
+
+def claim_delivery(get_db,uid,ref):
+    with transaction(get_db) as c:
+        return once(c,uid,"delivery:"+ref)
 
 
 def mail(c, uid, body):
@@ -377,7 +382,14 @@ class InputGate:
                     method = method.model_copy(
                         update={"reply_markup": InlineKeyboardMarkup(inline_keyboard=rows)}
                     )
-        result = await make_request(bot, method)
+        try:
+            result = await make_request(bot, method)
+        except TelegramRetryAfter as exc:
+            # Retry only an explicitly rejected Telegram request. Never repeat the game action.
+            if not session_actor.get() or exc.retry_after>5:
+                raise
+            await asyncio.sleep(exc.retry_after+0.1)
+            result = await make_request(bot, method)
         actor = session_actor.get()
         if actor and isinstance(result, Message) and result.reply_markup and result.chat.id < 0:
             self.groups[result.chat.id, result.message_id] = (actor, time.monotonic())
@@ -474,6 +486,7 @@ class InputGate:
                 "Не удалось подтвердить операцию. Проверьте баланс и историю перед повтором."
             )
         except TelegramAPIError as exc:
+            if "message is not modified" in str(exc).lower():return
             if q:report_button_error(op,exc)
             if "message is not modified" not in str(exc).lower():
                 logging.exception("Telegram request failed")
