@@ -343,7 +343,7 @@ def preview_bid(c,u,lot,balance,op,value=None):
             notice="Сумма вне диапазона. Попробуйте ещё раз.\n" if price else "Проверьте сумму и введите её ещё раз.\n"
         return (f"{title}\n\n{notice}Минимум · ¢ {tg.fmt(minimum)}\nМаксимум · ¢ {tg.fmt(limit)}"
                 f"\nВаш баланс · {tg.fmt(balance)} ¢\n\nВведите полную ставку, не прибавку. "
-                "Можно указать любую сумму в диапазоне, например 250ккк или 1,5т."),None
+                "Можно указать любую сумму в диапазоне, например 250к или 1,5кк."),None
     return (f"{title}\n\nВаша ставка · ¢ {tg.fmt(price)}\nОстанется · {tg.fmt(balance-price)} ¢"
             "\n\nСумма спишется после подтверждения и вернётся, если ставку перебьют."),[
                 [("Подтвердить",f"auc:bid:{lot}:{price}"),("Отмена",f"auc:view:{lot}")]]
@@ -446,7 +446,7 @@ def install(dp,db,run,owner):
         elif rows is None:
             await state.set_state(Auction.amount)
             await state.update_data(gift=text)
-            text=text["name"]+"\nВведите старт, шаг и длительность в минутах (1–10080).\nНапример, 1т 100ккк 60"
+            text=text["name"]+"\nВведите старт, шаг и длительность в минутах (1–10080).\nНапример, 1кк 100к 60"
             rows=BACK
         try:await q.message.edit_text(text,reply_markup=tg.kb(rows))
         except TelegramBadRequest as e:
@@ -472,7 +472,7 @@ def install(dp,db,run,owner):
             await state.clear()
             return await m.answer("Отменено.",reply_markup=tg.kb(BACK))
         if len(parts)!=3 or not all(parse_price(v) for v in parts[:2]) or not parts[2].isascii() or not parts[2].isdigit() or len(parts[2])>5 or not 1<=int(parts[2])<=10080:
-            return await m.answer("Пример · 1т 100ккк 60. Для выхода напишите «отмена».")
+            return await m.answer("Пример · 1кк 100к 60. Для выхода напишите «отмена».")
         g=(await state.get_data())["gift"]
         text,rows=await execute(m.from_user.id,"draft",g,parse_price(parts[0]),parse_price(parts[1]),int(parts[2]))
         await state.clear()

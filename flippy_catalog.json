@@ -2,7 +2,7 @@
   "common": [
     {
       "name": "Instant Ramen",
-      "price": 250000000,
+      "price": 250,
       "weight": 32,
       "slug": "instantramen",
       "image_source": "https://nft.fragment.com/gift/",
@@ -10,7 +10,7 @@
     },
     {
       "name": "Homemade Cake",
-      "price": 300000000,
+      "price": 300,
       "slug": "homemadecake",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -18,7 +18,7 @@
     },
     {
       "name": "Lol Pop",
-      "price": 400000000,
+      "price": 400,
       "weight": 16,
       "slug": "lolpop",
       "image_source": "https://nft.fragment.com/gift/",
@@ -26,7 +26,7 @@
     },
     {
       "name": "Cookie Heart",
-      "price": 450000000,
+      "price": 450,
       "slug": "cookieheart",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -34,7 +34,7 @@
     },
     {
       "name": "Ice Cream",
-      "price": 550000000,
+      "price": 550,
       "weight": 7,
       "slug": "icecream",
       "image_source": "https://nft.fragment.com/gift/",
@@ -42,7 +42,7 @@
     },
     {
       "name": "B-Day Candle",
-      "price": 600000000,
+      "price": 600,
       "slug": "bdaycandle",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -50,7 +50,7 @@
     },
     {
       "name": "Candy Cane",
-      "price": 750000000,
+      "price": 750,
       "weight": 3,
       "slug": "candycane",
       "image_source": "https://nft.fragment.com/gift/",
@@ -58,7 +58,7 @@
     },
     {
       "name": "Desk Calendar",
-      "price": 800000000,
+      "price": 800,
       "slug": "deskcalendar",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -66,7 +66,7 @@
     },
     {
       "name": "Party Sparkler",
-      "price": 900000000,
+      "price": 900,
       "slug": "partysparkler",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -74,7 +74,7 @@
     },
     {
       "name": "Jelly Bunny",
-      "price": 1000000000,
+      "price": 1000,
       "weight": 0.5,
       "slug": "jellybunny",
       "image_source": "https://nft.fragment.com/gift/",
@@ -84,7 +84,7 @@
   "rare": [
     {
       "name": "Toy Bear",
-      "price": 500000000,
+      "price": 500,
       "weight": 32,
       "slug": "toybear",
       "image_source": "https://nft.fragment.com/gift/",
@@ -92,7 +92,7 @@
     },
     {
       "name": "Berry Box",
-      "price": 650000000,
+      "price": 650,
       "slug": "berrybox",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -100,7 +100,7 @@
     },
     {
       "name": "Eternal Rose",
-      "price": 800000000,
+      "price": 800,
       "weight": 16,
       "slug": "eternalrose",
       "image_source": "https://nft.fragment.com/gift/",
@@ -108,7 +108,7 @@
     },
     {
       "name": "Cupcake",
-      "price": 900000000,
+      "price": 900,
       "slug": "cupcake",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -116,7 +116,7 @@
     },
     {
       "name": "Diamond Ring",
-      "price": 1200000000,
+      "price": 1200,
       "weight": 7,
       "slug": "diamondring",
       "image_source": "https://nft.fragment.com/gift/",
@@ -124,7 +124,7 @@
     },
     {
       "name": "Love Candle",
-      "price": 1300000000,
+      "price": 1300,
       "slug": "lovecandle",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -132,7 +132,7 @@
     },
     {
       "name": "Rare Bird",
-      "price": 1500000000,
+      "price": 1500,
       "weight": 3,
       "slug": "rarebird",
       "image_source": "https://nft.fragment.com/gift/",
@@ -140,7 +140,7 @@
     },
     {
       "name": "Bunny Muffin",
-      "price": 1600000000,
+      "price": 1600,
       "slug": "bunnymuffin",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -148,7 +148,7 @@
     },
     {
       "name": "Spiced Wine",
-      "price": 1900000000,
+      "price": 1900,
       "slug": "spicedwine",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -156,7 +156,7 @@
     },
     {
       "name": "Electric Skull",
-      "price": 2000000000,
+      "price": 2000,
       "weight": 0.5,
       "slug": "electricskull",
       "image_source": "https://nft.fragment.com/gift/",
@@ -166,7 +166,7 @@
   "epic": [
     {
       "name": "Perfume Bottle",
-      "price": 1000000000,
+      "price": 1000,
       "weight": 32,
       "slug": "perfumebottle",
       "image_source": "https://nft.fragment.com/gift/",
@@ -174,7 +174,7 @@
     },
     {
       "name": "Vintage Cigar",
-      "price": 1200000000,
+      "price": 1200,
       "slug": "vintagecigar",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -182,7 +182,7 @@
     },
     {
       "name": "Mini Oscar",
-      "price": 1500000000,
+      "price": 1500,
       "weight": 16,
       "slug": "minioscar",
       "image_source": "https://nft.fragment.com/gift/",
@@ -190,7 +190,7 @@
     },
     {
       "name": "Signet Ring",
-      "price": 1700000000,
+      "price": 1700,
       "slug": "signetring",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -198,7 +198,7 @@
     },
     {
       "name": "Magic Potion",
-      "price": 2000000000,
+      "price": 2000,
       "weight": 7,
       "slug": "magicpotion",
       "image_source": "https://nft.fragment.com/gift/",
@@ -206,7 +206,7 @@
     },
     {
       "name": "Sakura Flower",
-      "price": 2400000000,
+      "price": 2400,
       "slug": "sakuraflower",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -214,7 +214,7 @@
     },
     {
       "name": "Swiss Watch",
-      "price": 3000000000,
+      "price": 3000,
       "weight": 3,
       "slug": "swisswatch",
       "image_source": "https://nft.fragment.com/gift/",
@@ -222,7 +222,7 @@
     },
     {
       "name": "Crystal Ball",
-      "price": 3300000000,
+      "price": 3300,
       "slug": "crystalball",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -230,7 +230,7 @@
     },
     {
       "name": "Flying Broom",
-      "price": 3800000000,
+      "price": 3800,
       "slug": "flyingbroom",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -238,7 +238,7 @@
     },
     {
       "name": "Kissed Frog",
-      "price": 4000000000,
+      "price": 4000,
       "weight": 0.5,
       "slug": "kissedfrog",
       "image_source": "https://nft.fragment.com/gift/",
@@ -248,7 +248,7 @@
   "legendary": [
     {
       "name": "Scared Cat",
-      "price": 1000000000,
+      "price": 1000,
       "weight": 32,
       "slug": "scaredcat",
       "image_source": "https://nft.fragment.com/gift/",
@@ -256,7 +256,7 @@
     },
     {
       "name": "Genie Lamp",
-      "price": 1800000000,
+      "price": 1800,
       "slug": "genielamp",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -264,7 +264,7 @@
     },
     {
       "name": "Astral Shard",
-      "price": 2500000000,
+      "price": 2500,
       "weight": 16,
       "slug": "astralshard",
       "image_source": "https://nft.fragment.com/gift/",
@@ -272,7 +272,7 @@
     },
     {
       "name": "Ion Gem",
-      "price": 3000000000,
+      "price": 3000,
       "slug": "iongem",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -280,7 +280,7 @@
     },
     {
       "name": "Precious Peach",
-      "price": 4000000000,
+      "price": 4000,
       "weight": 7,
       "slug": "preciouspeach",
       "image_source": "https://nft.fragment.com/gift/",
@@ -288,7 +288,7 @@
     },
     {
       "name": "Neko Helmet",
-      "price": 4500000000,
+      "price": 4500,
       "slug": "nekohelmet",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -296,7 +296,7 @@
     },
     {
       "name": "Loot Bag",
-      "price": 5500000000,
+      "price": 5500,
       "weight": 3,
       "slug": "lootbag",
       "image_source": "https://nft.fragment.com/gift/",
@@ -304,7 +304,7 @@
     },
     {
       "name": "Sharp Tongue",
-      "price": 6000000000,
+      "price": 6000,
       "slug": "sharptongue",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -312,7 +312,7 @@
     },
     {
       "name": "Bonded Ring",
-      "price": 6800000000,
+      "price": 6800,
       "slug": "bondedring",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -320,7 +320,7 @@
     },
     {
       "name": "Durov's Cap",
-      "price": 7000000000,
+      "price": 7000,
       "weight": 0.5,
       "slug": "durovscap",
       "image_source": "https://nft.fragment.com/gift/",
@@ -330,7 +330,7 @@
   "secret": [
     {
       "name": "Algorithm Cup",
-      "price": 10000000000,
+      "price": 10000,
       "weight": 32,
       "slug": "algorithmcup",
       "image_source": "https://nft.fragment.com/gift/",
@@ -338,7 +338,7 @@
     },
     {
       "name": "Heroic Helmet",
-      "price": 15000000000,
+      "price": 15000,
       "slug": "heroichelmet",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -346,7 +346,7 @@
     },
     {
       "name": "Durov's Figurine",
-      "price": 25000000000,
+      "price": 25000,
       "weight": 16,
       "slug": "durovsfigurine",
       "image_source": "https://nft.fragment.com/gift/",
@@ -354,7 +354,7 @@
     },
     {
       "name": "Top Hat",
-      "price": 35000000000,
+      "price": 35000,
       "slug": "tophat",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -362,7 +362,7 @@
     },
     {
       "name": "Resistance Dog",
-      "price": 50000000000,
+      "price": 50000,
       "weight": 7,
       "slug": "resistancedog",
       "image_source": "https://nft.fragment.com/gift/",
@@ -370,7 +370,7 @@
     },
     {
       "name": "Durov's Glasses",
-      "price": 65000000000,
+      "price": 65000,
       "slug": "durovsglasses",
       "image_source": "https://github.com/ssamy2/TelegramGiftsAssests/blob/main/webp/by_name/durovs_glasses.webp",
       "status": "verified_local_preview",
@@ -378,7 +378,7 @@
     },
     {
       "name": "Heart Locket",
-      "price": 100000000000,
+      "price": 100000,
       "weight": 3,
       "slug": "heartlocket",
       "image_source": "https://nft.fragment.com/gift/",
@@ -386,7 +386,7 @@
     },
     {
       "name": "Artisan Brick",
-      "price": 120000000000,
+      "price": 120000,
       "slug": "artisanbrick",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -394,7 +394,7 @@
     },
     {
       "name": "Gem Signet",
-      "price": 150000000000,
+      "price": 150000,
       "slug": "gemsignet",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -402,7 +402,7 @@
     },
     {
       "name": "Plush Pepe",
-      "price": 200000000000,
+      "price": 200000,
       "weight": 0.5,
       "slug": "plushpepe",
       "image_source": "https://nft.fragment.com/gift/",
@@ -412,7 +412,7 @@
   "winter": [
     {
       "name": "Winter Wreath",
-      "price": 10000000000,
+      "price": 10000,
       "weight": 24,
       "slug": "winterwreath",
       "image_source": "https://nft.fragment.com/gift/",
@@ -420,7 +420,7 @@
     },
     {
       "name": "Jingle Bells",
-      "price": 11000000000,
+      "price": 11000,
       "slug": "jinglebells",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -428,7 +428,7 @@
     },
     {
       "name": "Snow Mittens",
-      "price": 12000000000,
+      "price": 12000,
       "weight": 16,
       "slug": "snowmittens",
       "image_source": "https://nft.fragment.com/gift/",
@@ -436,7 +436,7 @@
     },
     {
       "name": "Ginger Cookie",
-      "price": 13000000000,
+      "price": 13000,
       "slug": "gingercookie",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -444,7 +444,7 @@
     },
     {
       "name": "Snow Globe",
-      "price": 14000000000,
+      "price": 14000,
       "weight": 9,
       "slug": "snowglobe",
       "image_source": "https://nft.fragment.com/gift/",
@@ -452,7 +452,7 @@
     },
     {
       "name": "Xmas Stocking",
-      "price": 15000000000,
+      "price": 15000,
       "slug": "xmasstocking",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -460,7 +460,7 @@
     },
     {
       "name": "Holiday Drink",
-      "price": 16000000000,
+      "price": 16000,
       "slug": "holidaydrink",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -468,7 +468,7 @@
     },
     {
       "name": "Santa Hat",
-      "price": 17000000000,
+      "price": 17000,
       "weight": 3.5,
       "slug": "santahat",
       "image_source": "https://nft.fragment.com/gift/",
@@ -476,7 +476,7 @@
     },
     {
       "name": "Sleigh Bell",
-      "price": 19000000000,
+      "price": 19000,
       "slug": "sleighbell",
       "image_source": "https://nft.fragment.com/gift/",
       "status": "requires_asset_validation",
@@ -484,7 +484,7 @@
     },
     {
       "name": "Hanging Star",
-      "price": 20000000000,
+      "price": 20000,
       "weight": 1,
       "slug": "hangingstar",
       "image_source": "https://github.com/ssamy2/TelegramGiftsAssests/blob/main/webp/by_name/hanging_star.webp",
@@ -495,70 +495,70 @@
     {
       "name": "Hoarse Horse • Gzhel",
       "slug": "dailyhorsegzhel",
-      "price": 3000000000,
+      "price": 3000,
       "weight": 33.3,
       "reference": "https://tongifts.wiki/en/models/gzhel-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Chromium",
       "slug": "dailyhorsechromium",
-      "price": 4000000000,
+      "price": 4000,
       "weight": 26.6,
       "reference": "https://tongifts.wiki/en/models/chromium-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Amethyst",
       "slug": "dailyhorseamethyst",
-      "price": 5000000000,
+      "price": 5000,
       "weight": 20,
       "reference": "https://tongifts.wiki/en/models/amethyst-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Emerald",
       "slug": "dailyhorseemerald",
-      "price": 6000000000,
+      "price": 6000,
       "weight": 6,
       "reference": "https://tongifts.wiki/en/models/emerald-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Crystal",
       "slug": "dailyhorsecrystal",
-      "price": 7000000000,
+      "price": 7000,
       "weight": 5,
       "reference": "https://tongifts.wiki/en/models/crystal-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Gold Rush",
       "slug": "dailyhorsegoldrush",
-      "price": 8000000000,
+      "price": 8000,
       "weight": 3.5,
       "reference": "https://tongifts.wiki/en/models/gold-rush-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Prismatic",
       "slug": "dailyhorseprismatic",
-      "price": 10000000000,
+      "price": 10000,
       "weight": 2.5,
       "reference": "https://tongifts.wiki/en/models/prismatic-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Borealis",
       "slug": "dailyhorseborealis",
-      "price": 12000000000,
+      "price": 12000,
       "weight": 1.9,
       "reference": "https://tongifts.wiki/en/models/borealis-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Dark Steed",
       "slug": "dailyhorsedarksteed",
-      "price": 20000000000,
+      "price": 20000,
       "weight": 1,
       "reference": "https://tongifts.wiki/en/models/dark-steed-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Nightbreaker",
       "slug": "dailyblackhorse",
-      "price": 5000000000000,
+      "price": 5000000,
       "weight": 0.2,
       "reference": "https://tongifts.wiki/en/models/nightbreaker-hoarse-horse",
       "telegram_reference": "https://t.me/nft/HoarseHorse-1"

@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS fp_mines(
 ALTER TABLE fp_mines ENABLE ROW LEVEL SECURITY;
 """
 HELP = ("💎 FLIPE • МИНЫ\n\n"
-        "Напиши «мины 1ккк 4» — ставка 1 млрд ¢ и 4 мины.\n"
+        "Напиши «мины 1кк 4» — ставка 1 млн ¢ и 4 мины.\n"
         "На поле 25 клеток. Можно выбрать от 3 до 24 мин.\n\n"
         "🟩 Выбери клетку\n💎 Кристалл увеличивает выигрыш\n💥 Мина завершает раунд без выплаты\n\n"
         "После первого кристалла можно забрать выигрыш. Последний кристалл зачислит его автоматически. "
@@ -90,7 +90,7 @@ def play(db,uid,*,request=None,args=(),move=None):
             if active:return board(*active,balance)
             if not args:return HELP,None
             if len(args)!=2 or not args[1].isascii() or not args[1].isdigit() or len(args[1])>2 or not 3<=int(args[1])<=24:
-                return "Выбери от 3 до 24 мин. Пример · мины 1ккк 4",None
+                return "Выбери от 3 до 24 мин. Пример · мины 1кк 4",None
             stake,n=parse_amount(args[0]),int(args[1])
             if not stake:return "Проверьте сумму ставки.",None
             if balance<stake:return f"Недостаточно средств. Баланс · {tg.fmt(balance)} ¢",None

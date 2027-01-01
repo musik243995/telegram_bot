@@ -236,7 +236,7 @@ def install(r, tx, run, replace, gift):
                 m,
                 "🔎 Название или номер NFT, например Plush Pepe #77."
                 if op == "find"
-                else "Введите новую цену в ¢, например 1,5т.",
+                else "Введите новую цену в ¢, например 1,5кк.",
                 [[("Отмена", "fp:market:all:0")]],
                 True,
             )

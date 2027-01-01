@@ -5,7 +5,7 @@ import tg_core as tg
 from collectibles import parse_price
 from flippy_pass_admin import resolve_player
 
-B = 10**9
+MILLION = 1_000_000
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS district(uid bigint PRIMARY KEY, jobs int[] DEFAULT ARRAY[0,0,0],
  staff int DEFAULT 0, collected bigint DEFAULT 0, vault int DEFAULT 1, streak int DEFAULT 0,
@@ -32,9 +32,9 @@ def career(c, u, job=None):
         c.execute("SELECT jobs FROM district WHERE uid=%s", (u,))
     xp = c.fetchone()[0]
     levels = [min(10, 1 + n // 25) for n in xp]
-    rates = [v * (9 + l) * 100000 for v, l in zip((10, 20, 50), levels)]
+    rates = [v * (9 + l) * 100 for v, l in zip((10, 20, 50), levels)]
     return " · ".join(
-        f"{emoji} ур.{l} ({n} XP · {r / 1e6:g} млн)"
+        f"{emoji} ур.{l} ({n} XP · {tg.fmt(r)} ¢)"
         for emoji, l, n, r in zip("🍾⚙🥷", levels, xp, rates)
     ), rates
 
@@ -44,7 +44,7 @@ def sell(c, u, counts):
     total = 0
     used = []
     for n, r in zip(counts, rates):
-        q = min(n or 0, (500000000 - total) // r)
+        q = min(n or 0, (500_000 - total) // r)
         used.append(q)
         total += q * r
     c.execute(
@@ -62,7 +62,7 @@ def reward_ref(c, ref, amount, active=False):
     )
     n = c.fetchone()[0]
     if active:
-        amount = (1 + int(n >= 5) + int(n >= 15)) * 100000000
+        amount = (1 + int(n >= 5) + int(n >= 15)) * 100_000
     c.execute("UPDATE district SET refs=refs+%s WHERE uid=%s", (amount, ref))
     c.execute(
         "UPDATE users SET balance=coalesce(balance,0)+%s,ref_count=coalesce(ref_count,0)+%s WHERE user_id=%s",
@@ -93,7 +93,7 @@ def bonus(c, u):
     if not hit:
         return "⏳ Бонус уже получен. Обновление в 00:00 UTC."
     days = hit[0]
-    value = 50000000 * min(7, days)
+    value = 50_000 * min(7, days)
     c.execute(
         "UPDATE users SET balance=balance+%s,last_bonus=%s WHERE user_id=%s",
         (value, time.time(), u),
@@ -105,13 +105,13 @@ def bonus(c, u):
         )
         if c.fetchone():
             reward_ref(c, ref, 0, True)
-    return f"🔥 Серия · {days} дн.\n🎁 +{tg.fmt(value)} ¢ · завтра {tg.fmt(min(7, days + 1) * 50000000)} ¢"
+    return f"🔥 Серия · {days} дн.\n🎁 +{tg.fmt(value)} ¢ · завтра {tg.fmt(min(7, days + 1) * 50_000)} ¢"
 
 
 def capacity(c, u):
     c.execute("SELECT vault FROM district WHERE uid=%s", (u,))
     level = (c.fetchone() or (1,))[0]
-    return level, 10 * B * 2 ** (level - 1)
+    return level, 10 * MILLION * 2 ** (level - 1)
 
 
 def quote(i, price, fixed):
@@ -157,8 +157,8 @@ def debit(c, u, n):
 
 def deposit(c, u, n, days):
     rates = {1: 2, 3: 8, 7: 21}
-    if days not in rates or not n or not 1000 <= n <= 10**15:
-        raise ValueError("Вклад от 1 000 до 1 000 трлн на 1, 3 или 7 дней.")
+    if days not in rates or not n or not 1000 <= n <= 1_000_000_000:
+        raise ValueError("Вклад от 1 000 до 1 000 млн на 1, 3 или 7 дней.")
     debit(c, u, n)
     from flippy_chat import record_progress
 
@@ -186,7 +186,7 @@ def collect(c, u):
         [
             f"🏦 Получено · {tg.fmt(n)} ¢",
             "1 / 3 / 7 дней · +0,2 / 0,8 / 2,1%",
-            "Пример · вклад 5ккк 3",
+            "Пример · вклад 5кк 3",
         ]
         + [f"{tg.fmt(a)} → {tg.fmt(b)} ¢ · {h} ч" for a, b, h in c.fetchall()]
     )
@@ -351,7 +351,7 @@ def preview(c, u, op, parts):
             raise ValueError("Нужна компания со свободным местом.")
         payload = [op, r[0]]
         msg = (
-            f"Сотрудник №{r[0] + 1} · +5% к базовому доходу за {2 * (r[0] + 1)} млрд ¢"
+            f"Сотрудник №{r[0] + 1} · +5% к базовому доходу за {2 * (r[0] + 1)} млн ¢"
         )
     elif op == "нычка":
         l, cap = capacity(c, u)
@@ -363,7 +363,7 @@ def preview(c, u, op, parts):
         n = parse_price(parts[1])
         days = int(parts[2])
         if not n or n <= 0 or days not in (1, 3, 7):
-            raise ValueError("Пример · вклад 1ккк 3")
+            raise ValueError("Пример · вклад 1кк 3")
         payload = [op, n, days]
         msg = f"Вклад {tg.fmt(n)} ¢ на {days} дн. Без досрочного снятия."
     else:
@@ -403,13 +403,13 @@ def execute(c, u, data):
                 "UPDATE district SET staff=staff+1 WHERE uid=%s AND staff=%s AND staff<5",
                 (u, l),
             )
-            cost = 2 * (l + 1) * B
+            cost = 2 * (l + 1) * MILLION
         else:
             c.execute(
                 "UPDATE district SET vault=vault+1 WHERE uid=%s AND vault=%s AND vault<10",
                 (u, l),
             )
-            cost = B * 2 ** (l - 1)
+            cost = MILLION * 2 ** (l - 1)
         if not c.rowcount:
             raise ValueError("Уже улучшено.")
         debit(c, u, cost)

@@ -34,7 +34,7 @@ ALTER TABLE fp_past ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fp_supply ENABLE ROW LEVEL SECURITY;
 """
 TODAY = "(now() AT TIME ZONE 'UTC')::date"
-BONUS = {"ice3": (3, 50_000_000), "ice8": (8, 100_000_000)}
+BONUS = {"ice3": (3, 50_000), "ice8": (8, 100_000)}
 RNG = SystemRandom()
 
 
@@ -148,7 +148,7 @@ def bonus(c,u,xp,k):
     check(c.fetchone(),"Награда уже получена")
     c.execute("UPDATE users SET balance=balance+%s WHERE user_id=%s RETURNING balance",(amount,u))
     check(c.fetchone())
-    return f"❄️ +{amount//10**6} млн ¢"
+    return f"❄️ +{tg.fmt(amount)} ¢"
 
 
 def act(c,u,xp,d,event):
@@ -264,7 +264,7 @@ def lab(c,u,d,owner):
             inflation=round(100*(sum(series[0][k] for k in common)/sum(series[-1][k] for k in common)-1),3)
     pools={k:v for k,v in available(c).items() if k==dc.TIER}
     pools.update(season.PAID_CASES)
-    pools["final"]=[dict(name=season.PRIZES[k][0],price=season.PRIZES[k][1]*10**12,
+    pools["final"]=[dict(name=season.PRIZES[k][0],price=season.PRIZES[k][1]*season.PRIZE_UNIT,
                          slug="winter"+k,weight=w) for k,w in zip(("watch","skull","pepe"),(60,30,10))]
     return dict(pending=pending,logs=logs,codes=codes,supply=supply,owner=owner,limited=limited_nft.catalog() if owner else [],
                 duplicates=duplicates,gifts=promo_gifts(c,owner),pool=pools,costs=season.COSTS,inflation=inflation)

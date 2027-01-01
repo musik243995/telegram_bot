@@ -9,15 +9,15 @@ CASES = json.loads(
     Path(__file__).with_name("season_cases.json").read_text(encoding="utf8")
 )
 NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий", "phantom": "Фантом"}
-COSTS = {"cats": 500_000_000_000, "peaches": 10**12, "dogs": 5*10**12, "phantom": 30*10**12}
+COSTS = {"cats": 500_000, "peaches": 1_000_000, "dogs": 5_000_000, "phantom": 30_000_000}
 SERIES = {
-    "blackedition": ("Black Edition",10_000_000_000_000),
-    "rainbow": ("Rainbow",15_000_000_000_000),
-    "pepe": ("Pepe",25_000_000_000_000),
-    "diamond": ("Diamond",50_000_000_000_000),
-    "luxury": ("Luxury",20_000_000_000_000),
-    "devil": ("Devil",7_500_000_000_000),
-    "iceking": ("Ice King",3_000_000_000_000),
+    "blackedition": ("Black Edition",10_000_000),
+    "rainbow": ("Rainbow",15_000_000),
+    "pepe": ("Pepe",25_000_000),
+    "diamond": ("Diamond",50_000_000),
+    "luxury": ("Luxury",20_000_000),
+    "devil": ("Devil",7_500_000),
+    "iceking": ("Ice King",3_000_000),
 }
 EARLY = ("cats","peaches","iceking","dogs","devil","rainbow")
 NAMES.update({k:v[0] for k,v in SERIES.items()})
@@ -41,7 +41,7 @@ def paid_pool(items):
 
 PAID_CASES = {t: (items if t=="phantom" or t in SERIES else paid_pool(items)) for t,items in CASES.items()}
 PASSES = {60: ("cats", 5), 70: ("peaches", 3), 80: ("dogs", 3)}
-T = 10**12
+PRIZE_UNIT = 1_000_000
 PRIZES = {
     "ring": ("Bonded Ring", 3),
     "cap": ("Durov’s Cap · Negative", 20),
@@ -50,7 +50,7 @@ PRIZES = {
     "skull": ("Electric Skull · Phantom", 100),
     "pepe": ("Plush Pepe · Spectrum", 333),
 }
-ODDS = "⌚ The Original 50 т · 60%\n💀 Phantom 100 т · 30%\n🐸 Spectrum 333 т · 10%\n🌈 Один приз, без бонуса удачи"
+ODDS = "⌚ The Original 50 млн · 60%\n💀 Phantom 100 млн · 30%\n🐸 Spectrum 333 млн · 10%\n🌈 Один приз, без бонуса удачи"
 
 
 def final(ticket):
@@ -60,7 +60,7 @@ def final(ticket):
 
 
 def cash(l, b):
-    return (1 + (l - 1) // 20) * (2 if b else 1) * 10**9
+    return (1 + (l - 1) // 20) * (2 if b else 1) * 1_000_000
 
 
 def special(l, b):
@@ -68,9 +68,9 @@ def special(l, b):
         t, n = PASSES[l]
         return f"{NAMES[t]} ×{n * (1 + b)}"
     if l == 90:
-        return "🧢 Negative · 20 т" if b else "💍 Bonded Ring · 3 т"
+        return "🧢 Negative · 20 млн" if b else "💍 Bonded Ring · 3 млн"
     if l == 100:
-        return "🌈 Автокейс" if b else "🏆 Bronze · 5 т"
+        return "🌈 Автокейс" if b else "🏆 Bronze · 5 млн"
 
 
 def gift_catalog(cases):
@@ -81,7 +81,7 @@ def gift_catalog(cases):
         groups[tier] = dict(label=NAMES[tier] + " кейс", items=[
             dict(i, name=i["collection"] + " · " + i["name"]) for i in items])
     groups["pass"] = dict(label="❄️ Флипи-пасс · 90 и 100", items=[
-        dict(slug="winter"+k, name=name, price=value*T)
+        dict(slug="winter"+k, name=name, price=value*PRIZE_UNIT)
         for k, (name, value) in PRIZES.items()])
     return groups
 
@@ -185,7 +185,7 @@ def claim(c, u, xp, p, a, key, tiers, key_count, reward):
             )
             name, v = PRIZES[k]
             bg = dc.choose_background() if k in ("ring", "cup") else "Радужный"
-            items.append(mint(c, u, "winter" + k, name, v * T, "secret", bg))
+            items.append(mint(c, u, "winter" + k, name, v * PRIZE_UNIT, "secret", bg))
     if total:
         c.execute(
             "UPDATE users SET balance=coalesce(balance,0)+%s WHERE user_id=%s",
@@ -196,7 +196,7 @@ def claim(c, u, xp, p, a, key, tiers, key_count, reward):
     title = (
         reward(low, paid)
         if paid is not None
-        else f"{len(grants)} наград · {total // 10**9} млрд ¢ · {keys} открытий"
+        else f"{len(grants)} наград · {total // 1_000_000} млн ¢ · {keys} открытий"
     )
     return "\n".join(
         ["✅ " + title] + (notes if paid is None else []) + [desc(i) for i in items]

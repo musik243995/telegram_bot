@@ -232,9 +232,9 @@ def admin_help_text(is_owner=False):
             ("забрать креатора @username", "снять статус креатора"),
         ]),
         ("🎟 <b>Промокоды</b>", [
-            ("промокод BONUS 1ккк 100", "промокод на 1 млрд, 100 активаций"),
-            ("промо BONUS 1ккк 100", "альтернативная команда создания промокода"),
-            ("промокод для кр BONUS 1ккк 10", "10 активаций для креаторов"),
+            ("промокод BONUS 1кк 100", "промокод на 1 млн, 100 активаций"),
+            ("промо BONUS 1кк 100", "альтернативная команда создания промокода"),
+            ("промокод для кр BONUS 1кк 10", "10 активаций для креаторов"),
         ]),
         ("📣 <b>Поддержка, новости и голосования</b>", [
             ("/support_admin", "список обращений в поддержку"),
@@ -800,17 +800,17 @@ def update_quest_progress(user_id, quest_type, amount=1):
     reward, is_done = 0, 0
 
     if day_num == 1:
-        if quest_type == 1 and new_progress >= 1_000_000: reward, is_done = 1_500_000, 1
-        elif quest_type == 2 and new_progress >= 2_000_000: reward, is_done = 3_000_000, 1
-        elif quest_type == 3 and new_progress >= 1: reward, is_done = 1_000_000, 1
+        if quest_type == 1 and new_progress >= 1_000: reward, is_done = 1_500, 1
+        elif quest_type == 2 and new_progress >= 2_000: reward, is_done = 3_000, 1
+        elif quest_type == 3 and new_progress >= 1: reward, is_done = 1_000, 1
     elif day_num == 2:
-        if quest_type == 1 and new_progress >= 1: reward, is_done = 1_000_000, 1
-        elif quest_type == 2 and new_progress >= 2_000_000: reward, is_done = 3_000_000, 1
-        elif quest_type == 3 and new_progress >= 1: reward, is_done = 1_000_000, 1
+        if quest_type == 1 and new_progress >= 1: reward, is_done = 1_000, 1
+        elif quest_type == 2 and new_progress >= 2_000: reward, is_done = 3_000, 1
+        elif quest_type == 3 and new_progress >= 1: reward, is_done = 1_000, 1
     elif day_num == 3:
-        if quest_type == 1 and new_progress >= 5: reward, is_done = 1_000_000, 1
-        elif quest_type == 2 and new_progress >= 5: reward, is_done = 1_000_000, 1
-        elif quest_type == 3 and new_progress >= 1_000_000: reward, is_done = 1_500_000, 1
+        if quest_type == 1 and new_progress >= 5: reward, is_done = 1_000, 1
+        elif quest_type == 2 and new_progress >= 5: reward, is_done = 1_000, 1
+        elif quest_type == 3 and new_progress >= 1_000: reward, is_done = 1_500, 1
 
     if is_done == 1 and completed == 0:
         cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s AND coalesce(balance,0)<=%s", (reward, user_id,MAX_BALANCE-reward))
@@ -847,7 +847,7 @@ async def check_ban_and_register(message: Message, command: CommandObject = None
                 if row:
                     cursor.execute("INSERT INTO tg_history(uid,joined,exact) VALUES(%s,(now() AT TIME ZONE 'UTC')::date,true) ON CONFLICT DO NOTHING",(user_id,))
                     if ref:
-                        district.reward_ref(cursor,ref,10**9)
+                        district.reward_ref(cursor,ref,1_000_000)
                 else:
                     cursor.execute("SELECT banned,username,balance,bank_balance FROM users WHERE user_id=%s",(user_id,))
                     row=cursor.fetchone()
@@ -964,7 +964,7 @@ async def msg_achievements(message: Message):
 async def start_coin_exchange(message: Message, state: FSMContext):
     if not await check_ban_and_register(message): return
     await message.answer(
-        "Сколько вы хотите поменять койнов на баланс?\n(1койн-500000¢)\n\n(Введите число или /cancel для отмены)",
+        "Сколько вы хотите поменять койнов на баланс?\n(1койн-500¢)\n\n(Введите число или /cancel для отмены)",
         reply_markup=ReplyKeyboardRemove()
     )
     await state.set_state(AdminStates.waiting_for_coin_exchange)
@@ -1011,7 +1011,7 @@ async def process_coin_exchange(message: Message, state: FSMContext):
         return
 
     def exchange():
-        added_balance = coins_to_exchange * 500_000
+        added_balance = coins_to_exchange * 500
         with tg.transaction(get_db) as cursor:
             cursor.execute("""UPDATE users SET coins=coalesce(coins,0)-%s,balance=balance+%s
                 WHERE user_id=%s AND coalesce(coins,0)>=%s RETURNING coins""",
@@ -1030,13 +1030,13 @@ async def process_coin_exchange(message: Message, state: FSMContext):
 HELP_TEXT = (
     "📖 FLIPE • ПОМОЩЬ\n\n💎 Профиль и коллекция\n• я · баланс · инвентарь · нфт маркет\n• флипи-пасс · календарь · коллекции\n• история переводов · повторить перевод\n• 1к · 1кк · 1ккк · 1т = 1кккк\n• 1ккккк = 1 квд · 1кккккк = 1 квин\n• 1ккккккк = 1 секстиллион\n\n"
     "⚙️ настройки · отмена · сим · обмен @ник мой_ID его_ID\n"
-    "🏦 вклады · вклад 1ккк 3 · нычка улучшить\n"
+    "🏦 вклады · вклад 1кк 3 · нычка улучшить\n"
     "🏢 компания · нанять · квартиры · рынок квартир\n"
-    "🏠 ремонт 7 · аренда 7 · выставить 7 5ккк · убрать 7\n"
+    "🏠 ремонт 7 · аренда 7 · выставить 7 5кк · убрать 7\n"
     "❄️ пасс → Мои открытия · уровни 60, 70 и 80\n\n"
     "🎰 Казино (пишите строго по шаблонам):\n"
     "• рул кра [ставка] (или чер, чет, нечет, мал, бол, ряд 1-3, число 0-36)\n"
-    "• мины 1ккк 4 · от 3 до 24 мин\n"
+    "• мины 1кк 4 · от 3 до 24 мин\n"
     "• дартс [ставка] центр (или мимо)\n"
     "• баскет [ставка]\n\n"
     "💰 Переводы и Банк:\n"
@@ -1050,7 +1050,7 @@ HELP_TEXT = (
     "• нычка взять [сумма]\n\n"
     "💸 Раздача:\n"
     "• обранить [сумма] [кол-во людей]\n\n"
-    "👷 Работа · 25 действий на уровень, до 500 млн за сдачу"
+    "👷 Работа · 25 действий на уровень, до 500 тыс. за сдачу"
 )
 
 @router.message(F.text.casefold().in_(["помощь", "📖 помощь"]))
@@ -1064,7 +1064,7 @@ async def text_donate(message: Message):
     text = (
         "⭐ FLIPE • ДОНАТ\n\n"
         "Привет! Если хочешь задонатить, вот цена:\n"
-        "• **1 ⭐ = 3 000 000 000 ¢**\n\n"
+        "• **1 ⭐ = 3 000 000 ¢**\n\n"
         "🛒 *Покупка от 15 зв*\n"
         "✍️ Писать в ЛС к @shaptes"
     )
@@ -1086,8 +1086,8 @@ async def text_shop(message: Message):
     has_pet = row[0] if row else 0
     has_conn = row[1] if row else 0
 
-    pet_btn_text = "✅ Куплено" if has_pet else "Купить питомца (35 млн)"
-    conn_btn_text = "✅ Куплено" if has_conn else "Купить связи (50 млн)"
+    pet_btn_text = "✅ Куплено" if has_pet else "Купить питомца (35 тыс.)"
+    conn_btn_text = "✅ Куплено" if has_conn else "Купить связи (50 тыс.)"
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=pet_btn_text, callback_data="shop_buy_pet")],
@@ -1096,9 +1096,9 @@ async def text_shop(message: Message):
     text = (
         "🏪 **Магазин улучшений**\n\n"
         "🐾 **Питомца** (+10% к удаче на симку)\n"
-        "Стоимость: 35 000 000 ¢\n\n"
+        "Стоимость: 35 000 ¢\n\n"
         "📞 **Связи** (+15% к удаче на симку)\n"
-        "Стоимость: 50 000 000 ¢"
+        "Стоимость: 50 000 ¢"
     )
     await message.answer(text, reply_markup=kb, parse_mode="MARKDOWN")
 
@@ -1106,7 +1106,7 @@ async def text_shop(message: Message):
 async def shop_buy_callback(callback: CallbackQuery):
     user_id = callback.from_user.id
     is_pet = (callback.data == "shop_buy_pet")
-    cost = 35_000_000 if is_pet else 50_000_000
+    cost = 35_000 if is_pet else 50_000
     field_name = "has_pet" if is_pet else "has_connections"
 
     def db_action():
@@ -1142,8 +1142,8 @@ async def shop_buy_callback(callback: CallbackQuery):
 
     hp, hc = r_new[0], r_new[1]
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✅ Куплено" if hp else "Купить питомца (35 млн)", callback_data="shop_buy_pet")],
-        [InlineKeyboardButton(text="✅ Куплено" if hc else "Купить связи (50 млн)", callback_data="shop_buy_conn")]
+        [InlineKeyboardButton(text="✅ Куплено" if hp else "Купить питомца (35 тыс.)", callback_data="shop_buy_pet")],
+        [InlineKeyboardButton(text="✅ Куплено" if hc else "Купить связи (50 тыс.)", callback_data="shop_buy_conn")]
     ])
     try:
         await callback.message.edit_reply_markup(reply_markup=kb)
@@ -1289,7 +1289,7 @@ async def text_gang_menu(message: Message):
     
     kb_rows.append([InlineKeyboardButton(text="🏦 Ограбить банк (КД 1ч)", callback_data="gang_rob_bank")])
     kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
-    await message.answer(f"🔫 Бандитская система:\n\n{gang_text}\n\nОграбление банка доступно раз в час. Шанс успеха 80% (награда 1.5 млн ¢).", reply_markup=kb)
+    await message.answer(f"🔫 Бандитская система:\n\n{gang_text}\n\nОграбление банка доступно раз в час. Шанс успеха 80% (награда 1 500 ¢).", reply_markup=kb)
 
 @router.callback_query(F.data == "join_gang")
 async def callback_join_gang(callback: CallbackQuery):
@@ -1307,7 +1307,7 @@ async def callback_join_gang(callback: CallbackQuery):
         [InlineKeyboardButton(text="🏦 Ограбить банк (КД 1ч)", callback_data="gang_rob_bank")]
     ])
     try:
-        await callback.message.edit_text("🔫 Бандитская система:\n\nВаша банда: Уличные волки\n\nОграбление банка доступно раз в час. Шанс успеха 80% (награда 1.5 млн ¢).", reply_markup=kb)
+        await callback.message.edit_text("🔫 Бандитская система:\n\nВаша банда: Уличные волки\n\nОграбление банка доступно раз в час. Шанс успеха 80% (награда 1 500 ¢).", reply_markup=kb)
     except: pass
     await callback.answer("🔫 Вы вступили в банду 'Уличные волки'!", show_alert=True)
 
@@ -1354,7 +1354,7 @@ async def callback_gang_back(callback: CallbackQuery):
         [InlineKeyboardButton(text="🏦 Ограбить банк (КД 1ч)", callback_data="gang_rob_bank")]
     ])
     try:
-        await callback.message.edit_text(f"🔫 Бандитская система:\n\n{gang_text}\n\nОграбление банка доступно раз в час. Шанс успеха 80% (награда 1.5 млн ¢).", reply_markup=kb)
+        await callback.message.edit_text(f"🔫 Бандитская система:\n\n{gang_text}\n\nОграбление банка доступно раз в час. Шанс успеха 80% (награда 1 500 ¢).", reply_markup=kb)
     except: pass
     await callback.answer()
 
@@ -1371,7 +1371,7 @@ async def callback_gang_rob(callback: CallbackQuery):
         conn = get_db()
         cursor = conn.cursor()
         if success:
-            payout = 1_500_000
+            payout = 1_500
             cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (payout, user_id))
             conn.commit()
             conn.close()
@@ -1393,16 +1393,16 @@ def format_profile(user_data):
 
 # --- ДОСТИЖЕНИЯ ---
 ACHIEVEMENTS = {
-    "first_case":  {"emoji": "🥉", "name": "Первый кейс",     "desc": "Открыть первый кейс",          "reward": 500_000},
-    "cases_10":    {"emoji": "🥈", "name": "Кейсоман",         "desc": "Открыть 10 кейсов",            "reward": 2_000_000},
-    "cases_100":   {"emoji": "🥇", "name": "Кейсный магнат",   "desc": "Открыть 100 кейсов",           "reward": 15_000_000},
-    "rich_1m":     {"emoji": "💵", "name": "Миллионер",        "desc": "Накопить 1 000 000 ¢",         "reward": 1_000_000},
-    "rich_100m":   {"emoji": "💰", "name": "Олигарх",          "desc": "Накопить 100 000 000 ¢",       "reward": 10_000_000},
-    "first_sim":   {"emoji": "📱", "name": "Сим-владелец",     "desc": "Сохранить первую сим-карту",   "reward": 2_000_000},
-    "sim_legend":  {"emoji": "🌟", "name": "Легенда связи",    "desc": "Выбить легендарную сим-карту", "reward": 25_000_000},
-    "market_buy":  {"emoji": "🛒", "name": "Покупатель рынка", "desc": "Купить сим-карту на рынке",    "reward": 5_000_000},
-    "upgrade_win": {"emoji": "🎯", "name": "Апгрейдер",        "desc": "Победить в апгрейдере",        "reward": 5_000_000},
-    "case_legend": {"emoji": "💎", "name": "Везунчик",         "desc": "Выбить предмет с шансом 5%",   "reward": 30_000_000},
+    "first_case":  {"emoji": "🥉", "name": "Первый кейс",     "desc": "Открыть первый кейс",          "reward": 500},
+    "cases_10":    {"emoji": "🥈", "name": "Кейсоман",         "desc": "Открыть 10 кейсов",            "reward": 2_000},
+    "cases_100":   {"emoji": "🥇", "name": "Кейсный магнат",   "desc": "Открыть 100 кейсов",           "reward": 15_000},
+    "rich_1m":     {"emoji": "💵", "name": "Миллионер",        "desc": "Накопить 1 000 000 ¢",         "reward": 1_000},
+    "rich_100m":   {"emoji": "💰", "name": "Олигарх",          "desc": "Накопить 100 000 000 ¢",       "reward": 10_000},
+    "first_sim":   {"emoji": "📱", "name": "Сим-владелец",     "desc": "Сохранить первую сим-карту",   "reward": 2_000},
+    "sim_legend":  {"emoji": "🌟", "name": "Легенда связи",    "desc": "Выбить легендарную сим-карту", "reward": 25_000},
+    "market_buy":  {"emoji": "🛒", "name": "Покупатель рынка", "desc": "Купить сим-карту на рынке",    "reward": 5_000},
+    "upgrade_win": {"emoji": "🎯", "name": "Апгрейдер",        "desc": "Победить в апгрейдере",        "reward": 5_000},
+    "case_legend": {"emoji": "💎", "name": "Везунчик",         "desc": "Выбить предмет с шансом 5%",   "reward": 30_000},
 }
 
 
@@ -1654,7 +1654,7 @@ async def text_work(message: Message):
     title,u=await winter_router.winter_run_db(work_snapshot,user_id)
     balance, bottles, metal, stolen = (u[0], u[1], u[2], u[3] or 0) if u else (10000, 0, 0, 0)
 
-    text = (f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n"
+    text = (f"👷 FLIPE • РАБОТА\n{title}\nДо 500 тыс. ¢ за сдачу · остаток сохраняется\n\n"
             f"🍾 Бутылок: {bottles} шт.\n"
             f"⚙️ Металла: {metal} шт.\n"
             f"🥷 Украдено: {stolen} шт.\n"
@@ -1714,7 +1714,7 @@ async def work_bottles(callback: CallbackQuery):
         [InlineKeyboardButton(text="🥷 Воровать (КД 6с)", callback_data="work_steal")],
         [InlineKeyboardButton(text="💰 Продать ресурсы", callback_data="sell_resources")]
     ])
-    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢".replace(",", " "), reply_markup=keyboard)
+    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 тыс. ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢".replace(",", " "), reply_markup=keyboard)
     except: pass
     await callback.answer("🍾 Вы нашли бутылку!")
 
@@ -1734,7 +1734,7 @@ async def work_metal(callback: CallbackQuery):
         [InlineKeyboardButton(text="🥷 Воровать (КД 6с)", callback_data="work_steal")],
         [InlineKeyboardButton(text="💰 Продать ресурсы", callback_data="sell_resources")]
     ])
-    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢".replace(",", " "), reply_markup=keyboard)
+    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 тыс. ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢".replace(",", " "), reply_markup=keyboard)
     except: pass
     await callback.answer("⚙️ Металл найден!")
 
@@ -1754,7 +1754,7 @@ async def work_steal(callback: CallbackQuery):
         [InlineKeyboardButton(text="🥷 Воровать (КД 6с)", callback_data="work_steal")],
         [InlineKeyboardButton(text="💰 Продать ресурсы", callback_data="sell_resources")]
     ])
-    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢", reply_markup=keyboard)
+    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 тыс. ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {b} шт.\n⚙️ Металла: {m} шт.\n🥷 Украдено: {st} шт.\n💰 Наличные: {bal:,} ¢", reply_markup=keyboard)
     except: pass
     await callback.answer("🥷 Вы украли 1 предмет! Его стоимость: 10 000 ¢")
 
@@ -1770,32 +1770,32 @@ async def sell_resources(callback: CallbackQuery):
         [InlineKeyboardButton(text="🥷 Воровать (КД 6с)", callback_data="work_steal")],
         [InlineKeyboardButton(text="💰 Продать ресурсы", callback_data="sell_resources")]
     ])
-    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 млн ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {nb} шт.\n⚙️ Металла: {nm} шт.\n🥷 Украдено: {ns} шт.\n💰 Наличные: {new_bal:,} ¢".replace(",", " "), reply_markup=keyboard)
+    try: await callback.message.edit_text(f"👷 FLIPE • РАБОТА\n{title}\nДо 500 тыс. ¢ за сдачу · остаток сохраняется\n\n🍾 Бутылок: {nb} шт.\n⚙️ Металла: {nm} шт.\n🥷 Украдено: {ns} шт.\n💰 Наличные: {new_bal:,} ¢".replace(",", " "), reply_markup=keyboard)
     except: pass
     await callback.answer(f"💰 Продано на {payout:,} ¢!".replace(",", " "), show_alert=True)
 
-COMPANY_LEVELS = {1: {'cost': 5000000000,
-     'income': 100000000,
+COMPANY_LEVELS = {1: {'cost': 5_000_000,
+     'income': 100_000,
      'name': 'Стартовое агентство',
-     'next_cost': 10000000000,
-     'next_income': 300000000},
- 2: {'cost': 10000000000,
-     'income': 300000000,
+     'next_cost': 10_000_000,
+     'next_income': 300_000},
+ 2: {'cost': 10_000_000,
+     'income': 300_000,
      'name': 'Районная сеть филиалов',
-     'next_cost': 25000000000,
-     'next_income': 800000000},
- 3: {'cost': 25000000000,
-     'income': 800000000,
+     'next_cost': 25_000_000,
+     'next_income': 800_000},
+ 3: {'cost': 25_000_000,
+     'income': 800_000,
      'name': 'Корпорация недвижимости',
-     'next_cost': 50000000000,
-     'next_income': 2000000000},
- 4: {'cost': 50000000000,
-     'income': 2000000000,
+     'next_cost': 50_000_000,
+     'next_income': 2_000_000},
+ 4: {'cost': 50_000_000,
+     'income': 2_000_000,
      'name': 'Империя застройки города',
-     'next_cost': 100000000000,
-     'next_income': 5000000000},
- 5: {'cost': 100000000000,
-     'income': 5000000000,
+     'next_cost': 100_000_000,
+     'next_income': 5_000_000},
+ 5: {'cost': 100_000_000,
+     'income': 5_000_000,
      'name': 'Международный холдинг',
      'next_cost': 0,
      'next_income': 0}}
@@ -1815,11 +1815,11 @@ def get_company_data_and_keyboard(user_id):
             text = (
                 "🏢 FLIPE • КОМПАНИЯ\n\n"
                 "У вас еще нет собственной компании.\n"
-                "💰 Стоимость покупки: 5 000 000 000 ¢\n"
-                "📈 Начальный доход: 100 000 000 ¢ в час (до 24 часов накопительно)."
+                f"💰 Стоимость покупки: {tg.fmt(COMPANY_LEVELS[1]['cost'])} ¢\n"
+                f"📈 Начальный доход: {tg.fmt(COMPANY_LEVELS[1]['income'])} ¢ в час (до 24 часов накопительно)."
             )
             keyboard = InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🛒 Купить компанию (5 млрд)", callback_data="buy_company")]
+                [InlineKeyboardButton(text=f"🛒 Купить компанию ({tg.compact(COMPANY_LEVELS[1]['cost'])})", callback_data="buy_company")]
             ])
             return text, keyboard
 
@@ -1892,7 +1892,7 @@ async def callback_buy_company(callback: CallbackQuery):
             cost = COMPANY_LEVELS[1]["cost"]
             if bal < cost:
                 conn.rollback()
-                return "❌ У вас недостаточно наличных для покупки компании (нужно 5 млрд ¢)!"
+                return f"❌ У вас недостаточно наличных для покупки компании (нужно {tg.compact(cost)} ¢)!"
             cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (cost, user_id, cost))
             if cursor.rowcount == 0:
                 conn.rollback()
@@ -2040,7 +2040,7 @@ async def text_casino(message: Message):
         "• рул бол [ставка] (19-36, х2)\n"
         "• рул ряд 1 / ряд 2 / ряд 3 [ставка] (х3)\n"
         "• [число 0-36] [ставка] (х36)\n\n"
-        "• мины 1ккк 4 · от 3 до 24 мин\n"
+        "• мины 1кк 4 · от 3 до 24 мин\n"
         "• дартс [ставка] центр (или мимо)\n"
         "• баскет [ставка]"
     )
@@ -2250,7 +2250,7 @@ async def transfer_money(message: Message):
         target=args[1]
     else:return await message.answer("Пер @username 1кк или «пер 1кк» ответом на сообщение.")
     amount="all" if args[-1].lower() in ("вб","все","all") else parse_sum(args[-1])
-    if not amount:return await message.answer("Проверьте сумму. Например, 1кк или 1,5т.")
+    if not amount:return await message.answer("Проверьте сумму. Например, 1к или 1,5кк.")
     ref=f"{message.chat.id}:{message.message_id}"
     text,markup=await load_guard.db.run(tg.transfer,get_db,message.from_user.id,ref,target,amount,reply=reply.from_user if reply and len(args)==2 else None)
     if message.chat.type!="private" and text.startswith("✅"):
@@ -2306,7 +2306,7 @@ async def text_flipping(message: Message):
     user_id = message.from_user.id
     apt_count = await winter_router.winter_run_db(apartment_count,user_id)
     
-    price = random.randint(5000,50000)*10**6
+    price = random.randint(5000,50000)*1000
     apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
     apt_name = APARTMENT_NAMES[apt_index]
 
@@ -2325,7 +2325,7 @@ async def text_flipping(message: Message):
 
 @router.callback_query(F.data == "refresh_flip")
 async def refresh_flipping(callback: CallbackQuery):
-    price = random.randint(5000,50000)*10**6
+    price = random.randint(5000,50000)*1000
     apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
     apt_name = APARTMENT_NAMES[apt_index]
     
@@ -2354,7 +2354,7 @@ async def buy_apartment(callback: CallbackQuery):
     # Безопасно достаем индекс и цену из коротких числовых параметров
     apt_index = int(parts[2])
     price = int(parts[3])
-    if not 0<=apt_index<len(APARTMENT_NAMES) or not 5*10**9<=price<=50*10**9:return await callback.answer("Предложение устарело.")
+    if not 0<=apt_index<len(APARTMENT_NAMES) or not 5_000_000<=price<=50_000_000:return await callback.answer("Предложение устарело.")
     apt_name = APARTMENT_NAMES[apt_index]
 
     def db_action():
@@ -2381,7 +2381,7 @@ async def buy_apartment(callback: CallbackQuery):
                        (user_id, apt_name, price, time.time()))
         conn.commit()
 
-        new_price = random.randint(5000,50000)*10**6
+        new_price = random.randint(5000,50000)*1000
         new_apt_index = random.randint(0, len(APARTMENT_NAMES) - 1)
         new_apt_name = APARTMENT_NAMES[new_apt_index]
     
@@ -2519,7 +2519,7 @@ async def text_referral(message: Message):
         f"🔗 Твоя ссылка:\n{ref_link}\n\n"
         f"👤 Приглашено: {ref_count}\n"
         f"🌟 Активных {active} · ур. {1+int(active>=5)+int(active>=15)}\n💰 С обновления: {ref_earned:,} ¢\n"
-        f"🎁 За каждого нового игрока: 1 000 000 000 ¢\n3 бонуса подряд у друга · ещё 100/200/300 млн при 0/5/15 активных".replace(",", " "),
+        f"🎁 За каждого нового игрока: 1 000 000 ¢\n3 бонуса подряд у друга · ещё 100/200/300 тыс. при 0/5/15 активных".replace(",", " "),
         reply_markup=kb
     )
 
@@ -2567,7 +2567,7 @@ CREATOR_SITE_URL = WEB_ORIGIN + "/creator"
 def get_creator_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎟 Промокод", callback_data="creator_new_promo")],
-        [InlineKeyboardButton(text="💼 ЗП (15ккк)", callback_data="creator_claim_salary")],
+        [InlineKeyboardButton(text="💼 ЗП (15кк)", callback_data="creator_claim_salary")],
         [InlineKeyboardButton(text="🌐 Сайт", web_app=WebAppInfo(url=f"{CREATOR_SITE_URL}?v={int(time.time())}"))],
         [InlineKeyboardButton(text="🚫 Бан-лист", callback_data="creator_banlist")],
     ])
@@ -2595,7 +2595,7 @@ async def callback_creator_new_promo(callback: CallbackQuery, state: FSMContext)
         "• первый арг — сам промокод\n"
         "• второе — сумма (кк / ккк)\n"
         "• третье — количество людей, которые смогут забрать\n\n"
-        "🇰 Креаторы: максимум 5ккк · 💪 Админы: до 1 квд\n"
+        "🇰 Креаторы: максимум 5кк · 💪 Админы: до 1 квд\n"
         "→ Пиши одним сообщением (или /cancel для отмены):"
     )
     await state.set_state(AdminStates.waiting_for_creator_promo)
@@ -2616,12 +2616,12 @@ async def _create_promo_core(message, parsed, creators=False):
     if not admin and (creators or not await is_creator(uid)):return False
     if not await check_ban_and_register(message):return False
     if not parsed or not parsed[1] or not 1<=parsed[2]<=2147483647:
-        example="промокод для кр BONUS 1ккк 10" if creators else "промокод BONUS 1ккк 10"
+        example="промокод для кр BONUS 1кк 10" if creators else "промокод BONUS 1кк 10"
         await message.answer(f"Проверьте код, сумму (до 1 квд) и число активаций. Пример · {example}")
         return False
     code,reward,activations=parsed
-    if not admin and reward>5_000_000_000:
-        await message.answer("Креаторы могут создавать промокоды максимум на 5ккк.")
+    if not admin and reward>5_000_000:
+        await message.answer("Креаторы могут создавать промокоды максимум на 5кк.")
         return False
     def create():
         table="creator_promo_codes" if creators else "promo_codes"
@@ -2650,7 +2650,7 @@ async def admin_creator_promo_callback(callback: CallbackQuery, state: FSMContex
         "🎟 Создание промокода для креаторов:\n\n"
         "Напиши одной строкой:\n"
         "<code>промокод для кр КОД СУММА КОЛ-ВО</code>\n\n"
-        "Пример: <code>промокод для кр ANAPA 1ккк 13</code>\n"
+        "Пример: <code>промокод для кр ANAPA 1кк 13</code>\n"
         "• КОД — сам промокод\n"
         "• СУММА — сколько получит каждый (кк / ккк)\n"
         "• КОЛ-ВО — сколько всего активаций\n"
@@ -2688,10 +2688,10 @@ async def callback_creator_salary(callback: CallbackQuery):
             c.execute("""INSERT INTO staff_pay VALUES(%s,now()) ON CONFLICT(uid) DO UPDATE SET paid=now()
             WHERE staff_pay.paid<=now()-interval '24 hours' RETURNING uid""",(user_id,))
             if not c.fetchone():return False
-            c.execute("UPDATE users SET balance=coalesce(balance,0)+15000000000 WHERE user_id=%s AND (is_creator=1 OR %s)",(user_id,user_id in ADMIN_IDS))
+            c.execute("UPDATE users SET balance=coalesce(balance,0)+15000000 WHERE user_id=%s AND (is_creator=1 OR %s)",(user_id,user_id in ADMIN_IDS))
             if not c.rowcount:raise ValueError()
             return True
-    await callback.answer("💼 ЗП получена · +15ккк ¢" if await load_guard.db.run(pay) else "⏳ ЗП доступна раз в сутки!",show_alert=True)
+    await callback.answer("💼 ЗП получена · +15кк ¢" if await load_guard.db.run(pay) else "⏳ ЗП доступна раз в сутки!",show_alert=True)
 
 @router.callback_query(F.data == "creator_banlist")
 async def callback_creator_banlist(callback: CallbackQuery):
@@ -3764,12 +3764,12 @@ def bp_reward(level, track):
     """Награда уровня пасса. Донат-пасс: деньги x2, кейсы x2, бусты на 2 минуты."""
     donate = track == "donate"
     boost_secs = 120 if donate else 60
-    # 10/20/30/40/50 — x4; кратные 3 — баланс (шаг +500к, донат x2); 3k+2 — x2; остальные — бесплатный кейс
+    # 10/20/30/40/50 — x4; кратные 3 — баланс (шаг +500, донат x2); 3k+2 — x2; остальные — бесплатный кейс
     if level % 10 == 0 and level >= 10:
         return {"kind": "boost", "boost": 4, "duration": boost_secs, "emoji": "🍀",
                 "name": f"x4 везение в кейсах · {boost_secs} сек"}
     if level == 1 or level % 3 == 0:
-        amount = 500_000 if level == 1 else 500_000 * (level // 3 + 1)
+        amount = 500 if level == 1 else 500 * (level // 3 + 1)
         if donate:
             amount *= 2
         return {"kind": "balance", "emoji": "💰", "amount": amount,
@@ -3787,26 +3787,26 @@ BP_QUEST_POOL = [
     {"code": "open_cases", "emoji": "🎁", "tpl": "Открой кейсов: {t}",
      "targets": (3, 7, 15),
      "xp": ((100, 150), (150, 225), (225, 300)),
-     "bal": ((250_000, 400_000), (500_000, 700_000), (750_000, 1_000_000))},
+     "bal": ((250, 400), (500, 700), (750, 1_000))},
     {"code": "rare_drop", "emoji": "💎", "tpl": "Выбей предметов с шансом ≤15%: {t}",
      "targets": (1, 2, 4),
      "xp": ((100, 150), (150, 225), (225, 300)),
-     "bal": ((250_000, 400_000), (500_000, 700_000), (750_000, 1_000_000))},
+     "bal": ((250, 400), (500, 700), (750, 1_000))},
     {"code": "sell_value", "emoji": "💰", "tpl": "Продай предметов на {t} ¢",
-     "targets": (1_000_000, 5_000_000, 15_000_000),
+     "targets": (1_000, 5_000, 15_000),
      "xp": ((100, 150), (150, 225), (225, 300)),
-     "bal": ((250_000, 400_000), (500_000, 700_000), (750_000, 1_000_000))},
+     "bal": ((250, 400), (500, 700), (750, 1_000))},
     {"code": "roll_sim", "emoji": "📱", "tpl": "Сделай прокруток сим-карт: {t}",
      "targets": (1, 3, 6),
      "xp": ((100, 150), (150, 225), (225, 300)),
-     "bal": ((250_000, 400_000), (500_000, 700_000), (750_000, 1_000_000))},
+     "bal": ((250, 400), (500, 700), (750, 1_000))},
     {"code": "market_buy", "emoji": "🛒", "tpl": "Купи сим-карт на рынке: {t}",
      "targets": (1, 2, 3),
      "xp": ((100, 150), (150, 225), (225, 300)),
-     "bal": ((250_000, 400_000), (500_000, 700_000), (750_000, 1_000_000))},
+     "bal": ((250, 400), (500, 700), (750, 1_000))},
 ]
 BP_DONATE_XP = ((300, 375), (375, 437), (437, 500))
-BP_DONATE_BAL = ((1_000_000, 1_300_000), (1_400_000, 1_700_000), (1_800_000, 2_000_000))
+BP_DONATE_BAL = ((1_000, 1_300), (1_400, 1_700), (1_800, 2_000))
 
 
 def bp_day_str():
@@ -4072,20 +4072,20 @@ async def api_open_case(request):
         return web.json_response({"error": "Некорректные данные"}, status=400)
 
     cases_config = {
-        1: {"price": 500000000, "currency": "balance", "items": [
-            ("Игровой Телефон", 150000000, 35), ("Xbox", 250000000, 30),
-            ("Плейстейшен 5", 650000000, 15), ("Игровой пк", 800000000, 5)]},
-        2: {"price": 150000000, "currency": "balance", "items": [
-            ("Жигуль", 50000000, 45), ("Камри", 100000000, 35), ("БМВ", 200000000, 15), ("БУГАТИ", 250000000, 5)]},
-        3: {"price": 250000000, "currency": "balance", "items": [
-            ("Кп по кв", 150000000, 45), ("Кп по мш", 200000000, 35), ("Кп по дм", 300000000, 15), ("Кп по флт", 400000000, 5)]},
-        4: {"price": 100000000, "currency": "balance", "items": [
-            ("Ключи от маленького домика", 35000000, 45), ("Средний домик", 65000000, 35), ("Большой дом", 125000000, 15), ("Пин Хаус", 200000000, 5)]},
+        1: {"price": 500, "currency": "balance", "items": [
+            ("Игровой Телефон", 150, 35), ("Xbox", 250, 30),
+            ("Плейстейшен 5", 650, 15), ("Игровой пк", 800, 5)]},
+        2: {"price": 150, "currency": "balance", "items": [
+            ("Жигуль", 50, 45), ("Камри", 100, 35), ("БМВ", 200, 15), ("БУГАТИ", 250, 5)]},
+        3: {"price": 250, "currency": "balance", "items": [
+            ("Кп по кв", 150, 45), ("Кп по мш", 200, 35), ("Кп по дм", 300, 15), ("Кп по флт", 400, 5)]},
+        4: {"price": 100, "currency": "balance", "items": [
+            ("Ключи от маленького домика", 35, 45), ("Средний домик", 65, 35), ("Большой дом", 125, 15), ("Пин Хаус", 200, 5)]},
         5: {"price": 150, "currency": "coins", "item_type": "electronics", "items": [
             ("Планшет", 50, 45), ("Телефон", 100, 25), ("Ноутбук", 150, 15), ("Хороший ПК", 250, 5)]},
-        6: {"price": 10000000, "currency": "balance", "items": [
-            ("Тыква", 5000000, 35), ("Череп", 7500000, 30), ("Заколдованный телефон", 15000000, 20),
-            ("Заброшенный дом", 25000000, 10), ("Хеллоуин машина", 50000000, 5)]}
+        6: {"price": 10, "currency": "balance", "items": [
+            ("Тыква", 5, 35), ("Череп", 7, 30), ("Заколдованный телефон", 15, 20),
+            ("Заброшенный дом", 25, 10), ("Хеллоуин машина", 50, 5)]}
     }
     case_info = cases_config.get(case_id)
     if not case_info:
@@ -4343,7 +4343,7 @@ async def api_sell_all(request):
 
 
 # Прокрутка сим-карт: стоимость списывается и результат считается ТОЛЬКО на сервере.
-SIM_SPIN_COSTS = {"common": 1000000, "rare": 10000000, "epic": 50000000, "legendary": 250000000}
+SIM_SPIN_COSTS = {"common": 1_000, "rare": 10_000, "epic": 50_000, "legendary": 250_000}
 SIM_COIN_REWARDS = {"common": 1, "rare": 10, "epic": 50, "legendary": 400}
 
 def generate_sim_number(category):
@@ -4457,7 +4457,7 @@ async def api_roll_sim(request):
 async def api_buy_phone(request):
     data = await request.json()
     user_id = api_uid(request)
-    cost = 2500000
+    cost = 2_500
 
     def execute_db():
         conn = get_db()
@@ -4950,7 +4950,7 @@ async def api_idea_status(request):
             if not row:return None
             c.execute("UPDATE update_ideas SET status=%s WHERE id=%s",(status,idea_id))
             if row[1] and status=="approved" and row[0]!="approved":
-                c.execute("UPDATE users SET balance=coalesce(balance,0)+500000000 WHERE user_id=%s",(row[1],))
+                c.execute("UPDATE users SET balance=coalesce(balance,0)+500000 WHERE user_id=%s",(row[1],))
             return row
     result=await load_guard.db.run(decide)
     if result is None:
@@ -4961,7 +4961,7 @@ async def api_idea_status(request):
             if status=="approved" and prev_status!="approved":
                 await bot.send_message(
                     creator_id,
-                    "✅ Вы получили 500кк за хорошую идею для обновы!"
+                    "✅ Вы получили 500к за хорошую идею для обновы!"
                 )
             elif status == "rejected" and prev_status != "rejected":
                 await bot.send_message(
@@ -5053,19 +5053,19 @@ async def api_banlist_get(request):
 
 # --- БИТВЫ КЕЙСОВ (WebApp) ---
 BATTLE_CASES = {
-    1: {"name": "Игровой кейс", "price": 500000000, "items": [
-        ("Игровой Телефон", 150000000, 35), ("Xbox", 250000000, 30),
-        ("Плейстейшен 5", 650000000, 15), ("Игровой пк", 800000000, 5)]},
-    2: {"name": "Машина кейс", "price": 150000000, "items": [
-        ("Жигуль", 50000000, 45), ("Камри", 100000000, 35), ("БМВ", 200000000, 15), ("БУГАТИ", 250000000, 5)]},
-    3: {"name": "Кп кейс", "price": 250000000, "items": [
-        ("Кп по кв", 150000000, 45), ("Кп по мш", 200000000, 35), ("Кп по дм", 300000000, 15), ("Кп по флт", 400000000, 5)]},
-    4: {"name": "Дом кейс", "price": 100000000, "items": [
-        ("Ключи от маленького домика", 35000000, 45), ("Средний домик", 65000000, 35),
-        ("Большой дом", 125000000, 15), ("Пин Хаус", 200000000, 5)]},
-    6: {"name": "Хеллоуин кейс", "price": 10000000, "items": [
-        ("Тыква", 5000000, 35), ("Череп", 7500000, 30), ("Заколдованный телефон", 15000000, 20),
-        ("Заброшенный дом", 25000000, 10), ("Хеллоуин машина", 50000000, 5)]},
+    1: {"name": "Игровой кейс", "price": 500, "items": [
+        ("Игровой Телефон", 150, 35), ("Xbox", 250, 30),
+        ("Плейстейшен 5", 650, 15), ("Игровой пк", 800, 5)]},
+    2: {"name": "Машина кейс", "price": 150, "items": [
+        ("Жигуль", 50, 45), ("Камри", 100, 35), ("БМВ", 200, 15), ("БУГАТИ", 250, 5)]},
+    3: {"name": "Кп кейс", "price": 250, "items": [
+        ("Кп по кв", 150, 45), ("Кп по мш", 200, 35), ("Кп по дм", 300, 15), ("Кп по флт", 400, 5)]},
+    4: {"name": "Дом кейс", "price": 100, "items": [
+        ("Ключи от маленького домика", 35, 45), ("Средний домик", 65, 35),
+        ("Большой дом", 125, 15), ("Пин Хаус", 200, 5)]},
+    6: {"name": "Хеллоуин кейс", "price": 10, "items": [
+        ("Тыква", 5, 35), ("Череп", 7, 30), ("Заколдованный телефон", 15, 20),
+        ("Заброшенный дом", 25, 10), ("Хеллоуин машина", 50, 5)]},
 }
 BATTLE_MAX_CASES = 10
 
@@ -5651,6 +5651,7 @@ async def main():
     if not ADMIN_IDS:
         raise RuntimeError("FLIPE_ADMIN_IDS must contain the administrator IDs")
     logging.getLogger().addHandler(ErrorMonitorHandler(ops_monitor))
+    await tg.startup(lambda: progress_reset.require_millions(get_db))
     await web_server()
     if os.getenv("RAILWAY_SERVICE_ID"):
         if not DATABASE_URL or not any(is_flippy_owner(uid) for uid in ADMIN_IDS):

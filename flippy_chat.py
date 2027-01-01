@@ -181,7 +181,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
     def key(c,u,t,n=1):
         if t not in season.COSTS:raise ValueError("Кейс недоступен")
         c.execute("INSERT INTO fp_chat_keys VALUES(%s,%s,%s) ON CONFLICT(uid,tier) DO UPDATE SET n=fp_chat_keys.n+EXCLUDED.n",(u,t,n))
-    quests={"rare_drop":("Выбить редкий NFT или выше",1,150,False),"premium_rare_drop":("Выбить 2 редких NFT или выше",2,300,True),"bank":("Вложить в банк 10 млн",10000000,100,False),"transfer":("Перевести игрокам 5 млн",5000000,100,False),"premium_bank":("Вложить в банк 100 млн",100000000,250,True),"premium_transfer":("Перевести игрокам 50 млн",50000000,250,True),"daily":("Забрать подарок календаря",1,50,False),"open":("Открыть 1 кейс",1,100,False),"sell":("Продать 1 NFT",1,100,False),"premium_open":("Открыть 3 кейса",3,250,True),"premium_sell":("Продать 2 NFT",2,200,True)}
+    quests={"rare_drop":("Выбить редкий NFT или выше",1,150,False),"premium_rare_drop":("Выбить 2 редких NFT или выше",2,300,True),"bank":("Вложить в банк 10 тыс.",10000,100,False),"transfer":("Перевести игрокам 5 тыс.",5000,100,False),"premium_bank":("Вложить в банк 100 тыс.",100000,250,True),"premium_transfer":("Перевести игрокам 50 тыс.",50000,250,True),"daily":("Забрать подарок календаря",1,50,False),"open":("Открыть 1 кейс",1,100,False),"sell":("Продать 1 NFT",1,100,False),"premium_open":("Открыть 3 кейса",3,250,True),"premium_sell":("Продать 2 NFT",2,200,True)}
     quests={k:(name,goal,(bonus//2 if paid else {"bank":110,"transfer":60,"daily":100,"open":120,"sell":110,"rare_drop":80}[k]),paid) for k,(name,goal,bonus,paid) in quests.items()}
     weekly={"weekOpen":("За неделю открыть 30 кейсов",30,100,False),
             "weekMaster":("За неделю открыть 70 кейсов",70,150,False)}
@@ -263,8 +263,8 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             for code,(goal,amount) in wp.BONUS.items():
                 n=counts.get("after_open",0)
                 mark="✅" if code in claimed else "🎁" if n>=goal else "❄️"
-                lines.append(f"{mark} Открыть кейсы • {min(n,goal)}/{goal} · {amount//10**6} млн ¢")
-                if n>=goal and code not in claimed:rows.append([(f"Забрать {amount//10**6} млн",f"fp:bonus:{code}")])
+                lines.append(f"{mark} Открыть кейсы • {min(n,goal)}/{goal} · {tg.fmt(amount)} ¢")
+                if n>=goal and code not in claimed:rows.append([(f"Забрать {tg.fmt(amount)}",f"fp:bonus:{code}")])
         for k,(name,target,bonus,paid) in quests.items():
             if k=="weekOpen": lines.append("\nЕженедельные • сброс в понедельник UTC")
             n=counts.get(k.replace("premium_",""),0)
@@ -377,7 +377,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             row=[]
             for l in levels:
                 status="✅" if (l,paid) in claimed else "🔒" if l>lv or (paid and not p) else "🎁"
-                value=("🎟×"+str(key_count(l,paid))) if l%10==0 else str(cash(l,paid)//1000000000)+"ккк"
+                value=("🎟×"+str(key_count(l,paid))) if l%10==0 else str(cash(l,paid)//1_000_000)+"кк"
                 if l>=60 and not l%10:value=reward(l,paid).split()[0]
                 row.append((f"{status}{str(l)+'·' if l%10==0 else ''}{value}",f"fp:claim:{l}:{int(paid)}"))
             rows.append(row)
@@ -475,7 +475,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         text=f"🎁 БЕСПЛАТНЫЙ КЕЙС\n\nСегодня доступно: {left}/{quota['limit']}\nНовый лимит в 00:00 UTC.\n\n"
         total=sum(i["weight"] for i in pool)
         text+="\n".join(f"{i['name']} — {money(i['price'])} ¢ • {100*i['weight']/total:g}%" for i in pool)
-        text+="\n\nЦены базовые. Редкие фоны и номера повышают цену обычных NFT до 20 млрд."
+        text+="\n\nЦены базовые. Редкие фоны и номера повышают цену обычных NFT до 20 000 ¢."
         rows=[[(f"🎁 Открыть бесплатно • {left}/10","fp:open:"+dc.TIER)]] if left else [[("🔒 До следующего дня","fp:info")]]
         rows.append([("← К кейсам","fp:cases")])
         await market_replace(m,html_escape(text),rows,edit)
@@ -788,7 +788,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         await state.clear()
         await state.set_state(MarketFlow.price)
         await state.update_data(item=i)
-        await q.message.answer("Введите цену в ¢, например 1ккк или 1500000000. Комиссия при продаже 5%. Для отмены напишите отмена.")
+        await q.message.answer("Введите цену в ¢, например 1кк или 1500000. Комиссия при продаже 5%. Для отмены напишите отмена.")
 
     @r.message(MarketFlow.price,F.chat.type=="private")
     async def list_price(m,state:FSMContext):

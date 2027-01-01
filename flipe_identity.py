@@ -13,8 +13,8 @@ CREATE TABLE IF NOT EXISTS fp_reserved_ids (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 """
-OPTIONS = {"rare": (7, 5_000_000_000), "epic": (6, 50_000_000_000),
-           "legendary": (5, 500_000_000_000)}
+OPTIONS = {"rare": (7, 5_000_000), "epic": (6, 50_000_000),
+           "legendary": (5, 500_000_000)}
 
 
 def current(c, uid):

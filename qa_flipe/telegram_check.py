@@ -106,6 +106,15 @@ bot.operations.refresh()
 bot.control.init(DB)
 print("schema OK")
 
+if "--economy-only" in sys.argv:
+    from economy_check import check
+    try:
+        check(DB)
+    finally:
+        p.stdin.close()
+        p.wait(timeout=40)
+    raise SystemExit(0)
+
 
 def sql(query, args=()):
     with tg.transaction(DB) as c:
@@ -440,10 +449,10 @@ async def run():
     await dispatch("fp:tickets", "Открытия", True)
     await dispatch("настройки","Меню")
     await dispatch("opt:short","Меню",True)
-    await dispatch("компания", "5 000 000 000")
+    await dispatch("компания", "5 000 000")
     await dispatch("нычка", "улучшить")
     await dispatch("бонус", "Серия")
-    await dispatch("рефералы", "1 000 000 000")
+    await dispatch("рефералы", "1 000 000")
     await dispatch("+ник Муслим", "Муслим")
     await dispatch("ники 1", "Муслим")
     await dispatch("должность помощник ники предметы", "сохранена")
@@ -601,7 +610,7 @@ async def run():
     r.plus(3,dict(op="redeem_code",code="BLACK28"))
     await dispatch("Нфтпромо black28","закончился")
     user["id"]=1
-    assert sql("SELECT serial,price,background FROM fp_chat_items WHERE slug='durovblackfigure' ORDER BY serial")==[(1,40*10**12,"Чёрный"),(2,40*10**12,"Чёрный")]
+    assert sql("SELECT serial,price,background FROM fp_chat_items WHERE slug='durovblackfigure' ORDER BY serial")==[(1,40*10**6,"Чёрный"),(2,40*10**6,"Чёрный")]
     print("LIMITED PROMO PASS")
     await dispatch("/team", "КОМАНДА")
     await dispatch("/myid","Flipe ID")
@@ -756,7 +765,7 @@ with tg.transaction(DB) as c:
     assert "уже" in district.bonus(c, 4)
     district.career(c, 4, 1)
     c.execute("UPDATE users SET bottles=75 WHERE user_id=4")
-    assert district.sell(c, 4, [75, 0, 0])[0] == 500000000
+    assert district.sell(c, 4, [75, 0, 0])[0] == 500000
     c.execute("SELECT bottles FROM users WHERE user_id=4")
     assert c.fetchone()[0] == 25
     c.execute(
@@ -789,7 +798,7 @@ with tg.transaction(DB) as c:
     assert c.fetchone()[0] == 4
 bot.accrue_companies()
 assert (
-    sql("SELECT earned_balance FROM user_companies WHERE user_id=4")[0][0] >= 105000000
+    sql("SELECT earned_balance FROM user_companies WHERE user_id=4")[0][0] >= 105000
 )
 with tg.transaction(DB) as c:
     token = tg.intent(c, 1, "grant", [4, "balance", 500, ""])
@@ -828,7 +837,7 @@ with tg.transaction(DB) as c:
     assert bot.pass_admin.resolve_player(c, "#" + str(c.fetchone()[0]))[0] == 1
 print("DISTRICT AND ADMIN PASS")
 # Exercise both Web App payment methods against a disposable account.
-sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',167000000000000)")
+sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',167000000)")
 import case_catalog as paid_cc
 for num,(tier,fee) in enumerate(season.COSTS.items()):
     paid=season.PAID_CASES[tier]
@@ -840,7 +849,7 @@ for num,(tier,fee) in enumerate(season.COSTS.items()):
         if tier in season.SERIES:
             assert pool[-1]["weight"]==0.05 and pool[-1]["price"]==16*fee
         if tier=="phantom":
-            assert pool[-1]["weight"]==0.05 and pool[-1]["price"]==500*10**12
+            assert pool[-1]["weight"]==0.05 and pool[-1]["price"]==500*10**6
         share=sum(i["weight"] for i in pool if i["price"]>=fee)
         assert abs(share-18)<1e-8 if x==1 else share<20
         assert sum(i["price"]*i["weight"] for i in pool)<100*fee
@@ -886,23 +895,23 @@ assert r.winter_state(77)["keys"]["phantom"]==17
 assert r.winter_mutate(77,["fp","redeem","phantom","17"])[3]
 assert not r.winter_mutate(77,["fp","redeem","phantom","17"])[3]
 assert len(batch31("phantom",10,tickets=10,cost=0))==10
-fail31(lambda:batch31("phantom",10,tickets=6,cost=120*10**12))
+fail31(lambda:batch31("phantom",10,tickets=6,cost=120*10**6))
 assert r.winter_state(77)["keys"]["phantom"]==6
 assert r.winter_state(77)["profile"]["balance"]==0
-sql("UPDATE users SET balance=120000000000000 WHERE user_id=77")
-assert len(batch31("phantom",10,tickets=6,cost=120*10**12))==10
+sql("UPDATE users SET balance=120000000 WHERE user_id=77")
+assert len(batch31("phantom",10,tickets=6,cost=120*10**6))==10
 assert r.winter_state(77)["profile"]["balance"]==0
 print("PHANTOM PASS")
-sql("UPDATE users SET balance=1000000000000 WHERE user_id=77")
+sql("UPDATE users SET balance=1000000 WHERE user_id=77")
 sql("UPDATE fp_chat_players SET xp=10000 WHERE uid=77")
 sql("UPDATE fp_chat_keys SET n=1 WHERE uid=77 AND tier='cats'")
-fail31(lambda:batch31('cats',3,tickets=0,cost=1500000000000))
-fail31(lambda:batch31('cats',5,tickets=1,cost=2000000000000))
+fail31(lambda:batch31('cats',3,tickets=0,cost=1500000))
+fail31(lambda:batch31('cats',5,tickets=1,cost=2000000))
 assert r.winter_state(77)["keys"]["cats"]==1
 mixed=r.winter_state(77)
 assert mixed["workshop"]["paid_prices"]["cats"]==[i["price"] for i in season.PAID_CASES["cats"]]
 assert mixed["catalog"]["cats"]==season.CASES["cats"]
-prizes=batch31("cats",3,tickets=1,cost=1000000000000)
+prizes=batch31("cats",3,tickets=1,cost=1000000)
 assert len(prizes)==3
 for idx,prize in enumerate(prizes):
     pool=(season.PAID_CASES if idx else season.CASES)["cats"]
@@ -914,13 +923,13 @@ fail31(lambda:batch31("dailyfree",1))
 assert len(r.winter_state(77)["items"])==46
 play31("bonus",kind="ice8")
 fail31(lambda:play31("bonus",kind="ice8"))
-assert r.winter_state(77)["profile"]["balance"]==100000000
+assert r.winter_state(77)["profile"]["balance"]==100000
 sql("INSERT INTO fp_chat_keys VALUES(77,'common',7)")
 with patch.object(wp.cc,"boosted",side_effect=AssertionError("Telegram luck")):
     assert not r.winter_mutate(77,["fp","open","common"],"open:qa31")[2]
     with tg.transaction(DB) as c:
         ref=tg.intent(c,77,"casebuy",["phantom",season.COSTS["phantom"]])
-    sql("UPDATE users SET balance=balance+30000000000000 WHERE user_id=77")
+    sql("UPDATE users SET balance=balance+30000000 WHERE user_id=77")
     assert r.winter_mutate(77,["fp","paid",ref])[2]
     assert not r.winter_mutate(77,["fp","paid",ref])[2]
 nonce=secrets.token_hex(16)
@@ -1022,7 +1031,7 @@ async def workshop_api_tests():
                 assert json.loads(response.text)["receipt"]
         print("WEB XP PASS")
         current=r.winter_state(77)['profile']['game_id']
-        sql("UPDATE users SET balance=555000000000 WHERE user_id=77")
+        sql("UPDATE users SET balance=555000000 WHERE user_id=77")
         for tier,n in (('rare',7),('epic',6),('legendary',5)):
             request=dict(op="roll_id",tier=tier,expected=str(current))
             result=await req31(77,request)
@@ -1251,6 +1260,7 @@ print("SEXTILLION PASS")
 print("LARGE GRANTS AND WAGERS PASS")
 
 import progress_reset
+import economy_migration
 sql("UPDATE users SET is_creator=1,banned=1,custom_name='Test' WHERE user_id=2")
 sql("CREATE TABLE unrelated(user_id bigint)")
 sql("INSERT INTO unrelated VALUES (5)")
@@ -1264,13 +1274,13 @@ def verify_reset():
     assert sql("SELECT user_id,username,custom_name,banned,is_creator FROM users ORDER BY user_id")==people
     assert sql("SELECT * FROM unrelated")==[(5,)]
     assert sql("SELECT players FROM game_metric_samples WHERE bucket=123")==[(5,)]
-    assert sql("SELECT count(*) FROM users WHERE balance=10000 AND coins=0")==[(stats,)]
+    assert sql("SELECT count(*) FROM users WHERE balance=0 AND coins=0")==[(stats,)]
     for t in progress_reset.CLEAR:
         if sql("SELECT to_regclass(%s)",(t,))[0][0]:
             assert not sql("SELECT 1 FROM "+t+" LIMIT 1"),t
 # Verify recovery after a committed reset in this isolated, in-memory database.
 with tg.transaction(DB) as c:
-    count, snapshot, tables=progress_reset.reset(c)
+    count, snapshot, tables=economy_migration.migrate(c, 1)
 verify_reset()
 with tg.transaction(DB) as c:
     for t in tables:
@@ -1288,13 +1298,26 @@ print("RESTORE PASS",len(tables))
 # Verify forced rollback including the snapshot schema.
 try:
     with tg.transaction(DB) as c:
-        _, failed_copy, _=progress_reset.reset(c)
+        _, failed_copy, _=economy_migration.migrate(c, 1)
         raise RuntimeError("rollback test")
 except RuntimeError as exc:
     assert str(exc)=="rollback test"
 assert sql("SELECT to_regnamespace(%s)",(failed_copy,))==[(None,)]
 assert sql("SELECT 1 FROM fp_chat_items LIMIT 1")
+with tg.transaction(DB) as c:
+    assert economy_migration.migrate(c, 1)[0]==stats
+verify_reset()
+progress_reset.require_millions(DB)
+try:
+    with tg.transaction(DB) as c:
+        economy_migration.migrate(c, 1)
+except RuntimeError as e:
+    assert 'already applied' in str(e)
+else:
+    raise AssertionError('Conversion ran twice')
+post_prices=sql("SELECT id,uid,price FROM fp_chat_items ORDER BY id")
 assert bot.run_owner_reset(1)[0]==stats
+assert sql("SELECT id,uid,price FROM fp_chat_items ORDER BY id")==post_prices
 verify_reset()
 print("RESET PASS", stats, bot.admin_economy()["players"])
 

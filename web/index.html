@@ -731,7 +731,7 @@
             <div class="phone-shop-card" id="phone-purchase-box">
                 <h3 style="margin: 0 0 8px 0; color: #fbbf24;">📱 Покупка телефона</h3>
                 <p style="font-size: 0.85rem; color: var(--muted); margin: 0 0 12px 0;">Для использования сим-карт и номеров необходим смартфон.</p>
-                <button class="open-btn" onclick="buyPhone()" style="font-size: 0.95rem; padding: 12px;">Купить телефон (2 500 000 ¢)</button>
+                <button class="open-btn" onclick="buyPhone()" style="font-size: 0.95rem; padding: 12px;">Купить телефон (2 500 ¢)</button>
             </div>
 
             <div class="sim-card-spin-box" id="sim-main-container" style="display: none;">
@@ -752,28 +752,28 @@
                         <div class="sim-cat-card" onclick="rollSimCard('common')">
                             <div>
                                 <div class="sim-cat-title">Обычные</div>
-                                <div class="sim-cat-price">1 000 000 ¢</div>
+                                <div class="sim-cat-price">1 000 ¢</div>
                             </div>
                             <div style="font-size: 0.7rem; color: #fbbf24;">🎁 1 коин</div>
                         </div>
                         <div class="sim-cat-card" onclick="rollSimCard('rare')">
                             <div>
                                 <div class="sim-cat-title">Редкие</div>
-                                <div class="sim-cat-price">10 000 000 ¢</div>
+                                <div class="sim-cat-price">10 000 ¢</div>
                             </div>
                             <div style="font-size: 0.7rem; color: #fbbf24;">🎁 10 коинов</div>
                         </div>
                         <div class="sim-cat-card" onclick="rollSimCard('epic')">
                             <div>
                                 <div class="sim-cat-title">Эпик</div>
-                                <div class="sim-cat-price">50 000 000 ¢</div>
+                                <div class="sim-cat-price">50 000 ¢</div>
                             </div>
                             <div style="font-size: 0.7rem; color: #fbbf24;">🎁 50 коинов</div>
                         </div>
                         <div class="sim-cat-card" onclick="rollSimCard('legendary')">
                             <div>
                                 <div class="sim-cat-title">Легендарный</div>
-                                <div class="sim-cat-price">250 000 000 ¢</div>
+                                <div class="sim-cat-price">250 000 ¢</div>
                             </div>
                             <div style="font-size: 0.7rem; color: #fbbf24;">🎁 400 коинов</div>
                         </div>
@@ -1040,89 +1040,89 @@
         }
 
         const casesData = [
-            // 1. БОМЖ — 500 000 ¢
+            // 1. БОМЖ — 1 ¢
             {
-                id: 1, name: "Кейс бомжа", price: 500000,
+                id: 1, name: "Кейс бомжа", price: 1,
                 img: giftImg("Loot Bag", "Money Bag"),
                 items: [
-                    mk("Jingle Bells", "Classic Cane", 250000, 30, "common", "🔔"),
-                    mk("Snow Mittens", "Mitten", 300000, 25, "common", "🧤"),
-                    mk("Ginger Cookie", "Gingerbread", 400000, 18, "rare", "🍪"),
-                    mk("Hanging Star", "Star Prize", 600000, 12, "rare", "⭐"),
-                    mk("Desk Calendar", "Payday", 850000, 8, "epic", "🗓"),
-                    mk("Berry Box", "Sweet Kiss", 1200000, 5, "epic", "🍓"),
-                    mk("Loot Bag", "Money Bag", 1800000, 2, "legend", "💰")
+                    mk("Jingle Bells", "Classic Cane", 1, 30, "common", "🔔"),
+                    mk("Snow Mittens", "Mitten", 1, 25, "common", "🧤"),
+                    mk("Ginger Cookie", "Gingerbread", 1, 18, "rare", "🍪"),
+                    mk("Hanging Star", "Star Prize", 1, 12, "rare", "⭐"),
+                    mk("Desk Calendar", "Payday", 1, 8, "epic", "🗓"),
+                    mk("Berry Box", "Sweet Kiss", 1, 5, "epic", "🍓"),
+                    mk("Loot Bag", "Money Bag", 1, 2, "legend", "💰")
                 ]
             },
-            // 2. РАБОТА — 5 000 000 ¢
+            // 2. РАБОТА — 5 ¢
             {
-                id: 2, name: "Кейс работы", price: 5000000,
+                id: 2, name: "Кейс работы", price: 5,
                 img: giftImg("Artisan Brick", "Gold Block"),
                 items: [
-                    mk("Input Key", "Coffee", 1500000, 28, "common", "☕"),
-                    mk("Fine Pen", "Signature Scribe", 2200000, 22, "common", "🖊"),
-                    mk("Artisan Brick", "Chessboard", 3500000, 18, "rare", "🧱"),
-                    mk("Star Notepad", "Trade Ledger", 5000000, 14, "rare", "📓"),
-                    mk("Electric Skull", "Terminator", 7500000, 9, "epic", "💀"),
-                    mk("Tama Gadget", "Game Boy", 12000000, 6, "epic", "🎮"),
-                    mk("Nail Bracelet", "Nuclear Silo", 20000000, 3, "legend", "📎")
+                    mk("Input Key", "Coffee", 1, 28, "common", "☕"),
+                    mk("Fine Pen", "Signature Scribe", 2, 22, "common", "🖊"),
+                    mk("Artisan Brick", "Chessboard", 3, 18, "rare", "🧱"),
+                    mk("Star Notepad", "Trade Ledger", 5, 14, "rare", "📓"),
+                    mk("Electric Skull", "Terminator", 7, 9, "epic", "💀"),
+                    mk("Tama Gadget", "Game Boy", 12, 6, "epic", "🎮"),
+                    mk("Nail Bracelet", "Nuclear Silo", 20, 3, "legend", "📎")
                 ]
             },
-            // 3. МАШИНА — 25 000 000 ¢
+            // 3. МАШИНА — 25 ¢
             {
-                id: 3, name: "Кейс машины", price: 25000000,
+                id: 3, name: "Кейс машины", price: 25,
                 img: giftImg("Low Rider", "DeLorean"),
                 items: [
-                    mk("Surge Board", "Hoverboard", 8000000, 26, "common", "🛹"),
-                    mk("Low Rider", "Chevy 1964", 12000000, 22, "common", "🚗"),
-                    mk("Low Rider", "DeVille 1968", 18000000, 18, "rare", "🚙"),
-                    mk("Swiss Watch", "DeLorean", 28000000, 14, "rare", "⌚"),
-                    mk("Stellar Rocket", "Nostromo", 45000000, 10, "epic", "🚀"),
-                    mk("Stellar Rocket", "Telegram", 70000000, 7, "epic", "🚀"),
-                    mk("Low Rider", "DeLorean", 120000000, 3, "legend", "🏎")
+                    mk("Surge Board", "Hoverboard", 8, 26, "common", "🛹"),
+                    mk("Low Rider", "Chevy 1964", 12, 22, "common", "🚗"),
+                    mk("Low Rider", "DeVille 1968", 18, 18, "rare", "🚙"),
+                    mk("Swiss Watch", "DeLorean", 28, 14, "rare", "⌚"),
+                    mk("Stellar Rocket", "Nostromo", 45, 10, "epic", "🚀"),
+                    mk("Stellar Rocket", "Telegram", 70, 7, "epic", "🚀"),
+                    mk("Low Rider", "DeLorean", 120, 3, "legend", "🏎")
                 ]
             },
-            // 4. КВАРТИРА — 100 000 000 ¢
+            // 4. КВАРТИРА — 100 ¢
             {
-                id: 4, name: "Кейс квартиры", price: 100000000,
+                id: 4, name: "Кейс квартиры", price: 100,
                 img: giftImg("Mirage Lamp", "Warm Pixel"),
                 items: [
-                    mk("Desk Calendar", "Home", 35000000, 24, "common", "🏠"),
-                    mk("Mirage Lamp", "Warm Pixel", 50000000, 22, "common", "🕯"),
-                    mk("Record Player", "Jazz Bar", 75000000, 18, "rare", "🎵"),
-                    mk("Timeless Book", "Cozy Season", 110000000, 14, "rare", "📕"),
-                    mk("Homemade Cake", "Cream Dream", 170000000, 10, "epic", "🎂"),
-                    mk("Chill Flame", "Fireplace", 260000000, 7, "epic", "🔥"),
-                    mk("Eternal Candle", "Golden Glow", 400000000, 5, "legend", "🕯")
+                    mk("Desk Calendar", "Home", 35, 24, "common", "🏠"),
+                    mk("Mirage Lamp", "Warm Pixel", 50, 22, "common", "🕯"),
+                    mk("Record Player", "Jazz Bar", 75, 18, "rare", "🎵"),
+                    mk("Timeless Book", "Cozy Season", 110, 14, "rare", "📕"),
+                    mk("Homemade Cake", "Cream Dream", 170, 10, "epic", "🎂"),
+                    mk("Chill Flame", "Fireplace", 260, 7, "epic", "🔥"),
+                    mk("Eternal Candle", "Golden Glow", 400, 5, "legend", "🕯")
                 ]
             },
-            // 5. БОГАЧ — 500 000 000 ¢
+            // 5. БОГАЧ — 500 ¢
             {
-                id: 5, name: "Кейс богача", price: 500000000,
+                id: 5, name: "Кейс богача", price: 500,
                 img: giftImg("Signet Ring", "Gold"),
                 items: [
-                    mk("Diamond Ring", "Gold Band", 150000000, 22, "common", "💍"),
-                    mk("Signet Ring", "Gold", 230000000, 20, "common", "💍"),
-                    mk("Loot Bag", "Pure Gold", 350000000, 18, "rare", "💰"),
-                    mk("Bonded Ring", "Goldsmith", 550000000, 15, "rare", "💍"),
-                    mk("Gem Signet", "El Dorado", 850000000, 11, "epic", "💎"),
-                    mk("Money Pot", "Gold Miner", 1300000000, 8, "epic", "🍀"),
-                    mk("Victory Medal", "Gold", 2000000000, 6, "legend", "🏅")
+                    mk("Diamond Ring", "Gold Band", 150, 22, "common", "💍"),
+                    mk("Signet Ring", "Gold", 230, 20, "common", "💍"),
+                    mk("Loot Bag", "Pure Gold", 350, 18, "rare", "💰"),
+                    mk("Bonded Ring", "Goldsmith", 550, 15, "rare", "💍"),
+                    mk("Gem Signet", "El Dorado", 850, 11, "epic", "💎"),
+                    mk("Money Pot", "Gold Miner", 1300, 8, "epic", "🍀"),
+                    mk("Victory Medal", "Gold", 2000, 6, "legend", "🏅")
                 ]
             },
-            // 6. ЛЮКС — 2 500 000 000 ¢
+            // 6. ЛЮКС — 2500 ¢
             {
-                id: 6, name: "Кейс люкс", price: 2500000000,
+                id: 6, name: "Кейс люкс", price: 2500,
                 img: giftImg("Plush Pepe", "Midas Pepe"),
                 items: [
-                    mk("Plush Pepe", "Midas Pepe", 800000000, 20, "common", "🐸"),
-                    mk("Durov's Cap", "Classic", 1400000000, 18, "common", "🎩"),
-                    mk("Scared Cat", "Salem", 2200000000, 16, "rare", "🐈‍⬛"),
-                    mk("Resistance Dog", "Satoshi", 3500000000, 14, "rare", "⚫"),
-                    mk("Khabib's Papakha", "Champion", 5500000000, 12, "epic", "🎁"),
-                    mk("Durov's Glasses", "Neo", 8500000000, 10, "epic", "🕶"),
-                    mk("Plush Pepe", "Gucci Leap", 14000000000, 7, "legend", "🐸"),
-                    mk("Resistance Dog", "Chosen One", 25000000000, 3, "mythic", "⚫")
+                    mk("Plush Pepe", "Midas Pepe", 800, 20, "common", "🐸"),
+                    mk("Durov's Cap", "Classic", 1400, 18, "common", "🎩"),
+                    mk("Scared Cat", "Salem", 2200, 16, "rare", "🐈‍⬛"),
+                    mk("Resistance Dog", "Satoshi", 3500, 14, "rare", "⚫"),
+                    mk("Khabib's Papakha", "Champion", 5500, 12, "epic", "🎁"),
+                    mk("Durov's Glasses", "Neo", 8500, 10, "epic", "🕶"),
+                    mk("Plush Pepe", "Gucci Leap", 14000, 7, "legend", "🐸"),
+                    mk("Resistance Dog", "Chosen One", 25000, 3, "mythic", "⚫")
                 ]
             }
         ];
@@ -1546,10 +1546,10 @@
         }
 
         const simConfig = {
-            common: { price: 1000000, coins: 1 },
-            rare: { price: 10000000, coins: 10 },
-            epic: { price: 50000000, coins: 50 },
-            legendary: { price: 250000000, coins: 400 }
+            common: { price: 1000, coins: 1 },
+            rare: { price: 10000, coins: 10 },
+            epic: { price: 50000, coins: 50 },
+            legendary: { price: 250000, coins: 400 }
         };
 
         function generateSimNumber(category) {
@@ -1936,7 +1936,7 @@
         }
 
         async function promptListSim(simId, simNumber) {
-            let priceInput = prompt(`Введите цену продажи для сим-карты ${simNumber} (в ¢):`, "5000000");
+            let priceInput = prompt(`Введите цену продажи для сим-карты ${simNumber} (в ¢):`, "5000");
             if(!priceInput) return;
             let price = parseInt(priceInput);
             if(isNaN(price) || price <= 0) {

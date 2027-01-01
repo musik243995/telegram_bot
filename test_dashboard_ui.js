@@ -3,14 +3,14 @@ const html=fs.readFileSync('index.html','utf8'),script=html.slice(html.indexOf('
 {
  const body={}, sandbox={nftEsc:String,requestAnimationFrame:()=>{}};
  vm.runInNewContext(html.slice(html.indexOf('function seasonView('),html.indexOf('function seasonPrize(')),sandbox);
- const pass={xp:9900,season_end:0,claims:[],premium:true,ticket_names:{},rewards:Array.from({length:100},()=>['1 000 000 000 ¢','2 000 000 000 ¢']),final_odds:'Spectrum'};
+ const pass={xp:9900,season_end:0,claims:[],premium:true,ticket_names:{},rewards:Array.from({length:100},()=>['1 000 000 ¢','2 000 000 ¢']),final_odds:'Spectrum'};
  pass.rewards[99]=['Bronze','Автокейс'];
  for(const [xp,claimed,label] of [[9900,false,'Сюрприз'],[10000,false,'Забрать'],[10000,true,'Получено']]){
   sandbox.seasonView({...pass,xp,claims:claimed?[[100,true]]:[]},body);
   assert.equal((body.innerHTML.match(/class="track-tile /g)||[]).length,100);
   assert.doesNotMatch(body.innerHTML,/Автокейс|автоматическое открытие|Spectrum|winterpepe/);
   assert.ok(body.innerHTML.endsWith(label+'</button></section></div>'));
-  assert.match(body.innerHTML,/1 млрд ¢/);
+  assert.match(body.innerHTML,/1 млн ¢/);
   assert.equal(body.innerHTML.includes('<button  onclick="winterAct({op:\'claim\',level:100,premium:true})'),xp===10000&&!claimed);
  }
 }
@@ -158,7 +158,7 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  // Exercise the actual case view from its original script, not just mocked UI functions.
  const early=html.slice(html.indexOf("const FREE_CASE_TIER="),html.indexOf("async function winterOpen(t)"));
  vm.runInContext(early,c);
- run("winterState={...winterState,catalog:{...winterState.catalog,dailyfree:[{name:'Nightbreaker',slug:'dailyblackhorse',price:5000000000000,weight:0.2},{name:'Prize',slug:'dailykey',price:3000000000,weight:99.8}]},free_case:{remaining:10,limit:10,reset_at:Date.now()/1000+3600}};winterCase('dailyfree')");
+ run("winterState={...winterState,catalog:{...winterState.catalog,dailyfree:[{name:'Nightbreaker',slug:'dailyblackhorse',price:5000000,weight:0.2},{name:'Prize',slug:'dailykey',price:3000,weight:99.8}]},free_case:{remaining:10,limit:10,reset_at:Date.now()/1000+3600}};winterCase('dailyfree')");
  assert.match(we('winter-body').innerHTML,/Открыть бесплатно/);
  assert.match(we('winter-body').innerHTML,/10 \/ 10/);
  assert.match(we('winter-body').innerHTML,/0,2%/);
@@ -166,8 +166,8 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  run("winterState.free_case.remaining=0;winterCase('dailyfree')");
  assert.match(we('winter-body').innerHTML,/disabled.*Лимит исчерпан/);
  assert.match(we('winter-body').innerHTML,/0 \/ 10/);
- run("winterState={...winterState,cash_costs:{cats:500000000000},profile:{balance:600000000000},keys:{cats:0},catalog:{...winterState.catalog,cats:[{name:'Misty Ash',slug:'catsmistyash',price:350000000000,weight:1}]},labels:{cats:'Кошара кейс'}};winterCase('cats')");
- assert.match(we('winter-body').innerHTML,/Открыть за 500 млрд/);
+ run("winterState={...winterState,cash_costs:{cats:500000},profile:{balance:600000},keys:{cats:0},catalog:{...winterState.catalog,cats:[{name:'Misty Ash',slug:'catsmistyash',price:350000,weight:1}]},labels:{cats:'Кошара кейс'}};winterCase('cats')");
+ assert.match(we('winter-body').innerHTML,/Открыть за 500\s?000/);
  run("winterState.keys.cats=2;winterCase('cats')");
  assert.match(we('winter-body').innerHTML,/Открыть бесплатно · осталось 2/);
  run("adminBusy=true;closeAdminStats()");
@@ -195,7 +195,7 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  assert.equal(run("odds31(100,200)"),4500);
  assert.equal(run("odds31(100,100)"),0);
  assert.equal(run("odds31(10,1000)"),90);
- assert.equal(run("batchQuote31({keys:{cats:2},cash_costs:{cats:5e11},profile:{balance:5e11}},'cats',3).cost"),5e11);
+ assert.equal(run("batchQuote31({keys:{cats:2},cash_costs:{cats:5e5},profile:{balance:5e5}},'cats',3).cost"),5e5);
  assert.equal(run("batchQuote31({free_case:{remaining:2},keys:{}},'dailyfree',3).available"),false);
  run("winterState={...winterState,profile:{...winterState.profile,game_id:12345678,telegram_id:777},items:[{id:33,name:'Test',slug:'star',price:100},{id:34,name:'Locked',locked:true,price:120}],catalog:{x:[{slug:'cat',name:'Misty',price:200,weight:100}]}};renderID31()");
  assert.match(we('winter-body').innerHTML,/Легендарный/);

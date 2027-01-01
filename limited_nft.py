@@ -19,8 +19,8 @@ MODELS = {
 
 
 def catalog():
-    return [dict(slug=k,name="Black Edition · "+name,price=trillions*10**12,
-                 tier="secret",limited=True) for k,(name,trillions) in MODELS.items()]
+    return [dict(slug=k,name="Black Edition · "+name,price=millions*1_000_000,
+                 tier="secret",limited=True) for k,(name,millions) in MODELS.items()]
 
 
 def install(dp,owner,run,issue):
@@ -56,14 +56,14 @@ def install(dp,owner,run,issue):
         key=q.data[4:]
         if key=="menu":
             await state.clear()
-            rows=[(f"{name} · {price} трлн","lim:"+slug) for slug,(name,price) in MODELS.items()]
+            rows=[(f"{name} · {price} млн","lim:"+slug) for slug,(name,price) in MODELS.items()]
             return await show(q.message,"🖤 BLACK EDITION • 10 NFT\nВыберите модель для промокода. Каждый получатель получит свой номер.",rows+back[1:])
         if key in MODELS:
             await state.clear()
             await state.set_state(Draft.details)
             await state.set_data(dict(slug=key,expires=time.time()+600))
             name,price=MODELS[key]
-            return await show(q.message,f"🖤 {name} · {price} трлн\n\nНапишите код и число игроков одним сообщением. Например, BLACK28 10\nКод — 4–32 латинские буквы, цифры, _ или -. От 1 до 1000 игроков.",back)
+            return await show(q.message,f"🖤 {name} · {price} млн\n\nНапишите код и число игроков одним сообщением. Например, BLACK28 10\nКод — 4–32 латинские буквы, цифры, _ или -. От 1 до 1000 игроков.",back)
         d=await state.get_data()
         if (await state.get_state()!=Draft.confirm.state or key!="ok:"+d.get("nonce","")
             or time.time()>d.get("expires",0)):
@@ -93,5 +93,5 @@ def install(dp,owner,run,issue):
         await state.update_data(code=code,limit=limit,nonce=nonce)
         await state.set_state(Draft.confirm)
         name,price=MODELS[d["slug"]]
-        await m.answer(f"🖤 {name} · {price} трлн\nКод · {code}\nПолучателей · {limit}\nОдин NFT на игрока. Создать?",parse_mode=None,
+        await m.answer(f"🖤 {name} · {price} млн\nКод · {code}\nПолучателей · {limit}\nОдин NFT на игрока. Создать?",parse_mode=None,
                        reply_markup=keyboard([("✅ Создать","lim:ok:"+nonce)]+back))

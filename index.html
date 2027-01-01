@@ -755,7 +755,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
             <div class="phone-shop-card" id="phone-purchase-box">
                 <h3 style="margin: 0 0 8px 0; color: #fbbf24;">📱 Покупка телефона</h3>
                 <p style="font-size: 0.85rem; color: var(--muted); margin: 0 0 12px 0;">Для использования сим-карт и номеров необходим смартфон.</p>
-                <button class="open-btn" onclick="buyPhone()" style="font-size: 0.95rem; padding: 12px;">Купить телефон (2 500 000 ¢)</button>
+                <button class="open-btn" onclick="buyPhone()" style="font-size: 0.95rem; padding: 12px;">Купить телефон (2 500 ¢)</button>
             </div>
 
             <div class="sim-card-spin-box" id="sim-main-container" style="display: none;">
@@ -776,28 +776,28 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                         <div class="sim-cat-card" onclick="rollSimCard('common')">
                             <div>
                                 <div class="sim-cat-title">Обычные</div>
-                                <div class="sim-cat-price">1 000 000 ¢</div>
+                                <div class="sim-cat-price">1 000 ¢</div>
                             </div>
                             <div style="font-size: 0.7rem; color: #fbbf24;">🎁 1 коин</div>
                         </div>
                         <div class="sim-cat-card" onclick="rollSimCard('rare')">
                             <div>
                                 <div class="sim-cat-title">Редкие</div>
-                                <div class="sim-cat-price">10 000 000 ¢</div>
+                                <div class="sim-cat-price">10 000 ¢</div>
                             </div>
                             <div style="font-size: 0.7rem; color: #fbbf24;">🎁 10 коинов</div>
                         </div>
                         <div class="sim-cat-card" onclick="rollSimCard('epic')">
                             <div>
                                 <div class="sim-cat-title">Эпик</div>
-                                <div class="sim-cat-price">50 000 000 ¢</div>
+                                <div class="sim-cat-price">50 000 ¢</div>
                             </div>
                             <div style="font-size: 0.7rem; color: #fbbf24;">🎁 50 коинов</div>
                         </div>
                         <div class="sim-cat-card" onclick="rollSimCard('legendary')">
                             <div>
                                 <div class="sim-cat-title">Легендарный</div>
-                                <div class="sim-cat-price">250 000 000 ¢</div>
+                                <div class="sim-cat-price">250 000 ¢</div>
                             </div>
                             <div style="font-size: 0.7rem; color: #fbbf24;">🎁 400 коинов</div>
                         </div>
@@ -1080,44 +1080,44 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
 
         const casesData = [
             {
-                id: 1, name: "Игровой кейс", price: 500000000, img: "cases/img/case1.png",
+                id: 1, name: "Игровой кейс", price: 500, img: "cases/img/case1.png",
                 items: [
-                    { name: "Игровой Телефон", price: 150000000, chance: 35, emoji: "📱" },
-                    { name: "Xbox", price: 250000000, chance: 30, emoji: "🎮" },
-                    { name: "Плейстейшен 5", price: 650000000, chance: 15, emoji: "🎮" },
-                    { name: "Игровой пк", price: 800000000, chance: 5, emoji: "🖥️" }
+                    { name: "Игровой Телефон", price: 150, chance: 35, emoji: "📱" },
+                    { name: "Xbox", price: 250, chance: 30, emoji: "🎮" },
+                    { name: "Плейстейшен 5", price: 650, chance: 15, emoji: "🎮" },
+                    { name: "Игровой пк", price: 800, chance: 5, emoji: "🖥️" }
                 ],
-                dropListText: "<b>Что может выпасть:</b><br>📱 Игровой Телефон (150.000.000¢ — 35%)<br>🎮 Xbox (250.000.000¢ — 30%)<br>🎮 Плейстейшен 5 (650.000.000¢ — 15%)<br>🖥️ Игровой пк (800.000.000¢ — 5%)<br><span style=\"color:#fbbf24\">15% — без предмета</span>"
+                dropListText: "<b>Что может выпасть:</b><br>📱 Игровой Телефон (150¢ — 35%)<br>🎮 Xbox (250¢ — 30%)<br>🎮 Плейстейшен 5 (650¢ — 15%)<br>🖥️ Игровой пк (800¢ — 5%)<br><span style=\"color:#fbbf24\">15% — без предмета</span>"
             },
             {
-                id: 2, name: "Машина кейс", price: 150000000, img: "cases/img/case2.png",
+                id: 2, name: "Машина кейс", price: 150, img: "cases/img/case2.png",
                 items: [
-                    { name: "Жигуль", price: 50000000, chance: 45, emoji: "🚙" },
-                    { name: "Камри", price: 100000000, chance: 35, emoji: "🚗" },
-                    { name: "БМВ", price: 200000000, chance: 15, emoji: "🏎️" },
-                    { name: "БУГАТИ", price: 250000000, chance: 5, emoji: "🚀" }
+                    { name: "Жигуль", price: 50, chance: 45, emoji: "🚙" },
+                    { name: "Камри", price: 100, chance: 35, emoji: "🚗" },
+                    { name: "БМВ", price: 200, chance: 15, emoji: "🏎️" },
+                    { name: "БУГАТИ", price: 250, chance: 5, emoji: "🚀" }
                 ],
-                dropListText: "<b>Что может выпасть:</b><br>🚙 Жигуль (50.000.000¢ — 45%)<br>🚗 Камри (100.000.000¢ — 35%)<br>🏎️ БМВ (200.000.000¢ — 15%)<br>🚀 БУГАТИ (250.000.000¢ — 5%)"
+                dropListText: "<b>Что может выпасть:</b><br>🚙 Жигуль (50¢ — 45%)<br>🚗 Камри (100¢ — 35%)<br>🏎️ БМВ (200¢ — 15%)<br>🚀 БУГАТИ (250¢ — 5%)"
             },
             {
-                id: 3, name: "Кп кейс", price: 250000000, img: "cases/img/case3.png",
+                id: 3, name: "Кп кейс", price: 250, img: "cases/img/case3.png",
                 items: [
-                    { name: "Кп по кв", price: 150000000, chance: 45, emoji: "📊" },
-                    { name: "Кп по мш", price: 200000000, chance: 35, emoji: "📈" },
-                    { name: "Кп по дм", price: 300000000, chance: 15, emoji: "🏢" },
-                    { name: "Кп по флт", price: 400000000, chance: 5, emoji: "💎" }
+                    { name: "Кп по кв", price: 150, chance: 45, emoji: "📊" },
+                    { name: "Кп по мш", price: 200, chance: 35, emoji: "📈" },
+                    { name: "Кп по дм", price: 300, chance: 15, emoji: "🏢" },
+                    { name: "Кп по флт", price: 400, chance: 5, emoji: "💎" }
                 ],
-                dropListText: "<b>Что может выпасть:</b><br>📊 Кп по кв (150.000.000¢ — 45%)<br>📈 Кп по мш (200.000.000¢ — 35%)<br>🏢 Кп по дм (300.000.000¢ — 15%)<br>💎 Кп по флт (400.000.000¢ — 5%)"
+                dropListText: "<b>Что может выпасть:</b><br>📊 Кп по кв (150¢ — 45%)<br>📈 Кп по мш (200¢ — 35%)<br>🏢 Кп по дм (300¢ — 15%)<br>💎 Кп по флт (400¢ — 5%)"
             },
             {
-                id: 4, name: "Дом кейс", price: 100000000, img: "cases/img/case4.png",
+                id: 4, name: "Дом кейс", price: 100, img: "cases/img/case4.png",
                 items: [
-                    { name: "Ключи от маленького домика", price: 35000000, chance: 45, emoji: "🛖" },
-                    { name: "Средний домик", price: 65000000, chance: 35, emoji: "🏠" },
-                    { name: "Большой дом", price: 125000000, chance: 15, emoji: "🏡" },
-                    { name: "Пин Хаус", price: 200000000, chance: 5, emoji: "🌇" }
+                    { name: "Ключи от маленького домика", price: 35, chance: 45, emoji: "🛖" },
+                    { name: "Средний домик", price: 65, chance: 35, emoji: "🏠" },
+                    { name: "Большой дом", price: 125, chance: 15, emoji: "🏡" },
+                    { name: "Пин Хаус", price: 200, chance: 5, emoji: "🌇" }
                 ],
-                dropListText: "<b>Что может выпасть:</b><br>🛖 Ключи от маленького домика (35.000.000¢ — 45%)<br>🏠 Средний домик (65.000.000¢ — 35%)<br>🏡 Большой дом (125.000.000¢ — 15%)<br>🌇 Пин Хаус (200.000.000¢ — 5%)"
+                dropListText: "<b>Что может выпасть:</b><br>🛖 Ключи от маленького домика (35¢ — 45%)<br>🏠 Средний домик (65¢ — 35%)<br>🏡 Большой дом (125¢ — 15%)<br>🌇 Пин Хаус (200¢ — 5%)"
             },
             {
                 id: 5, name: "Кейс электроника", price: 150, currency: "coins", img: "cases/img/case5.png",
@@ -1130,14 +1130,14 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 dropListText: "<b>Что может выпасть:</b><br>📱 Планшет (50 коинов — 45%)<br>📲 Телефон (100 коинов — 25%)<br>💻 Ноутбук (150 коинов — 15%)<br>🖥️ Хороший ПК (250 коинов — 5%)<br><span style=\"color:#fbbf24\">10% — без предмета</span>"
             },
             {
-                id: 6, name: "Хеллоуин кейс", price: 10000000,
+                id: 6, name: "Хеллоуин кейс", price: 10,
                 img: "cases/img/case6.png",
                 items: [
-                    { name: "Тыква", price: 5000000, chance: 35, emoji: "🎃" },
-                    { name: "Череп", price: 7500000, chance: 30, emoji: "💀" },
-                    { name: "Заколдованный телефон", price: 15000000, chance: 20, emoji: "📲" },
-                    { name: "Заброшенный дом", price: 25000000, chance: 10, emoji: "🏚️" },
-                    { name: "Хеллоуин машина", price: 50000000, chance: 5, emoji: "🚗" }
+                    { name: "Тыква", price: 5, chance: 35, emoji: "🎃" },
+                    { name: "Череп", price: 7, chance: 30, emoji: "💀" },
+                    { name: "Заколдованный телефон", price: 15, chance: 20, emoji: "📲" },
+                    { name: "Заброшенный дом", price: 25, chance: 10, emoji: "🏚️" },
+                    { name: "Хеллоуин машина", price: 50, chance: 5, emoji: "🚗" }
                 ]
             }
         ];
@@ -1903,10 +1903,10 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
         }
 
         const simConfig = {
-            common: { price: 1000000, coins: 1 },
-            rare: { price: 10000000, coins: 10 },
-            epic: { price: 50000000, coins: 50 },
-            legendary: { price: 250000000, coins: 400 }
+            common: { price: 1000, coins: 1 },
+            rare: { price: 10000, coins: 10 },
+            epic: { price: 50000, coins: 50 },
+            legendary: { price: 250000, coins: 400 }
         };
 
         function generateSimNumber(category) {
@@ -2308,7 +2308,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
         }
 
         async function promptListSim(simId, simNumber) {
-            let priceInput = prompt(`Введите цену продажи для сим-карты ${simNumber} (в ¢):`, "5000000");
+            let priceInput = prompt(`Введите цену продажи для сим-карты ${simNumber} (в ¢):`, "5000");
             if(!priceInput) return;
             let price = parseInt(priceInput);
             if(isNaN(price) || price <= 0) {
@@ -3037,7 +3037,7 @@ function seasonView(s,b){
             const done=s.claims.some(c=>c[0]===n&&c[1]===!!p);
             const img=n===90?(p?'wintercap':'winterring'):n===100&&!p?'wintercup':null;
             const art=img?'<img alt="" class="track-art" src="/winter-image/'+img+'">':'';
-            return '<button '+(done||lv<n||p&&!s.premium?'disabled':'')+' onclick="winterAct({op:\'claim\',level:'+n+',premium:'+!!p+'})">'+art+(img?'':p?'👑 ':'❄️ ')+(done?'✓ ':'')+(n===100&&p?(done?'Получено':lv===100&&s.premium?'Забрать':'Сюрприз'):nftEsc(v).replace(/(\d+) 000 000 000 ¢$/,'$1 млрд ¢'))+'</button>';
+            return '<button '+(done||lv<n||p&&!s.premium?'disabled':'')+' onclick="winterAct({op:\'claim\',level:'+n+',premium:'+!!p+'})">'+art+(img?'':p?'👑 ':'❄️ ')+(done?'✓ ':'')+(n===100&&p?(done?'Получено':lv===100&&s.premium?'Забрать':'Сюрприз'):nftEsc(v).replace(/(\d+) 000 000 ¢$/,'$1 млн ¢'))+'</button>';
         });
         return '<section class="track-tile '+(n%10?'':'prize')+'">'+cells[0]+'<b>'+n+'</b>'+cells[1]+'</section>';
     });
@@ -3078,7 +3078,7 @@ function winterCase(t){
     const freeInfo=free?'<section class="free-case-summary"><span>Ежедневный бесплатный кейс</span><strong>'+quota.remaining+' / '+quota.limit+'</strong>'+nftProgress(quota.remaining,quota.limit)+'<small>Обновление в 00:00 UTC</small></section>':'';
     const buttonLabel=fee?(tickets?'Открыть бесплатно · осталось '+tickets:(available?'Открыть за ':'Не хватает средств · цена ')+liveMoney(fee)):free?(available?'🎁 Открыть бесплатно':'🔒 Лимит исчерпан до завтра'):'Кейс недоступен';
     body.innerHTML=(typeof batchOptions31==="function"?batchOptions31(s,t):"")+freeInfo+(event?'<div class="ops-card"><b>Временная коллекция</b><p class="tool-intro">До '+nftEsc(new Date(event.end*1000).toLocaleString('ru-RU'))+'</p></div>':'')
-        +'<div id="live-roll" class="'+(t==='phantom'?'ph-night':seriesLook[t]?'set-roll':'')+'"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(i.fixed_chance?'ph-jackpot':free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+(i.fixed_chance?'<small class="ph-badge">СЕКРЕТНЫЙ</small>':'')+wi(i)+nftEsc(fee&&i.collection?i.collection+' · '+i.name:i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">'+(pool.some(i=>i.fixed_chance)?'Цена фиксирована. Шанс секретной модели всегда 0,05%, даже с удачей.':'Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.')+''+(free?' В бесплатном кейсе до 20 млрд; конь — ровно 5 трлн.':'')+'</p>';
+        +'<div id="live-roll" class="'+(t==='phantom'?'ph-night':seriesLook[t]?'set-roll':'')+'"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(i.fixed_chance?'ph-jackpot':free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+(i.fixed_chance?'<small class="ph-badge">СЕКРЕТНЫЙ</small>':'')+wi(i)+nftEsc(fee&&i.collection?i.collection+' · '+i.name:i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">'+(pool.some(i=>i.fixed_chance)?'Цена фиксирована. Шанс секретной модели всегда 0,05%, даже с удачей.':'Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.')+''+(free?' В бесплатном кейсе до 20 000 ¢, чёрный конь — ровно 5 млн ¢.':'')+'</p>';
 }
 
 async function winterOpen(t){if(winterBusy)return;winterBusy=true;try{let j=await winterRequest({op:'open',tier:t});if(j.winner){let pool=winterState.catalog[t],win=pool.find(i=>i.name===j.winner[1]),arr=Array.from({length:30},()=>pool[Math.floor(Math.random()*pool.length)]);arr[25]=win;let tr=we('winter-track');tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+i.name+'</div>').join('');tr.querySelectorAll('img').forEach(i=>i.loading='eager');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let target=tr.children[25];tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-we('winter-spin').clientWidth/2))+'px)';await new Promise(r=>setTimeout(r,4200))}nftNotice(j.result);appToast(j.result);syncCollectibleBalances(j.state);winterCase(t)}catch(e){nftNotice(e.message,true);appToast(e.message,true)}finally{winterBusy=false;winterCase(t)}}
@@ -3515,7 +3515,7 @@ function nftItemRender(){
     we('winter-body').innerHTML='<button class="nft-secondary" onclick="nftGo(\'items\')">← Мои NFT</button><div class="nft-feature nft-detail">'+nftRarity(i)+nftVisual(i)+'<h2>'+nftEsc(i.name)+' #'+i.serial+'</h2>'+nftTraits(i)+'<div class="nft-muted">ЦЕНА ПО КАТАЛОГУ</div><strong>'+wm(i.price)+'</strong></div>'
       +(!i.market_price?'<button class="nft-favorite" onclick="nftAction({op:\'protect\',id:'+i.id+',locked:'+(!i.locked)+'})">'+(i.locked?'🔓 Снять защиту':'🔒 Защитить NFT')+'</button>':'')
       +(i.locked?'<p class="nft-help">Защищено от продажи, подарка и апгрейда.</p>':i.market_price?'<section class="nft-album-card"><div class="nft-muted">ВЫСТАВЛЕН НА РЫНКЕ</div><h3>'+wm(i.market_price)+'</h3><button onclick="nftAction({op:\'unlist\',id:'+i.id+'})">Снять с рынка</button></section>'
-      :'<section class="nft-album-card"><h3>Выставить на рынок</h3><label for="nft-price-input" class="nft-muted">Цена в игровой валюте ¢</label><input id="nft-price-input" inputmode="text" maxlength="32" placeholder="Например, 1ккк" value="'+i.price+'"><p class="nft-help">После сделки вы получите цену за вычетом 5% комиссии.</p><button onclick="nftList('+i.id+')">Выставить NFT</button><button class="nft-secondary" onclick="nftSellDirect('+i.id+')">Продать боту за '+wm(i.price)+'</button></section>')
+      :'<section class="nft-album-card"><h3>Выставить на рынок</h3><label for="nft-price-input" class="nft-muted">Цена в игровой валюте ¢</label><input id="nft-price-input" inputmode="text" maxlength="32" placeholder="Например, 1кк" value="'+i.price+'"><p class="nft-help">После сделки вы получите цену за вычетом 5% комиссии.</p><button onclick="nftList('+i.id+')">Выставить NFT</button><button class="nft-secondary" onclick="nftSellDirect('+i.id+')">Продать боту за '+wm(i.price)+'</button></section>')
       +'<button class="nft-favorite" onclick="nftAction({op:\'favorite\',id:'+(favorite?0:i.id)+'})">'+(favorite?'⭐ Убрать из профиля':'☆ Сделать любимым NFT')+'</button>';
 }
 function nftList(id){
@@ -4278,7 +4278,7 @@ function editCase(tier){
     if(adminBusy||!webIsAdmin||!caseAdminData)return;
     const c=caseAdminData.cases.find(x=>x.tier===tier),now=Math.floor(Date.now()/1000);
     if(tier!=='new'&&!c)return;
-    caseDraft=tier==='new'?{tier,label:'',start:now+300,end:now+86400,xp:700,retired:[],items:[{name:'',price:'1000000000',weight:1}]}:{...c,label:c.label.replace(/^🎟 /,''),items:c.items.map(i=>({...i,price:String(i.price)})),retired:(c.retired||[]).map(i=>({...i,price:String(i.price)}))};
+    caseDraft=tier==='new'?{tier,label:'',start:now+300,end:now+86400,xp:700,retired:[],items:[{name:'',price:'1000000',weight:1}]}:{...c,label:c.label.replace(/^🎟 /,''),items:c.items.map(i=>({...i,price:String(i.price)})),retired:(c.retired||[]).map(i=>({...i,price:String(i.price)}))};
     renderCaseDraft();
 }
 function renderCaseDraft(){
@@ -4298,7 +4298,7 @@ function updateCaseChances(){
 }
 function addCaseItem(){
     if(!caseDraft||caseDraft.items.length>=20)return;
-    caseDraft.items.push({name:'',price:'1000000000',weight:1});renderCaseDraft()
+    caseDraft.items.push({name:'',price:'1000000',weight:1});renderCaseDraft()
 }
 function removeCaseItem(n){
     if(!caseDraft||caseDraft.items.length<=1){appToast('В кейсе должен остаться хотя бы один NFT',true);return}
@@ -4504,7 +4504,7 @@ async function rollDigits31(box,n){
   await pause31(52);
  }
 }
-const idRates31={rare:['Редкий',7,5e9],epic:['Эпический',6,5e10],legendary:['Легендарный',5,5e11]};
+const idRates31={rare:['Редкий',7,5e6],epic:['Эпический',6,5e7],legendary:['Легендарный',5,5e8]};
 function renderID31(){
  const p=winterState.profile;
  we('winter-body').innerHTML='<div class="glass31"><small>FLIPE ID</small><div id="idDigits31">'+digits31(p.game_id)+'</div><small>Telegram ID · '+nftEsc(String(p.telegram_id))+'</small><p>Новый номер заменит текущий. Возврат старого номера недоступен.</p>'+
@@ -4532,7 +4532,7 @@ async function code31(){
 }
 function extras31(){
  const tasks=winterState.workshop?.bonus||[];
- return tasks.length?'<section class="glass31"><small>ПОСЛЕ ФИНИША · КАЖДЫЙ ДЕНЬ</small>'+tasks.map(q=>'<p>Открыть кейсы · '+Math.min(q.progress,q.n)+' / '+q.n+'</p>'+nftProgress(Math.min(q.progress,q.n),q.n)+'<button '+(q.done||q.progress<q.n?'disabled':'')+' onclick="nftAction({op:\'bonus\',kind:\''+q.id+'\'})">'+(q.done?'✓ Получено':'Забрать '+q.amount/1e6+' млн ¢')+'</button>').join('')+'</section>':''
+ return tasks.length?'<section class="glass31"><small>ПОСЛЕ ФИНИША · КАЖДЫЙ ДЕНЬ</small>'+tasks.map(q=>'<p>Открыть кейсы · '+Math.min(q.progress,q.n)+' / '+q.n+'</p>'+nftProgress(Math.min(q.progress,q.n),q.n)+'<button '+(q.done||q.progress<q.n?'disabled':'')+' onclick="nftAction({op:\'bonus\',kind:\''+q.id+'\'})">'+(q.done?'✓ Получено':'Забрать '+wm(q.amount))+'</button>').join('')+'</section>':''
 }
 function batchQuote31(s,t,n){
  const fee=s.cash_costs?.[t]||0,stock=Number(s.keys[t]||0),tickets=fee?Math.min(stock,n):0,cost=fee*(n-tickets);
@@ -4668,7 +4668,7 @@ function finale31(items){
  timer=setTimeout(show,4180);
 }
 
-let lab31=null, wallet31=100e12, stash31=[], simTier31='', simX31=1;
+let lab31=null, wallet31=100e6, stash31=[], simTier31='', simX31=1;
 async function loadLab31(data={}){
  if(!webIsAdmin||adminBusy)return;
  const epoch=adminPanelEpoch,writing=!!data.task;
@@ -4768,7 +4768,7 @@ function sample31(pool,n){
 }
 function simView31(){
  const fee=lab31.costs[simTier31]||0;
- we('sim31').innerHTML=`<div class="choices31">${[1,2,4].map(x=>'<button aria-pressed="'+(simX31===x)+'" onclick="simX31='+x+';simView31()" '+(simTier31==='final'?'disabled':'')+'>×'+x+'</button>').join('')}</div><button onclick="simulate31()">100 000 открытий</button><div id="report31"></div><hr><small>ТЕСТОВЫЙ КОШЕЛЁК</small><p>${amount31(wallet31)} · ${stash31.length} NFT</p><button onclick="drawTest31()">Открыть · ${fee?amount31(fee):'бесплатно'}</button><button onclick="sellTest31()" ${stash31.length?'':'disabled'}>Продать тестовые NFT</button><button onclick="wallet31=100e12;stash31=[];simView31()">Сбросить тест</button><p>${stash31.length?nftEsc(stash31.at(-1).name)+' · '+amount31(stash31.at(-1).price):''}</p>`;
+ we('sim31').innerHTML=`<div class="choices31">${[1,2,4].map(x=>'<button aria-pressed="'+(simX31===x)+'" onclick="simX31='+x+';simView31()" '+(simTier31==='final'?'disabled':'')+'>×'+x+'</button>').join('')}</div><button onclick="simulate31()">100 000 открытий</button><div id="report31"></div><hr><small>ТЕСТОВЫЙ КОШЕЛЁК</small><p>${amount31(wallet31)} · ${stash31.length} NFT</p><button onclick="drawTest31()">Открыть · ${fee?amount31(fee):'бесплатно'}</button><button onclick="sellTest31()" ${stash31.length?'':'disabled'}>Продать тестовые NFT</button><button onclick="wallet31=100e6;stash31=[];simView31()">Сбросить тест</button><p>${stash31.length?nftEsc(stash31.at(-1).name)+' · '+amount31(stash31.at(-1).price):''}</p>`;
 }
 function drawTest31(){
  const fee=lab31.costs[simTier31]||0;if(wallet31<fee)return appToast('Тестовый баланс исчерпан');

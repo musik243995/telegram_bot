@@ -5,8 +5,8 @@ from cosmetic_style import BACKGROUNDS, collectible_traits
 TIER = "dailyfree"
 LIMIT = 10
 JACKPOT_SLUG = "dailyblackhorse"
-JACKPOT_PRICE = 5_000_000_000_000
-NORMAL_MAX = 20_000_000_000
+JACKPOT_PRICE = 5_000_000
+NORMAL_MAX = 20_000
 MAX_PRICE = 10**15
 # Only one row per player; UTC day is determined by the DB, not user/device.
 SCHEMA = """CREATE TABLE IF NOT EXISTS fp_free_case_quota(
