@@ -5658,27 +5658,37 @@ async def main():
         for attempt in range(5):
             try:
                 await asyncio.wait_for(bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🎰 Кейсы",web_app=WebAppInfo(url=web_app_url))),timeout=8)
-                logging.warning("Telegram Web App menu updated")
+                current=await asyncio.wait_for(bot.get_chat_menu_button(),timeout=8)
+                if getattr(getattr(current,"web_app",None),"url",None)!=web_app_url:
+                    await asyncio.sleep(2**attempt)
+                    continue
+                print("Telegram Web App menu verified",flush=True)
                 return
             except (TelegramNetworkError, asyncio.TimeoutError):
                 await asyncio.sleep(2 ** attempt)
             except TelegramAPIError:
                 break
-        logging.warning("Could not update menu button")
+        logging.error("Could not verify menu button")
+
+    async def delayed(seconds,worker,*args):
+        # Leave database slots for players while the service warms up.
+        await asyncio.sleep(seconds)
+        await worker(*args)
+
     await asyncio.gather(
         menu_update(),
         tg.delivery(get_db,bot),
         auctions.monitor(get_db,winter_router.winter_run_db),
-        auctions.announce(get_db,winter_router.winter_run_db,bot,winter_router.case_art),
-        control.monitor(get_db,operations,ADMIN_IDS),
+        delayed(2,auctions.announce,get_db,winter_router.winter_run_db,bot,winter_router.case_art),
+        delayed(4,control.monitor,get_db,operations,ADMIN_IDS),
         dp.start_polling(bot, tasks_concurrency_limit=96),
         company_accrual_loop(),
-        dashboard_sample_loop(),
-        community_delivery_loop(),
-        rarity_snapshot_loop(),
-        operations_loop(),
+        delayed(10,dashboard_sample_loop),
+        delayed(8,community_delivery_loop),
+        delayed(12,rarity_snapshot_loop),
+        delayed(6,operations_loop),
         operational_alert_loop(),
-        database_health_loop()
+        delayed(14,database_health_loop)
     )
 
 if __name__ == "__main__":
