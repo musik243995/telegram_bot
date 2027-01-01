@@ -194,7 +194,12 @@ async def run():
     replies = []
     acks = []
 
+    personal_menus=[]
     async def fake(make_request, bot, method):
+        from aiogram.methods import SetChatMenuButton
+        if isinstance(method,SetChatMenuButton):
+            personal_menus.append(method)
+            return True
         if isinstance(method, AnswerCallbackQuery):
             acks.append(method.callback_query_id)
             return True
@@ -261,6 +266,10 @@ async def run():
         if expect:
             assert expect in (replies[-1].text or replies[-1].caption), key
 
+    await dispatch("/webapp","Web App")
+    assert personal_menus[-1].chat_id==1
+    assert personal_menus[-1].menu_button.web_app.url==replies[-1].reply_markup.inline_keyboard[0][0].web_app.url
+    print("WEBAPP LAUNCH PASS")
     promo=Update(update_id=751998,message=Message(message_id=751998,chat=chat,from_user=user,
         text="промо RE-PLAY 2ккк 4",date=int(time.time())))
     await dp.feed_update(b,promo)

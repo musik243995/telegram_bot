@@ -330,6 +330,7 @@ def report_button_error(op,exc):
 class InputGate:
     def __init__(self):
         self.busy = set()
+        self.busy_notice = {}
         self.recent = {}
         self.groups = {}
         self.acks = set()
@@ -404,6 +405,7 @@ class InputGate:
         now = time.monotonic()
         uid = u.id
         if now - self.last_clean > 60:
+            self.busy_notice = {k:v for k,v in self.busy_notice.items() if now-v<60}
             self.recent = {k: v for k, v in self.recent.items() if now - v[0] < 60}
             self.groups = {k: v for k, v in self.groups.items() if now - v[1] < 86400}
             self.last_clean = now
@@ -438,14 +440,15 @@ class InputGate:
                 return await handler(event, data)
         at, prev, burst = self.recent.get(uid, (-10, None, 0))
         burst = burst + 1 if now - at < 0.25 else 1
-        if uid in self.busy or (now - at < (0.4 if key == prev else 0.09)) or burst > 6:
+        if uid in self.busy or (now - at < (0.4 if key == prev else (0.09 if q else 0))) or burst > 6:
             if q:
                 print("button",op,"busy" if uid in self.busy else "rapid",flush=True)
                 try:
                     await event.answer("Подождите завершения действия.")
                 finally:
                     self.acks.discard(event.id)
-            elif uid in self.busy and msg.chat.type == "private" and now - at > 1:
+            elif uid in self.busy and msg.chat.type == "private" and now - self.busy_notice.get(uid,-10) > 2:
+                self.busy_notice[uid]=now
                 await msg.answer("Предыдущее действие ещё выполняется.")
             return
         self.recent[uid] = (now, key, burst)

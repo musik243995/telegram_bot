@@ -897,6 +897,25 @@ async def send_result_media(message: Message, is_win: bool, text: str):
 def parse_sum(text_val):
     return parse_amount(text_val)
 
+def web_menu():
+    from aiogram.types import MenuButtonWebApp, WebAppInfo
+    return MenuButtonWebApp(text="🎰 Кейсы",web_app=WebAppInfo(url=f"{WEB_ORIGIN}/?v={int(time.time())}"))
+
+
+@dp.message(Command("webapp"),F.chat.type=="private")
+async def launch_webapp(message: Message,state:FSMContext):
+    if not await check_ban_and_register(message):return
+    await state.clear()
+    menu=web_menu()
+    keyboard=InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Открыть Flipe",web_app=menu.web_app)]])
+    await message.answer("💎 FLIPE • Web App",reply_markup=keyboard)
+    try:
+        await asyncio.wait_for(bot.set_chat_menu_button(chat_id=message.chat.id,menu_button=menu),timeout=5)
+    except (TelegramAPIError,TimeoutError) as exc:
+        tg.report_button_error("personal_menu",exc)
+
+
 @router.message(Command("myid"))
 async def show_my_id(message: Message, state: FSMContext):
     await state.clear()
@@ -5651,23 +5670,21 @@ async def main():
     db_ready.set()
     logging.getLogger("aiogram.dispatcher").setLevel(logging.INFO)
     print("Flipe database and Telegram ready", flush=True)
-    from aiogram.types import MenuButtonWebApp, WebAppInfo
-    # Меняем версию URL, чтобы Telegram принудительно перекачивал WebApp при деплое
-    web_app_url = WEB_ORIGIN + "/?v=" + str(int(time.time()))
     async def menu_update():
-        for attempt in range(5):
+        menu=web_menu()
+        for attempt in range(3):
             try:
-                await asyncio.wait_for(bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🎰 Кейсы",web_app=WebAppInfo(url=web_app_url))),timeout=8)
+                accepted=await asyncio.wait_for(bot.set_chat_menu_button(menu_button=menu),timeout=8)
+                if accepted:print("Telegram accepted Web App menu update",flush=True)
                 current=await asyncio.wait_for(bot.get_chat_menu_button(),timeout=8)
-                if getattr(getattr(current,"web_app",None),"url",None)!=web_app_url:
-                    await asyncio.sleep(2**attempt)
-                    continue
-                print("Telegram Web App menu verified",flush=True)
-                return
-            except (TelegramNetworkError, asyncio.TimeoutError):
-                await asyncio.sleep(2 ** attempt)
-            except TelegramAPIError:
-                break
+                url=getattr(getattr(current,"web_app",None),"url","")
+                if url.split("?",1)[0].rstrip("/")==WEB_ORIGIN:
+                    print("Telegram Web App menu verified",flush=True)
+                    return
+                print("Telegram menu mismatch",type(current).__name__,flush=True)
+            except (TelegramAPIError,TimeoutError) as exc:
+                tg.report_button_error("menu_setup",exc)
+            if attempt<2:await asyncio.sleep(2**attempt)
         logging.error("Could not verify menu button")
 
     async def delayed(seconds,worker,*args):
