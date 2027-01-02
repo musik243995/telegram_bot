@@ -475,7 +475,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         text=f"🎁 БЕСПЛАТНЫЙ КЕЙС\n\nСегодня доступно: {left}/{quota['limit']}\nНовый лимит в 00:00 UTC.\n\n"
         total=sum(i["weight"] for i in pool)
         text+="\n".join(f"{i['name']} — {money(i['price'])} ¢ • {100*i['weight']/total:g}%" for i in pool)
-        text+="\n\nЦены базовые. Редкие фоны и номера повышают цену обычных NFT до 20 000 ¢."
+        text+=f"\n\nЦены базовые. Редкие фоны и номера повышают цену обычных NFT до {money(dc.NORMAL_MAX)} ¢."
         rows=[[(f"🎁 Открыть бесплатно • {left}/10","fp:open:"+dc.TIER)]] if left else [[("🔒 До следующего дня","fp:info")]]
         rows.append([("← К кейсам","fp:cases")])
         await market_replace(m,html_escape(text),rows,edit)
@@ -1073,7 +1073,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             elif op in ("item","sell"):
                 i=int(a[2])
                 if op=="sell":
-                    c.execute("UPDATE fp_chat_items SET sold=TRUE WHERE id=%s AND uid=%s AND NOT sold AND NOT locked AND market_price IS NULL RETURNING price",(i,u))
+                    c.execute("UPDATE fp_chat_items SET sold=TRUE WHERE id=%s AND uid=%s AND NOT sold AND NOT locked AND market_price IS NULL AND price BETWEEN 1 AND %s RETURNING price",(i,u,dc.MAX_PRICE))
                     row=c.fetchone()
                     if row:
                         c.execute("UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s",(row[0],u))

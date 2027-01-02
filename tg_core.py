@@ -15,6 +15,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from admin_operations import restricted_transfer
 from collectibles import MAX_BALANCE
+from economy_limits import MAX_PAYOUT
 from game_dashboard import operation_context, record_transfer
 
 SCHEMA = """
@@ -514,7 +515,13 @@ async def startup(fn):
             delay = min(30, delay * 2)
 
 
+def retired_promo(c, code):
+    c.execute("SELECT 1 FROM app_settings WHERE key=%s", ("retired_promo:" + code.strip().upper(),))
+    return c.fetchone() is not None
+
+
 def drop_create(db, uid, chat, mid, count, per):
+    if not 0 < per <= MAX_PAYOUT: return None
     with transaction(db) as c:
         if not once(c, uid, f"drop:{chat}:{mid}"):
             return None
@@ -577,9 +584,9 @@ CREATE INDEX IF NOT EXISTS tg_holds_time ON tg_holds(started);
 def wager_error(balance, amount, multiplier):
     if type(amount) is not int or amount<1 or amount>balance:
         return "Неверная ставка или недостаточно средств."
-    limit=min(balance,(MAX_BALANCE-balance)//(multiplier-1))
+    limit=min(balance,MAX_PAYOUT//multiplier,(MAX_BALANCE-balance)//(multiplier-1))
     if amount>limit:
-        return f"Выигрыш не поместится на баланс. Максимальная ставка · {fmt(limit)} ¢."
+        return f"Лимит выплаты — 1 млрд ¢ с учётом ставки и свободного места на балансе. Максимальная ставка · {fmt(limit)} ¢."
     return None
 
 
@@ -624,6 +631,8 @@ def finish_hold(c, uid, ref, multiplier):
         return None
     amount = row[0]
     credit = amount if multiplier is None else amount * multiplier
+    if multiplier is not None and credit > MAX_PAYOUT:
+        raise ValueError("Превышен лимит выигрыша")
     c.execute(
         "UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s AND coalesce(balance,0)<=%s RETURNING balance",
         (credit,uid,MAX_BALANCE-credit),

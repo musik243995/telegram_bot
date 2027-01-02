@@ -526,24 +526,12 @@
 .splash-caption{color:#a098bd;font-size:12px;margin:10px 0 0}
 .key{position:absolute;z-index:5;left:50%;top:50%;width:35px;height:54px;transform-origin:50% 50%;filter:drop-shadow(0 0 10px var(--k));pointer-events:none}
 @keyframes key-shimmer{0%,100%{transform:rotate(-25deg) rotateY(-28deg) scale(1.7);filter:drop-shadow(0 0 5px var(--k)) brightness(.95)}45%{transform:rotate(-25deg) rotateY(26deg) scale(1.7) translateY(-2px);filter:drop-shadow(0 0 10px var(--k)) brightness(1.35)}}
-.vault{position:relative;isolation:isolate;width:100%;max-width:320px;align-self:center;aspect-ratio:1.25;flex:none;pointer-events:none;user-select:none}
+.vault{position:relative;isolation:isolate;width:100%;max-width:320px;align-self:center;aspect-ratio:1.06;flex:none;pointer-events:none;user-select:none}
 .vault:before,.vault:after{content:"";position:absolute;pointer-events:none}
 .vault:before{inset:9% 1% 0;background:radial-gradient(ellipse,color-mix(in srgb,var(--tone) 57%,transparent),transparent 70%)}
 .vault:after{inset:78% 6% -3%;background:radial-gradient(ellipse,#020813bd 0%,transparent 69%);z-index:-1;transform:rotate(5deg)}
 .vault-scene{position:absolute;inset:0;transition:transform .36s cubic-bezier(.2,.7,.25,1);transform-origin:50% 80%}
 .vault-scene>img{position:absolute;inset:0;width:100%;height:100%;display:block}
-.vault-scene .shell-back{filter:brightness(.82) saturate(1.16)}
-.vault-scene .shell-front{clip-path:polygon(0 56%,12% 56%,74% 65.5%,88% 48.5%,100% 48.5%,100% 100%,0 100%);z-index:3}
-.vault-light{position:absolute;inset:13% 9% 23%;background:radial-gradient(ellipse at 48% 65%,#fff,var(--tone) 34%,transparent 71%);opacity:.91}
-.vault-loot{position:absolute;inset:0;clip-path:polygon(7% 0,94% 0,84% 50%,71% 76%,16% 71%);z-index:2}
-.vault-slot{position:absolute;width:35%;aspect-ratio:1;top:25%;left:10%;transform:rotate(-17deg)}
-.vault-slot.slot-2{left:54%;top:23%;transform:rotate(17deg)}
-.vault-slot.slot-1{width:43%;top:9%;left:27%;z-index:1;transform:rotate(3deg)}
-.vault-slot img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 3px 3px #06051599);animation:vault-hover 4s ease-in-out infinite alternate}
-.slot-1 img{animation-delay:-2.4s}
-.slot-2 img{animation-delay:-1.5s}
-@keyframes vault-hover{from{transform:translateY(2%)}to{transform:translateY(-5%)}}
-.vault-sparks i{position:absolute;z-index:4;top:20%;left:10%;width:5%;aspect-ratio:1;background:#fff;clip-path:polygon(50% 0,60% 39%,100% 50%,60% 61%,50% 100%,40% 61%,0 50%,40% 39%);animation:vault-flare 2.7s ease-in-out infinite}
 @keyframes vault-flare{0%,100%{transform:scale(.35);opacity:.25}50%{transform:scale(1.08);opacity:1}}
 .vault-card:active .vault-scene{transform:scale(.96)}
 .jewel-key{width:18px;height:28px;display:inline-block;vertical-align:middle;object-fit:contain;transform:rotate(31deg);filter:drop-shadow(0 2px 4px #0006)}
@@ -561,28 +549,16 @@
 .season-art span:last-child{left:87%;top:31%;font-size:19px;animation-delay:-1.2s}
 .profile-keys .jewel-key,.animated-key-card .jewel-key{width:23px;height:36px}
 .season-art span{animation:none}
-.vault{perspective:600px}
-.vault-scene{animation:float9 4.7s ease-in-out infinite alternate}
-.vault-light{animation:pulse9 2.4s infinite alternate}
-.vault-sparks i{animation:rise9 3s ease-out infinite}
 @keyframes float9{from{transform:rotateY(-6deg) rotateX(3deg)}to{transform:translateY(-4%) rotateY(6deg) rotateX(-3deg)}}
-.vault-light,.vault-sparks i{animation:none!important}</style><style>.set-case .vault-loot{clip-path:polygon(7% 0,95% 0,91% 50%,74% 70%,10% 59%)}
-.set-case .slot-1{top:0;width:47%;left:26%}
-.set-case .slot-0{top:17%}
-.set-case .slot-2{top:13%}
-#live-roll.set-roll #winter-spin{border-color:var(--set-tone);background:radial-gradient(ellipse at bottom,color-mix(in srgb,var(--set-tone) 26%,#131629),#0a1020)}
+.vault-scene{inset:2% 1%}
+.vault-scene>img{object-fit:fill;filter:drop-shadow(0 7px 5px #0e174633)}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.vault-card:hover .vault-scene{transform:translateY(-3%)}}
+</style><style>#live-roll.set-roll #winter-spin{border-color:var(--set-tone);background:radial-gradient(ellipse at bottom,color-mix(in srgb,var(--set-tone) 26%,#131629),#0a1020)}
 #winter-panel #live-roll.set-roll #open29{background:var(--set-tone);color:#11162b}
 @media(prefers-reduced-motion:no-preference){
 .set-roll .ph-running:before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(110deg,transparent 36%,var(--set-tone) 50%,transparent 64%);animation:caseflash 1s ease-out both}
 @keyframes caseflash{from{transform:translateX(-100%);opacity:.8}to{transform:translateX(100%);opacity:0}}
 }
-.ph-shell{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.ph-front{z-index:3}
-.ph-eyes{filter:drop-shadow(0 0 4px #43ffef)}
-[data-tier="phantom"] .vault-loot{clip-path:polygon(7% 0,95% 0,91% 50%,74% 70%,10% 59%)}
-[data-tier="phantom"] .slot-1{top:1%;width:47%;left:26%}
-[data-tier="phantom"] .slot-0{top:18%}
-[data-tier="phantom"] .slot-2{top:15%}
 #live-roll.ph-night #winter-spin{background:radial-gradient(ellipse at 50% 115%,#7544c9,#160e30 75%);border-color:#b182ff}
 #winter-panel .ph-night #open29{background:linear-gradient(115deg,#7440cf,#592ab4);color:white;box-shadow:inset 0 1px #dabaff,0 5px 20px #742ac84a}
 .ph-jackpot{background:radial-gradient(ellipse,#633294,#201539)!important;box-shadow:inset 0 0 0 1px #bc9afe}
@@ -626,13 +602,11 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
     <header>
         <div class="app-header-title"><button id="live-brand" aria-label="Повторить заставку" onclick="replayFlipe()"><span class="f-mark">F</span>lipe</button> <button class="nft-bell" aria-label="Глобальный поиск" onclick="nftOpen('search')"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg></button> <button id="nft-bell" class="nft-bell" aria-label="Уведомления" onclick="nftOpen('notifications')"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 17Q6 16 6 10A6 6 0 0 1 18 10Q18 16 20 17ZM10 21H14"/></svg><span id="nft-bell-count" hidden></span></button><button class="nft-bell ice-only" aria-label="Настроить главную" onclick="nftOpen('home')"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0"/></svg></button></div>
         <div class="balance-box">
-            <small class="ice-only">Мой баланс</small>
-            <img class="ice-only" alt="" src="/winter-image/seriesiceking9">
             <button class="ice-only" id="ice-amount" aria-pressed="false" aria-label="Показать точный баланс">0 ¢</button>
             <div class="balance" id="user-balance">0 ¢</div>
             <div class="coins-display" id="user-coins">🪙 0 коинов</div>
             <div class="phone-status-header" id="header-phone-status"></div>
-            <button class="ice-only" onclick="nftOpen('balance')">История баланса →</button>
+            <button class="ice-only" onclick="nftOpen('balance')">История →</button>
         </div>
     </header>
 
@@ -642,15 +616,20 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
             <div class="home-heading"><strong>Главная</strong><button onclick="nftOpen('home')" aria-label="Настроить главную">⚙️ Настроить</button></div>
             <div id="live-window" aria-label="Возможные выпадения NFT"><div id="live-belt"></div></div>
             <div id="ice-wallet"></div>
+            <button type="button" id="ice-bonus" class="ice-only" hidden onclick="winterView='cases';winterShow(FREE_CASE_TIER)">
+                <span>Бесплатно</span><b>Кейс дня</b><small id="ice-left"></small><strong id="ice-case-cta">Открыть кейс</strong>
+                <span id="ice-chest" aria-hidden="true"></span>
+            </button>
             <div id="ice-actions" class="ice-only">
-                <button id="ice-bonus" onclick="winterView='cases';winterShow(FREE_CASE_TIER)"><svg viewBox="0 0 24 24"><path d="M4 10v11h16V10M2 7h20v4H2zM12 7v14M12 7C1 7 5-3 12 7C19-3 23 7 12 7"/></svg>Бесплатно</button>
-                <button onclick="nftOpen('daily')"><svg viewBox="0 0 24 24"><path d="M3 5h18v16H3zM3 10h18M7 3v4m10-4v4M8 15l3 3 5-5"/></svg>Календарь</button>
-                <button onclick="nftOpen('market')"><svg viewBox="0 0 24 24"><path d="M4 8h16l1 13H3zM8 10V6a4 4 0 1 1 8 0v4"/></svg>Маркет</button>
-                <button onclick="nftOpen('album')"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>Коллекции</button>
+                <button onclick="nftOpen('pass')"><img alt="" src="/winter-image/ui29-token-pass">Флипи-пасс</button>
+                <button onclick="nftOpen('daily')"><img alt="" src="/winter-image/deskcalendar">Календарь</button>
+                <button onclick="nftOpen('album')"><img alt="" src="/winter-image/iongem">Коллекции</button>
+                <button onclick="communityMode='rank';nftOpen('community')"><img alt="" src="/winter-image/wintercup">Рейтинг</button>
             </div>
-<div id="home-blocks" class="home-blocks ice-standard">
+            <div id="home-blocks" class="home-blocks ice-standard">
                 <button id="home-pass" class="winter-main-pass home-full season-card" onclick="nftOpen('pass')">❄️ ФЛИПИ-ПАСС <small>100 уровней · открытия · награды</small></button>
                 <section id="home-cases" class="home-full"><h3>Кейсы<button class="ice-only" id="ice-all" onclick="nftOpen('cases')">Все кейсы →</button></h3><div class="cases-grid" id="cases-grid"></div></section>
+                <section id="ice-items" hidden class="ice-only home-full"><h3>Мои NFT<button id="ice-count" onclick="nftOpen('items')">Все</button></h3><div id="ice-owned"></div></section>
                 <button id="home-calendar" class="home-shortcut" onclick="nftOpen('daily')">📅 Календарь</button>
                 <button id="home-market" class="home-shortcut" onclick="nftOpen('market')">💎 NFT-маркет</button>
                 <button id="home-collections" class="home-shortcut" onclick="nftOpen('album')">📚 Коллекции</button>
@@ -3073,12 +3052,12 @@ function winterCase(t){
         return;
     }
     const total=pool.reduce((sum,i)=>sum+Number(i.weight),0);
-    if(seriesLook[t])body.style.setProperty('--set-tone',seriesLook[t][0]);
+    if(seriesLook[t])body.style.setProperty('--set-tone',seriesLook[t]);
     const free=t===FREE_CASE_TIER,quota=s.free_case||{remaining:0,limit:10},fee=s.cash_costs?.[t],tickets=fee?Number(s.keys[t]||0):0,available=free?quota.remaining>0:fee?tickets>0||Number(s.profile.balance)>=fee:!!s.keys[t];
     const freeInfo=free?'<section class="free-case-summary"><span>Ежедневный бесплатный кейс</span><strong>'+quota.remaining+' / '+quota.limit+'</strong>'+nftProgress(quota.remaining,quota.limit)+'<small>Обновление в 00:00 UTC</small></section>':'';
     const buttonLabel=fee?(tickets?'Открыть бесплатно · осталось '+tickets:(available?'Открыть за ':'Не хватает средств · цена ')+liveMoney(fee)):free?(available?'🎁 Открыть бесплатно':'🔒 Лимит исчерпан до завтра'):'Кейс недоступен';
     body.innerHTML=(typeof batchOptions31==="function"?batchOptions31(s,t):"")+freeInfo+(event?'<div class="ops-card"><b>Временная коллекция</b><p class="tool-intro">До '+nftEsc(new Date(event.end*1000).toLocaleString('ru-RU'))+'</p></div>':'')
-        +'<div id="live-roll" class="'+(t==='phantom'?'ph-night':seriesLook[t]?'set-roll':'')+'"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(i.fixed_chance?'ph-jackpot':free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+(i.fixed_chance?'<small class="ph-badge">СЕКРЕТНЫЙ</small>':'')+wi(i)+nftEsc(fee&&i.collection?i.collection+' · '+i.name:i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">'+(pool.some(i=>i.fixed_chance)?'Цена фиксирована. Шанс секретной модели всегда 0,05%, даже с удачей.':'Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.')+''+(free?' В бесплатном кейсе до 20 000 ¢, чёрный конь — ровно 5 млн ¢.':'')+'</p>';
+        +'<div id="live-roll" class="'+(t==='phantom'?'ph-night':seriesLook[t]?'set-roll':'')+'"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(i.fixed_chance?'ph-jackpot':free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+(i.fixed_chance?'<small class="ph-badge">СЕКРЕТНЫЙ</small>':'')+wi(i)+nftEsc(fee&&i.collection?i.collection+' · '+i.name:i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">'+(pool.some(i=>i.fixed_chance)?'Цена фиксирована. Шанс секретной модели всегда 0,05%, даже с удачей.':'Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.')+''+(free?' В бесплатном кейсе до 200 000 ¢, чёрный конь — ровно 5 млн ¢.':'')+'</p>';
 }
 
 async function winterOpen(t){if(winterBusy)return;winterBusy=true;try{let j=await winterRequest({op:'open',tier:t});if(j.winner){let pool=winterState.catalog[t],win=pool.find(i=>i.name===j.winner[1]),arr=Array.from({length:30},()=>pool[Math.floor(Math.random()*pool.length)]);arr[25]=win;let tr=we('winter-track');tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+i.name+'</div>').join('');tr.querySelectorAll('img').forEach(i=>i.loading='eager');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let target=tr.children[25];tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-we('winter-spin').clientWidth/2))+'px)';await new Promise(r=>setTimeout(r,4200))}nftNotice(j.result);appToast(j.result);syncCollectibleBalances(j.state);winterCase(t)}catch(e){nftNotice(e.message,true);appToast(e.message,true)}finally{winterBusy=false;winterCase(t)}}
@@ -3212,7 +3191,8 @@ let nftRead=null, nftRevision=0, nftCache=null, nftStyleMode="theme";
 const nftEsc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nftNumber=value=>Number(value||0).toLocaleString('ru-RU');
 const nftHeader=()=>({'Content-Type':'application/json','X-Init-Data':window.Telegram.WebApp.initData});
-const nftArtwork=i=>'<img class="winter-cutout nft-art" loading="lazy" decoding="async" alt="'+nftEsc(i.name)+'" src="/winter-image/'+encodeURIComponent(i.slug)+'?v=20261219c">';
+const nftImageUrl=i=>'/winter-image/'+encodeURIComponent(i.slug)+'?v=20261219c';
+const nftArtwork=i=>'<img class="winter-cutout nft-art" loading="lazy" decoding="async" alt="'+nftEsc(i.name)+'" src="'+nftImageUrl(i)+'">';
 const nftHex=(x,fallback)=>/^#[0-9a-f]{6}$/i.test(String(x))?x:fallback;
 function nftVisual(i,compact=false){
     const t=i.traits;if(!t)return nftArtwork(i);
@@ -3618,44 +3598,41 @@ function syncCollectibleBalances(s){
 function liveMoney(n){
  return n>=1e21?(n/1e21).toLocaleString('ru-RU')+' секст ¢':n>=1e18?(n/1e18).toLocaleString('ru-RU')+' квин ¢':n>=1e15?(n/1e15).toLocaleString('ru-RU')+' квд ¢':n>=1e12?(n/1e12).toLocaleString('ru-RU')+' трлн ¢':n>=1e9?(n/1e9).toLocaleString('ru-RU')+' млрд ¢':wm(n)
 }
-function phantomShell(side){
- const rear=side==='back';
- return '<svg aria-hidden="true" class="ph-shell ph-'+side+'" viewBox="0 0 200 160">'+(rear?
- '<path fill="#160b32" stroke="#c799ff" stroke-width="3" d="M14 79L23 35 39 23 155 30 179 43 190 81 150 112Z"/><path fill="#5d32a5" stroke="#9871ec" stroke-width="3" d="M20 78L31 36 153 43 162 89Z"/><path fill="#271249" d="M28 78L37 44 147 50 155 90Z"/><path fill="#cba6ff" d="M8 87L44 65 193 75 153 109Z"/><path fill="#8d45f9" d="M17 86L49 70 183 77 151 102Z"/>':
- '<path fill="#180b34" stroke="#9c7ada" stroke-width="2" d="M10 87L151 101 192 75 186 124 147 152 19 136Z"/><path fill="#432572" d="M12 89L152 103 146 149 19 135Z"/><path fill="#281444" d="M23 98L140 109 136 139 28 127Z"/><path fill="#130d29" d="M153 110L184 88 181 119 150 142Z"/><path stroke="#9465df" stroke-width="4" fill="none" d="M33 93L39 136M127 101L124 146M171 91L167 135"/><path stroke="#e3bdff" stroke-width="3" fill="none" d="M10 87L151 101 192 75"/><path fill="#ab83ff" d="M10 87L26 89 31 105 14 100ZM135 100L153 101 167 92 165 106 148 117 133 114ZM20 124L35 131 37 138 19 136ZM133 141L149 137 160 131 158 144 147 152 130 149Z"/><path stroke="#e4caff" stroke-width="2" fill="#331259" d="M61 112L61 85 76 96 91 98 106 90 102 118 82 131Z"/><path class="ph-eyes" fill="#75fff3" d="M67 102L80 109 78 114 70 111ZM98 105L85 110 86 115 95 113Z"/>')+'</svg>'
-}
-function seriesShell(side,t){
- const seals={
-  blackedition:'M0 -14L14 0 0 14 -14 0Z M0 -6L-6 0 0 6 6 0Z',
-  rainbow:'M-16 7A16 16 0 0 1 16 7H11A11 11 0 0 0 -11 7ZM-8 7A8 8 0 0 1 8 7H3A3 3 0 0 0 -3 7Z',
-  pepe:'M-14 -2a7 7 0 1 1 13 -4h2a7 7 0 1 1 13 4Q20 12 0 12T-14 -2M-10 -6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M4 -6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M-10 3Q0 8 10 3Q1 14 -10 3',
-  diamond:'M-16 -4L-9 -12H9L16 -4 0 14ZM-10 -3L0 8 10 -3Z',
-  luxury:'M-16 -9L-7 -2 0 -13 7 -2 16 -9 11 7H-11ZM-11 9H11V12H-11Z',
-  devil:'M-16 -15Q-16 0 -6 -6L0 -8 6 -6Q16 0 16 -15Q22 6 0 14Q-22 6 -16 -15M-10 -1L-3 3 -4 6ZM10 -1L3 3 4 6Z',
-  iceking:'M0 -17L4 -5 15 -9 7 0 15 9 4 5 0 17 -4 5 -15 9 -7 0 -15 -9 -4 -5Z'
- };
- const rear=side==='back';
- return '<svg aria-hidden="true" class="ph-shell ph-'+side+'" viewBox="0 0 200 160" style="color:var(--tone)">'+(rear?
- '<path fill="#0c1120" stroke="currentColor" stroke-width="3" d="M14 84L22 35 38 20 155 25 174 34 190 78 150 110Z"/><path fill="currentColor" opacity=".52" d="M22 80L30 38 41 28 149 34 164 80Z"/><path fill="#0a0b19" d="M27 74L35 42 146 47 156 78Z"/><path fill="currentColor" d="M8 86L43 64 192 75 150 107Z"/>':
- '<path fill="#0c0e1c" stroke="currentColor" stroke-width="2" d="M9 85L152 98 191 75 187 125 150 151 15 137Z"/><path fill="currentColor" opacity=".33" d="M9 85L152 98 150 151 15 137Z"/><path fill="#090c17" d="M21 95L144 106 141 141 25 128Z"/><path fill="currentColor" opacity=".19" d="M23 96L145 106 145 111 26 126Z"/><path fill="none" stroke="currentColor" stroke-width="5" d="M36 90L40 138M125 98L123 146M170 90L168 136"/><path fill="none" stroke="white" opacity=".82" stroke-width="2" d="M10 86L152 99 190 76"/><path fill="currentColor" d="M10 86L28 88 26 102 14 101ZM135 98L153 99 166 92 164 106 149 116 134 112ZM14 122L33 131 35 139 14 137ZM136 141L149 138 164 130 164 142 149 152 132 150Z"/><g transform="translate(82 111) rotate(5)"><path fill="#101121" stroke="currentColor" stroke-width="2" d="M-22 -17L0 -24 22 -17 22 9 0 24 -22 9Z"/><path fill="currentColor" fill-rule="evenodd" d="'+seals[t]+'"/></g>')+'</svg>'
-}
 const seriesLook={
- blackedition:['#bdc7da','series',[4,9,7]],rainbow:['#f89beb','series',[0,6,9]],
- pepe:['#78efb2','series',[8,9,0]],diamond:['#81eaff','series',[4,9,8]],
- luxury:['#ffd078','series',[6,9,8]],devil:['#ff6959','series',[7,8,9]],iceking:['#92d7ff','series',[7,9,8]]
+ blackedition:'#bdc7da', rainbow:'#f89beb', pepe:'#78efb2', diamond:'#81eaff',
+ luxury:'#ffd078', devil:'#ff6959', iceking:'#92d7ff'
 };
+function iceMoney(n){
+ return n>=1e6&&n<1e9?(n/1e6).toLocaleString('ru-RU',{maximumFractionDigits:3})+' млн ¢':liveMoney(n)
+}
+const chestTones={...seriesLook, dailyfree:'#5bb6ff',cats:'#ff8fca',peaches:'#ffab7d',dogs:'#ffd369',phantom:'#be8cff'};
+const casePairs={
+ dailyfree:[4,5], cats:[3,5], peaches:[1,6], iceking:[1,9],
+ dogs:[0,3], devil:[7,5], blackedition:[9,4], rainbow:[0,6],
+ luxury:[6,5], pepe:[9,1], phantom:[8,6], diamond:[1,9]
+};
+function previewPair(tier,pool){
+ const chosen=[];
+ for(const item of [...(casePairs[tier]||[]).map(i=>pool[i]),...pool]){
+  if(item?.slug&&!chosen.some(i=>i.slug===item.slug))chosen.push(item);
+  if(chosen.length===2)break;
+ }
+ return chosen;
+}
+function caseLayers(s,t,cover){
+ const pair=previewPair(t,s.catalog[t]||[]);
+ return '<img decoding="async" alt="" src="/winter-image/chest-'+cover+'">'+
+        '<span class="case-pair">'+pair.map(i=>'<img decoding="async" alt="" src="'+nftImageUrl(i)+'">').join('')+'</span>'
+}
 function liveTile(s,t){
- const pool=s.catalog[t],fee=s.cash_costs?.[t],qty=s.keys[t]||0;
- const [tone,shell,picks]=seriesLook[t]||({
-   dailyfree:['#61eab9','dailyfree',[8,6,9]],common:['#b6c9df','common',[1,0,9]],rare:['#62c6ff','rare',[6,9,4]],
-   epic:['#cb9dff','epic',[4,2,9]],legendary:['#ffca6c','legendary',[5,9,7]],secret:['#ff7796','secret',[1,9,8]],winter:['#85edff','winter',[1,7,8]],
-   cats:['#db99ff','epic',[3,8,9]],peaches:['#ffab7d','legendary',[6,1,9]],dogs:['#75dcff','rare',[0,9,5]],phantom:['#c49aff','phantom',[7,9,8]]
- })[t]||['#7ee7ff','winter',[0,1,2]];
- const tag=t===FREE_CASE_TIER?'Бесплатно':fee?liveMoney(fee):'Закрыт';
- const stock=fee?(qty?'Бесплатно ×'+qty:'За баланс'):t===FREE_CASE_TIER?(s.free_case?.remaining||0)+' из 10':'В наличии · '+qty;
+ const fee=s.cash_costs?.[t],qty=s.keys[t]||0;
+ const cover=Object.prototype.hasOwnProperty.call(chestTones,t)?t:'iceking';
+ const tag=t===FREE_CASE_TIER?'Бесплатно':fee?iceMoney(fee):'Закрыт';
+ const stock=fee?(qty?'Бесплатно ×'+qty:'За баланс'):t===FREE_CASE_TIER?(s.free_case?.remaining||0)+' из '+(s.free_case?.limit||10):'В наличии · '+qty;
  const name=String(s.labels[t]||t).replace(/^[^а-яёa-z0-9]+/iu,'').replace(/ кейс$/i,'');
- const art=side=>shell==='series'?seriesShell(side,t):t==='phantom'?phantomShell(side):'<img class="shell-'+side+'" alt="" src="/winter-image/ui29-'+shell+'-'+side+'">';
- return '<button class="live-card vault-card '+(shell==='series'?'set-case':'')+'" data-tier="'+nftEsc(t)+'" style="--tone:'+tone+'"><div class="vault" aria-hidden="true"><div class="vault-scene">'+art('back')+'<div class="vault-light"></div><div class="vault-loot">'+picks.map((at,n)=>'<div class="vault-slot slot-'+n+'">'+wi(pool[at%pool.length])+'</div>').join('')+'</div>'+art('front')+'<div class="vault-sparks"><i></i><i></i><i></i><i></i></div></div></div><b>'+nftEsc(name)+' кейс</b><span><strong>'+tag+'</strong><small>'+stock+'</small></span></button>'
+ return '<button class="live-card vault-card" data-tier="'+nftEsc(t)+'" style="--tone:'+chestTones[cover]+'">'+
+  '<div class="vault" aria-hidden="true"><div class="vault-scene">'+caseLayers(s,t,cover)+'</div></div>'+
+  '<b>'+nftEsc(name)+'<span class="case-suffix"> кейс</span></b><span><strong>'+tag+'</strong><small'+(fee&&!qty?' data-empty':'')+'>'+stock+'</small></span></button>'
 }
 function liveGrid(grid,s){
  const priority=[FREE_CASE_TIER,'cats','peaches','dogs','phantom',...Object.keys(seriesLook)];
@@ -3666,13 +3643,21 @@ function renderWinterMainCases(){
  const s=winterState;if(!s?.catalog)return;
  liveGrid(we('cases-grid'),s);
  const cards=[...we('cases-grid').querySelectorAll('[data-tier]')];
- const picks=['dailyfree','iceking'].map(t=>cards.find(b=>b.dataset.tier===t)).filter(Boolean);
- for(const b of cards)if(picks.length<2&&!picks.includes(b))picks.push(b);
- for(const b of picks){
-  b.classList.add('ice-preview');
-  if(b.dataset.tier==='iceking'&&!s.keys.iceking)b.querySelector('small')?.setAttribute('data-empty','');
+ const paid=cards.filter(b=>b.dataset.tier!==FREE_CASE_TIER);
+ const picks=['cats','peaches','iceking'].map(t=>paid.find(b=>b.dataset.tier===t)).filter(Boolean);
+ for(const b of paid)if(picks.length<3&&!picks.includes(b))picks.push(b);
+ for(const b of picks)b.classList.add('ice-preview');
+ const quota=s.free_case;
+ we('ice-bonus').hidden=!s.catalog.dailyfree?.length||!quota;
+ if(!we('ice-bonus').hidden){
+  we('ice-chest').innerHTML=caseLayers(s,FREE_CASE_TIER,FREE_CASE_TIER);
+  we('ice-left').textContent='Осталось '+quota.remaining+' из '+quota.limit;
+  we('ice-case-cta').textContent=quota.remaining?'Открыть кейс':'Посмотреть';
  }
- we('ice-bonus').hidden=!s.catalog.dailyfree?.length;
+ const latest=(s.items||[]).slice(0,3);
+ we('ice-items').hidden=!latest.length;
+ we('ice-count').textContent='Все '+(s.items||[]).length;
+ we('ice-owned').innerHTML=latest.map(item=>'<button type="button" onclick="nftOpen(\'item\','+Number(item.id)+')">'+wi(item)+'<b>'+nftEsc(item.name.split(' • ').pop())+'</b><small>'+iceMoney(item.price)+'</small></button>').join('');
  const level=Math.min(100,Math.floor(s.xp/100));
  we('home-pass').innerHTML='<div class="season-art" aria-hidden="true"><div class="ticket-wrap"><img src="/winter-image/ui29-token-pass" alt=""></div><img class="ice-key" src="/winter-image/winterring" alt=""><span>✦</span><span>✦</span></div><div class="season-text"><small>❄ '+nftEsc(s.workshop?.label||'ЗИМНИЙ СЕЗОН')+'</small><h2>Флипи-пасс</h2><div class="season-progress"><i style="width:'+level+'%"></i></div><p>Уровень '+level+' из 100</p><strong>Открыть пасс　→</strong></div>';
  const belt=we('live-belt');
@@ -4993,8 +4978,13 @@ body:not([data-app-theme]),body[data-app-theme="ice"]{background:radial-gradient
 .live-card>span{display:flex;flex-direction:column;align-items:center;gap:4px}
 .live-card strong{color:var(--tone);font-size:13px;padding:6px 0;background:#08152d99;width:100%;border-radius:11px}
 .live-card small{color:#b8d0e7;font-size:11px}
-.live-card .vault-scene>img{width:100%;height:100%;object-fit:contain}
-.live-card .vault-slot img{height:100%;width:100%;object-fit:contain}
+.live-card .vault-scene>img{width:100%;height:100%;object-fit:fill}
+.case-pair{display:block;position:absolute;inset:0;pointer-events:none;clip-path:polygon(9% 8%,91% 8%,91% 49%,93% 71%,88% 73%,12% 73%,7% 71%,9% 49%);background:radial-gradient(ellipse 42% 49% at 49% 53%,color-mix(in srgb,var(--tone,#6ac7ff) 45%,transparent),transparent);isolation:isolate}
+.case-pair>img{display:block;position:absolute;object-fit:contain;width:53%;height:51%;inset:auto;left:7%;bottom:23%;transform:rotate(-8deg);filter:drop-shadow(0 3px 3px #05071270)}
+.case-pair>img+img{left:40%;bottom:20%;transform:rotate(8deg);z-index:1}
+.case-pair>img:only-child{left:23%;bottom:24%;transform:none}
+.case-pair:after{content:"";position:absolute;inset:63% 0 26%;background:linear-gradient(transparent,#080b1694);z-index:2}
+
 #live-roll{margin:8px 0 14px}
 #winter-spin{border:1px solid #9ad9ff50;background:#091833}
 #winter-track.idle29{animation:belt29 42s linear infinite;padding:8px 0;gap:0}
@@ -5082,37 +5072,52 @@ body.ice-home[data-app-theme="ice"]{background:#f2f5fa!important;padding-bottom:
 .ice-home #live-brand{margin-right:auto;color:#17223f;letter-spacing:-1.7px;font-size:26px;font-style:italic;padding:0;gap:1px}
 .ice-home #live-brand .f-mark{color:white;-webkit-text-fill-color:white;animation:none;transform:rotate(-8deg);filter:none;background:linear-gradient(145deg,#5596ff,#344cde);font-size:24px;line-height:33px;width:33px;border-radius:10px;margin-right:3px}
 .ice-home .nft-bell{display:grid;place-items:center;background:white;color:#365de4;border:0;box-shadow:0 3px 8px #142d6810;width:38px;height:38px;border-radius:14px}
-.ice-home .nft-bell svg,#ice-actions svg{stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8;fill:none;width:21px;height:21px}
+.ice-home .nft-bell svg{stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:1.8;fill:none;width:21px;height:21px}
 .ice-home #view-cases-list:has(#home-cases[hidden]) #live-window{display:none}
-.ice-home #live-window{margin:0 0 12px;max-width:none}
 .ice-home #live-belt button{background:#fff;color:#30446e;border:1px solid #e4eafa;border-radius:16px}
 .ice-home #live-belt button:active{background:#dbeaff}
-.ice-home .ice-only{display:block}
-.ice-home .balance-box{position:relative;box-sizing:border-box;width:100%;isolation:isolate;align-items:flex-start;justify-content:center;text-align:left;min-height:154px;border-radius:24px;overflow:hidden;padding:16px 36% 16px 18px;color:white;background:radial-gradient(ellipse at 88% 17%,#86c5ff,transparent 45%),linear-gradient(113deg,#1d4bc9,#3889f8 70%,#8cd5ff);box-shadow:0 7px 16px #286fe222}
-.ice-home .balance-box:before,.ice-home .balance-box:after{content:"";position:absolute;width:235px;height:225px;right:-60px;top:-28px;border:1px solid #ffffff33;transform:rotate(29deg);border-radius:68% 29% 60% 41%;z-index:-1}
-.ice-home .balance-box:after{transform:rotate(-43deg) scale(.83)}
-.ice-home .balance-box img{position:absolute;right:1%;top:5%;height:90%;width:35%;object-fit:contain;transform:rotate(-6deg);filter:drop-shadow(0 10px 10px #15308c55);z-index:-1}
-.ice-home .balance-box small{color:#dcf0ff;font-size:12px;font-weight:700}
+.ice-home .ice-only:not([hidden]){display:block}
+.ice-home #view-cases-list.active{display:flex;flex-direction:column}
+.ice-home #live-window{max-width:none;order:2;margin:14px 0 0;width:100%;min-width:0}
+.ice-home #ice-wallet .balance-box{display:flex;flex-flow:row wrap;align-items:center;gap:6px 10px;justify-content:flex-start;background:white;padding:5px 10px;border-radius:17px;margin:0 0 12px;box-shadow:0 3px 12px #20458609}
 .ice-home #user-balance{display:none}
-.ice-home .balance-box #ice-amount{background:none;border:0;padding:0;text-align:left;border-radius:0;font-size:clamp(21px,6.5vw,31px);font-weight:800;letter-spacing:-.65px;color:white;text-shadow:none;line-height:1.2;margin:5px 0;max-width:100%;overflow-wrap:anywhere}
-.ice-home .balance-box #ice-amount[aria-pressed="true"]{font-size:clamp(14px,4.1vw,20px);white-space:normal;overflow-wrap:anywhere;max-width:100%}
-.ice-home #user-coins{color:#ffde85;text-shadow:none;font-size:13px}
-.ice-home #header-phone-status{font-size:11px;color:#def0ff}
-.ice-home .balance-box button{border:0;border-radius:20px;background:#fff;color:#2956cf;padding:10px 14px;cursor:pointer;font-weight:750;font-size:12px;margin-top:11px}
-.ice-home #ice-actions{margin:14px 0;display:flex;justify-content:space-around;gap:3px}
-#ice-actions button{border:0;background:transparent;color:#17223f;font-weight:650;font-size:clamp(10px,3vw,13px);padding:0;cursor:pointer}
-#ice-actions svg{display:block;color:#355fe4;background:white;border-radius:16px;box-sizing:content-box;padding:12px;margin:0 auto 6px;box-shadow:0 4px 12px #1829660a}
+.ice-home #ice-wallet #user-coins,.ice-home #header-phone-status{color:#576682;text-shadow:none;font-size:12px}
+.ice-home #header-phone-status:empty{display:none}
+.ice-home #ice-wallet button{background:transparent;border:0;padding:7px 1px;font:700 13px system-ui;color:#1768cb;cursor:pointer;margin-left:auto}
+.ice-home #ice-wallet #ice-amount{margin-left:0;color:#142542;font-size:clamp(15px,4.6vw,21px);max-width:100%;overflow-wrap:anywhere;text-align:left}
+.ice-home #ice-bonus:not([hidden]){position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;gap:5px;background:radial-gradient(ellipse at 90% 20%,#a4eeff,transparent 49%),linear-gradient(130deg,#1061de,#258bfa 58%,#95e2ff);color:#fff;border:0;padding:clamp(15px,4.8vw,24px);border-radius:24px;box-shadow:0 8px 22px -12px #0758ed88;cursor:pointer;text-align:left}
+#ice-bonus:before,#ice-bonus:after{content:"";position:absolute;inset:0;pointer-events:none}
+#ice-bonus:before{background:radial-gradient(circle,#ffffff99 1px,transparent 1.6px) 0 0/37px 42px,radial-gradient(circle,#ffffff88 1.4px,transparent 1.9px) 5px 4px/69px 73px;mask-image:linear-gradient(90deg,transparent 15%,black 64%)}
+#ice-bonus:after{clip-path:polygon(0 98%,28% 81%,49% 91%,70% 54%,78% 62%,100% 36%,100% 100%,0 100%);background:linear-gradient(175deg,#ccf3ff77,#e3f6ff)}
+#ice-bonus>*{position:relative;z-index:1}
+#ice-bonus>span:first-child{padding:3px 10px;border-radius:24px;border:1px solid #ffffff44;background:#16499046;font-size:13px;font-weight:700}
+#ice-bonus b{font-size:clamp(24px,7.4vw,36px);letter-spacing:-1px}
+#ice-bonus small{font-size:clamp(12px,3.6vw,16px)}
+#ice-bonus strong{font-size:clamp(12px,3.6vw,16px);padding:10px 14px;background:white;border-radius:13px;color:#1269d5;margin-top:10px}
+#ice-bonus #ice-chest{position:absolute;display:block;right:3%;top:50%;width:47%;max-width:205px;aspect-ratio:1.045;max-height:94%;transform:translateY(-50%);filter:drop-shadow(0 9px 7px #00367242)}
+#ice-chest>img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+@media(max-width:350px){
+ .ice-home #ice-wallet .balance-box{gap:3px 5px;padding:4px 7px}
+ .ice-home #ice-wallet button,.ice-home #ice-wallet #user-coins{font-size:11px}
+ .ice-home #ice-wallet #ice-amount{font-size:14px}
+}
+.ice-home #ice-actions{margin:17px 0;display:flex;justify-content:space-around;gap:4px}
+#ice-actions button{border:0;background:transparent;color:#17223f;font-weight:650;font-size:clamp(10px,3.25vw,14px);padding:0;cursor:pointer;letter-spacing:-.3px}
+#ice-actions img{display:block;object-fit:contain;box-sizing:border-box;width:clamp(43px,14vw,62px);aspect-ratio:1;padding:4px;margin:0 auto 6px;border-radius:30%;background:white;box-shadow:0 4px 12px #1829660a}
 .ice-home .home-heading{display:none}
-.ice-home #home-cases h3{display:flex;align-items:center;justify-content:space-between;font-size:19px;margin:0 0 8px}
-#ice-all{font:700 13px system-ui;border:0;background:transparent;color:#365ee3;padding:9px 0 9px 12px;cursor:pointer}
-.ice-home #cases-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-.ice-home #cases-grid .live-card{display:none;background:linear-gradient(160deg,color-mix(in srgb,var(--tone) 22%,#eaf1ff),white 82%);border:1px solid white;box-shadow:0 4px 10px #2d50a30a;color:#182544;padding:4px 6px 10px}
-.ice-home #cases-grid .live-card.ice-preview{display:flex}
-.ice-home #cases-grid .vault{max-width:166px}
-.ice-home #cases-grid .vault:after{opacity:.19}
-.ice-home #cases-grid .live-card b{margin:1px 0 4px;font-size:clamp(12px,3.6vw,16px)}
-.ice-home #cases-grid .live-card strong,.ice-home #cases-grid .live-card small{color:#315edc;background:transparent;font-size:12px;padding:0}
-.ice-home #cases-grid [data-tier=dailyfree] strong,.ice-home #cases-grid .live-card:not([data-tier=dailyfree]) small[data-empty]{display:none}
+.ice-home :is(#home-cases,#ice-items) h3{display:flex;align-items:center;justify-content:space-between;font-size:20px;margin:0 0 8px}
+#ice-all,#ice-count{font:700 13px system-ui;border:0;background:transparent;color:#1768cb;padding:9px 0 9px 12px;cursor:pointer}
+.ice-home #cases-grid,.ice-home #ice-owned{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:clamp(6px,2.25vw,14px)}
+.ice-home #cases-grid .live-card,.ice-home #ice-owned button{display:none;align-items:stretch;justify-content:flex-start;overflow:hidden;border-radius:17px;background:linear-gradient(160deg,color-mix(in srgb,var(--tone,#91bbff) 24%,white),white 72%);border:1px solid white;box-shadow:0 4px 10px #2d50a30a;color:#182544;padding:6px 4px 10px;min-width:0;text-align:center;cursor:pointer}
+.ice-home #cases-grid .live-card.ice-preview,.ice-home #ice-owned button{display:flex;flex-direction:column}
+.ice-home #cases-grid .vault{max-width:170px;aspect-ratio:1.06}
+.ice-home #cases-grid .vault:after{opacity:.13}
+.ice-home #ice-owned img{display:block;width:86%;height:auto;aspect-ratio:1.02;object-fit:contain;align-self:center;max-width:166px}
+.ice-home #cases-grid .live-card b,.ice-home #ice-owned b{margin:4px 0;font-size:clamp(12px,3.6vw,16px);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.ice-home #cases-grid .live-card strong,.ice-home #cases-grid .live-card small,.ice-home #ice-owned small{color:#1768cb;background:transparent;font-size:clamp(11px,3.3vw,14px);padding:0;font-weight:700}
+.ice-home #cases-grid .case-suffix,.ice-home #cases-grid small[data-empty]{display:none}
+.ice-home .ice-standard #ice-items{order:-1;margin:5px 0}
+.ice-home #home-blocks:not(.ice-standard) #ice-items{display:none}
 .ice-home #home-pass{min-height:98px;background:white;border:0;box-shadow:0 4px 14px #1d39840a;color:#142044;border-radius:21px;padding:13px 17px}
 .ice-home #home-pass .season-text{width:72%}.ice-home #home-pass,.ice-home #home-pass *{text-shadow:none!important}
 .ice-home #home-pass .season-text small{color:#4865a0;font-size:9px}
@@ -5128,7 +5133,7 @@ body[data-app-theme="ice"] .bottom-nav{border-radius:23px;bottom:calc(9px + env(
 body[data-app-theme="ice"] .bottom-nav .nav-btn{color:#6b7893;font-size:clamp(8px,2.35vw,11px);padding:1px}
 body[data-app-theme="ice"] .bottom-nav .nav-btn.active{background:#eff4ff;color:#315de0}
 .ice-home .home-blocks.ice-standard #home-cases:not([hidden]){order:-1!important}
-.ice-home #section-cases:has(#home-cases[hidden]) #ice-bonus,.ice-home #section-cases:has(#home-calendar[hidden]) #ice-actions button:nth-child(2),.ice-home #section-cases:has(#home-market[hidden]) #ice-actions button:nth-child(3),.ice-home #section-cases:has(#home-collections[hidden]) #ice-actions button:nth-child(4){display:none}
+.ice-home #section-cases:has(#home-cases[hidden]) #ice-bonus:not([hidden]),.ice-home #section-cases:has(#home-calendar[hidden]) #ice-actions button:nth-child(2),.ice-home #section-cases:has(#home-pass[hidden]) #ice-actions button:first-child,.ice-home #section-cases:has(#home-collections[hidden]) #ice-actions button:nth-child(3){display:none}
 </style>
 <script>
 (()=>{

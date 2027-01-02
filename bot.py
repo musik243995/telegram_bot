@@ -1010,6 +1010,8 @@ async def process_coin_exchange(message: Message, state: FSMContext):
         await message.answer("❌ Количество должно быть больше нуля!")
         return
 
+    if coins_to_exchange > tg.MAX_PAYOUT // 500:
+        return await message.answer("За раз можно обменять до 2 млн койнов на 1 млрд ¢.")
     def exchange():
         added_balance = coins_to_exchange * 500
         with tg.transaction(get_db) as cursor:
@@ -1036,7 +1038,7 @@ HELP_TEXT = (
     "❄️ пасс → Мои открытия · уровни 60, 70 и 80\n\n"
     "🎰 Казино (пишите строго по шаблонам):\n"
     "• рул кра [ставка] (или чер, чет, нечет, мал, бол, ряд 1-3, число 0-36)\n"
-    "• мины 1кк 4 · от 3 до 24 мин\n"
+    "• мины 50к 4 · от 3 до 24 мин\n"
     "• дартс [ставка] центр (или мимо)\n"
     "• баскет [ставка]\n\n"
     "💰 Переводы и Банк:\n"
@@ -1175,7 +1177,7 @@ async def cmd_obran(message: Message):
     if per_person <= 0:
         return await message.answer("❌ Сумма слишком мала для такого количества людей!")
 
-    if amount > 99_999_999_999:
+    if amount > 99_999_999_999 or per_person > tg.MAX_PAYOUT:
         return await message.answer("❌ Слишком большая сумма!")
 
     effective=per_person*count
@@ -2040,7 +2042,7 @@ async def text_casino(message: Message):
         "• рул бол [ставка] (19-36, х2)\n"
         "• рул ряд 1 / ряд 2 / ряд 3 [ставка] (х3)\n"
         "• [число 0-36] [ставка] (х36)\n\n"
-        "• мины 1кк 4 · от 3 до 24 мин\n"
+        "• мины 50к 4 · от 3 до 24 мин\n"
         "• дартс [ставка] центр (или мимо)\n"
         "• баскет [ставка]"
     )
@@ -2454,6 +2456,10 @@ async def sell_apartment(callback: CallbackQuery):
             conn.close()
             return "Снимите объявление или завершите аренду."
         sell_price=district.quote(apt_id,price,fixed)
+        if not 0 < sell_price <= tg.MAX_PAYOUT:
+            conn.rollback()
+            conn.close()
+            return "Лимит продажи — 1 млрд ¢. Квартира сохранена."
         cursor.execute("DELETE FROM property_detail WHERE id=%s",(apt_id,))
         cursor.execute("DELETE FROM user_apartments WHERE id = %s", (apt_id,))
         cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s, invested = invested - %s WHERE user_id = %s", (sell_price, price, user_id))
@@ -2539,7 +2545,7 @@ async def activate_promo_code(message: Message):
 
         cursor.execute("SELECT reward, activations_left FROM promo_codes WHERE code = %s FOR UPDATE", (code,))
         promo = cursor.fetchone()
-        if not promo or promo[1] <= 0:
+        if not promo or promo[1] <= 0 or not promo[0] or not 0 < promo[0] <= tg.MAX_PAYOUT:
             conn.close()
             return "❌ Промокод не найден или истек."
         
@@ -2595,7 +2601,7 @@ async def callback_creator_new_promo(callback: CallbackQuery, state: FSMContext)
         "• первый арг — сам промокод\n"
         "• второе — сумма (кк / ккк)\n"
         "• третье — количество людей, которые смогут забрать\n\n"
-        "🇰 Креаторы: максимум 5кк · 💪 Админы: до 1 квд\n"
+        "🇰 Креаторы: максимум 5кк · 💪 Админы: до 1 млрд\n"
         "→ Пиши одним сообщением (или /cancel для отмены):"
     )
     await state.set_state(AdminStates.waiting_for_creator_promo)
@@ -2615,9 +2621,9 @@ async def _create_promo_core(message, parsed, creators=False):
     admin=uid in ADMIN_IDS
     if not admin and (creators or not await is_creator(uid)):return False
     if not await check_ban_and_register(message):return False
-    if not parsed or not parsed[1] or not 1<=parsed[2]<=2147483647:
+    if not parsed or not parsed[1] or not 1<=parsed[1]<=tg.MAX_PAYOUT or not 1<=parsed[2]<=2147483647:
         example="промокод для кр BONUS 1кк 10" if creators else "промокод BONUS 1кк 10"
-        await message.answer(f"Проверьте код, сумму (до 1 квд) и число активаций. Пример · {example}")
+        await message.answer(f"Проверьте код, сумму (до 1 млрд) и число активаций. Пример · {example}")
         return False
     code,reward,activations=parsed
     if not admin and reward>5_000_000:
@@ -2626,11 +2632,13 @@ async def _create_promo_core(message, parsed, creators=False):
     def create():
         table="creator_promo_codes" if creators else "promo_codes"
         with tg.transaction(get_db) as c:
+            if tg.retired_promo(c, code):
+                return False
             c.execute(f"""INSERT INTO {table}(code,reward,activations_left) VALUES(%s,%s,%s)
                        ON CONFLICT(code) DO NOTHING RETURNING code""",(code,reward,activations))
             return bool(c.fetchone())
     if not await load_guard.db.run(create):
-        await message.answer("Такой промокод уже существует. Выберите другой код. Остаток активаций сохранён.")
+        await message.answer("Такой промокод уже существует или был отключён при сбросе. Выберите другое название.")
         return False
     kind=" для креаторов" if creators else ""
     await message.answer(f"✅ Промокод{kind} {code} создан на {tg.fmt(reward)} ¢ (активаций: {activations})!")
@@ -2875,7 +2883,7 @@ async def admin_broadcast_process(message: Message, state: FSMContext):
 @router.callback_query(F.data == "admin_balance")
 async def admin_balance_start(callback: CallbackQuery, state: FSMContext):
     if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.answer("💰 Введите получателя и сумму до 9 квин.\nНапример, себе 1кккккк или @username 5квд.")
+    await callback.message.answer("💰 Введите получателя и сумму до 1 млрд.\nНапример, себе 1кк или @username 5кк.")
     await state.set_state(AdminStates.waiting_for_balance_change)
     await callback.answer()
 
@@ -2886,7 +2894,7 @@ async def admin_balance_process(message: Message, state: FSMContext):
     if len(parts)!=2:return await message.answer("Пример: @user 1кк")
     raw=parts[1]
     amount=parse_amount(raw.removeprefix("-"),tg_admin.MAX_GRANT)
-    if not amount:return await message.answer("Укажите сумму от 1 до 9 квин. Пример · себе 1кккккк")
+    if not amount:return await message.answer("Укажите сумму от 1 до 1 млрд. Пример · себе 1кк")
     if raw.startswith("-"):amount=-amount
     def adjust():
         with tg.transaction(get_db) as c:
@@ -4228,6 +4236,10 @@ async def api_sell_item(request):
             return web.json_response({"success": False})
 
         price, item_type = item[0], item[1]
+        if price is None or not 0 <= price <= tg.MAX_PAYOUT:
+            conn.rollback()
+            conn.close()
+            return web.json_response({"success": False, "error": "Лимит продажи — 1 млрд. Предмет сохранён."}, status=400)
         # FOR UPDATE + sold=0 в условии: второй параллельный запрос не сможет продать предмет дважды
         cursor.execute("UPDATE user_inventory SET sold = 1 WHERE id = %s AND user_id = %s AND sold = 0", (item_id, user_id))
         if cursor.rowcount == 0:
@@ -4279,6 +4291,10 @@ async def api_sell_items(request):
 
         total_balance = sum(r[0] for r in sold if r[1] != "electronics")
         total_coins = sum(r[0] for r in sold if r[1] == "electronics")
+        if total_balance + total_coins > tg.MAX_PAYOUT or any(price < 0 for price, _ in sold):
+            conn.rollback()
+            conn.close()
+            return web.json_response({"success": False, "error": "Лимит продажи — 1 млрд. Выберите меньше предметов."}, status=400)
         if total_balance:
             cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (total_balance, user_id))
         if total_coins:
@@ -4322,6 +4338,10 @@ async def api_sell_all(request):
 
         total_balance = sum(r[0] for r in sold if r[1] != "electronics")
         total_coins = sum(r[0] for r in sold if r[1] == "electronics")
+        if total_balance + total_coins > tg.MAX_PAYOUT or any(price < 0 for price, _ in sold):
+            conn.rollback()
+            conn.close()
+            return web.json_response({"success": False, "error": "Лимит продажи — 1 млрд. Выберите меньше предметов."}, status=400)
         if total_balance:
             cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (total_balance, user_id))
         if total_coins:
@@ -4801,6 +4821,9 @@ async def api_crash_bet(request):
                 bet = int(data.get("bet", 0))
             except (TypeError, ValueError):
                 bet = 0
+            if bet > tg.MAX_PAYOUT // 15:
+                conn.close()
+                return web.json_response({"error":"При множителе до ×15 ставка не более 66 666 666 ¢."},status=400)
             if bet <= 0:
                 conn.close()
                 return web.json_response({"error": "Неверная ставка"}, status=400)
@@ -4841,11 +4864,14 @@ async def api_crash_bet(request):
             except (TypeError, ValueError):
                 multiplier = 0.0
             # Сервер не выплатит больше точки крушения
-            if multiplier < 1.0 or multiplier > rnd["crash_point"] + 1e-9:
+            if not 1.0 <= multiplier <= rnd["crash_point"] + 1e-9:
                 conn.close()
                 return web.json_response({"error": "Некорректный множитель"}, status=400)
 
             win_amount = int(rnd["bet"] * multiplier)
+            if win_amount > tg.MAX_PAYOUT:
+                conn.close()
+                return web.json_response({"error":"Выплата превышает 1 млрд ¢."},status=400)
             cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (win_amount, user_id))
             cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
             row = cursor.fetchone()
@@ -5013,7 +5039,7 @@ async def api_creator_promo(request):
             return web.json_response({"success": False, "message": "❌ Вы уже вводили этот промокод"})
         cursor.execute("SELECT reward, activations_left FROM creator_promo_codes WHERE code = %s FOR UPDATE", (code,))
         promo = cursor.fetchone()
-        if not promo or promo[1] <= 0:
+        if not promo or promo[1] <= 0 or not promo[0] or not 0 < promo[0] <= tg.MAX_PAYOUT:
             conn.commit(); conn.close()
             return web.json_response({"success": False, "message": "❌ Этого промокода еще никто не создал"})
         reward = promo[0]

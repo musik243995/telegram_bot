@@ -10,12 +10,13 @@ import case_catalog as cc
 import daily_case
 from admin_operations import FEATURES
 from collectibles import parse_price, parse_amount, MAX_BALANCE
+from economy_limits import MAX_PAYOUT
 
 from flippy_pass_admin import grant_premium, resolve_player
 from tg_core import fmt, intent, kb, local_time, mail, slow, take, transaction
 
 
-MAX_GRANT = 9 * 10**18
+MAX_GRANT = MAX_PAYOUT
 
 
 def change_status(c, actor, uid, verb, revision=None):
@@ -58,7 +59,7 @@ def award(c, actor, k, owner):
         if grant_premium(c, actor, str(uid))["already"]:
             return "Пасс уже активен."
         detail = "👑 Флипи-пасс"
-    elif kind in ("balance", "coins") and type(n) is int and 0 < n <= (MAX_GRANT if kind=="balance" else 10**15):
+    elif kind in ("balance", "coins") and type(n) is int and 0 < n <= MAX_GRANT:
         c.execute(
             f"UPDATE users SET {kind}=coalesce({kind},0)+%s WHERE user_id=%s AND coalesce({kind},0)<=%s RETURNING user_id", (n, uid, (MAX_BALANCE if kind=="balance" else 2**63-1)-n)
         )
@@ -262,7 +263,7 @@ def install(router, db, run, admins, owner, monitor, operations):
             await state.set_state(Flow.amount)
             await state.update_data(uid=int(args[0]), kind=op, tier=args[1] if len(args) > 1 else "")
             text, rows = f"Игрок · {args[0]}\nВведите сумму или количество для выдачи.", back
-            if op=="balance":text+= "\nДо 9 квин за раз. Пример · 1кккккк"
+            if op=="balance":text+= "\nДо 1 млрд за раз. Пример · 1кк"
             if len(args)==2 and args[1] in season.COSTS:
                 text = f"🎟 {season.NAMES[args[1]]} · игрок {args[0]}\nВведите число бесплатных открытий от 1 до 10 000."
         elif op in ("features", "set"):
@@ -302,9 +303,9 @@ def install(router, db, run, admins, owner, monitor, operations):
                 text, rows = await run(read, m.from_user.id, "find", raw)
             else:
                 d = await state.get_data()
-                n = parse_amount(raw,MAX_GRANT) if d["kind"]=="balance" else parse_price(raw)
-                if not n and d["kind"]=="balance":
-                    raise ValueError("Укажите от 1 до 9 квин. Например, 1кккккк.")
+                n = parse_amount(raw,MAX_GRANT) if d["kind"] in ("balance","coins") else parse_price(raw)
+                if not n and d["kind"] in ("balance","coins"):
+                    raise ValueError("Укажите от 1 до 1 млрд. Например, 1кк.")
                 if not n or d["kind"] == "key" and n > 10000:
                     raise ValueError("Проверьте сумму. Максимум 10 000 открытий.")
                 text, rows = await run(

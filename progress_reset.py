@@ -21,6 +21,12 @@ DEFAULTS = dict(balance=0, bank_balance=0, nyachka=0, invested=0,
                 gang_name=None, level=1, xp=0)
 VERSION_KEY = 'economy_millions_v1'
 DIVISOR = 1_000_000
+# Freeze the nine affected models for this migration, independent of future rotations.
+DAILY_BOOST = frozenset("""
+dailyhorsegzhel dailyhorsechromium dailyhorseamethyst dailyhorseemerald
+dailyhorsecrystal dailyhorsegoldrush dailyhorseprismatic dailyhorseborealis
+dailyhorsedarksteed
+""".split())
 CHANGES = ('users', 'staff_grants', 'tg_season', 'battle_pass_settings', 'service_window',
            'fp_chat_items', 'fp_chat_serial', 'fp_case_settings', 'app_settings',
            'fp_chat_players', 'battle_pass', 'user_inventory')
@@ -48,7 +54,7 @@ def confirmation(uid, text):
     _pending[uid] = (now+90, phrase, step)
     warning = (
         "⚠️ Сброс всех игроков · 1/2\nБаланс и коины станут нулевыми. Сбросятся открытия, "
-        "прогресс пассов, промокоды, имущество и прочие ресурсы. Торги и объявления закроются. "
+        "уровни обоих пассов, все старые промокоды, имущество и прочие ресурсы. Торги и объявления закроются. "
         "Сохранятся NFT с текущими ценами, номера, премиум, аккаунты, игровые ID, баны, роли и журналы."
         if step == 1 else
         "⚠️ Последнее подтверждение · 2/2\nПосле проверки резервной копии начнётся сброс всей игры."
@@ -87,11 +93,13 @@ def convert_catalog(c):
     if not row or not isinstance(row[0], dict):
         raise RuntimeError("Missing case definitions")
     definitions = row[0]
-    for case in definitions.values():
+    for tier, case in definitions.items():
         for item in case["items"] + case.get("retired", []):
             if type(item["price"]) is not int or item["price"] <= 0:
                 raise ValueError("Invalid catalog price")
             item["price"] = max(1, item["price"] // DIVISOR)
+            if tier == "dailyfree" and item.get("slug") in DAILY_BOOST:
+                item["price"] *= 10
     c.execute("""UPDATE public.fp_case_settings SET definitions=%s::jsonb, revision=revision+1
                  WHERE id=1 RETURNING definitions""", (json.dumps(definitions),))
     if c.fetchone()[0] != definitions:
@@ -113,22 +121,58 @@ def keep_nfts(c, schema, divisor):
               AND i.slug=a.gift->>'slug' AND NOT i.sold
               WHERE a.status='active' AND a.gift ? 'id' AND i.id IS NULL)"""):
         raise RuntimeError("Unresolved NFT owner, auction or value")
+    boost = sorted(DAILY_BOOST) if divisor == DIVISOR else []
     c.execute("""UPDATE public.fp_chat_items SET market_price=NULL, listed_at=NULL,
-              price=greatest(1,price/%s::bigint)""", (divisor,))
+              price=greatest(1,price/%s::bigint) *
+              CASE WHEN tier='dailyfree' AND slug=ANY(%s::text[]) THEN 10 ELSE 1 END""",
+              (divisor, boost))
 
 
 def verify_nfts(c, schema, divisor):
+    boost = sorted(DAILY_BOOST) if divisor == DIVISOR else []
     c.execute(f"""SELECT EXISTS(
         SELECT 1 FROM {schema}.fp_chat_items b FULL JOIN public.fp_chat_items i USING(id)
         LEFT JOIN {schema}.fp_auction_lots a ON b.uid=-a.id AND a.status='active'
         WHERE b.id IS NULL OR i.id IS NULL
            OR i.uid IS DISTINCT FROM CASE WHEN b.uid<0 THEN a.seller ELSE b.uid END
-           OR i.price IS DISTINCT FROM greatest(1,b.price/%s::bigint)
+           OR i.price IS DISTINCT FROM greatest(1,b.price/%s::bigint) *
+              CASE WHEN b.tier='dailyfree' AND b.slug=ANY(%s::text[]) THEN 10 ELSE 1 END
            OR i.market_price IS NOT NULL OR i.listed_at IS NOT NULL
            OR (to_jsonb(i)-ARRAY['uid','price','market_price','listed_at'])
-              IS DISTINCT FROM (to_jsonb(b)-ARRAY['uid','price','market_price','listed_at']))""", (divisor,))
+              IS DISTINCT FROM (to_jsonb(b)-ARRAY['uid','price','market_price','listed_at']))""", (divisor, boost))
     if c.fetchone()[0]:
         raise RuntimeError("NFT verification failed")
+
+
+def verify_passes(c, schema, present):
+    # Compare per user. A count cannot detect two players swapping entitlements.
+    for table, key, access, dirty in (
+        ("fp_chat_players", "uid", "premium", "p.last_day IS NOT NULL"),
+        ("battle_pass", "user_id", "donate_pass",
+         "p.free_cases IS DISTINCT FROM 0 OR p.claimed_normal IS DISTINCT FROM '' OR p.claimed_donate IS DISTINCT FROM ''"),
+    ):
+        if table not in present:
+            continue
+        if scalar(c, f"""SELECT EXISTS(
+                SELECT 1 FROM {schema}.{table} b FULL JOIN public.{table} p USING({key})
+                WHERE b.{key} IS NULL OR p.{key} IS NULL
+                   OR b.{access} IS DISTINCT FROM p.{access}
+                   OR p.xp IS DISTINCT FROM 0 OR {dirty})"""):
+            raise RuntimeError("Pass access or progress mismatch: " + table)
+
+
+def retire_promos(c, present, schema):
+    # All channels share the reserved names, even after a second reset.
+    for table in ("promo_codes", "creator_promo_codes", "fp_codes"):
+        if table not in present:
+            continue
+        c.execute(f"""INSERT INTO public.app_settings(key,value)
+            SELECT 'retired_promo:' || upper(btrim(code)), %s FROM {schema}.{table}
+            ON CONFLICT(key) DO NOTHING""", (schema,))
+        if scalar(c, f"""SELECT EXISTS(SELECT 1 FROM {schema}.{table} p
+              WHERE NOT EXISTS(SELECT 1 FROM public.app_settings a
+                   WHERE a.key='retired_promo:' || upper(btrim(p.code))))"""):
+            raise RuntimeError("Promo retirement failed: " + table)
 
 
 def reset(c, *, reprice=False):
@@ -186,6 +230,7 @@ def reset(c, *, reprice=False):
         c.execute("UPDATE public.battle_pass SET xp=0,free_cases=0,claimed_normal='',claimed_donate=''")
     if "service_window" in present:
         c.execute("UPDATE public.service_window SET done=true WHERE NOT done")
+    retire_promos(c, present, schema)
     for t in targets:
         c.execute("DELETE FROM public."+t)
     if 'staff_grants' in present:
@@ -212,6 +257,7 @@ def reset(c, *, reprice=False):
         if scalar(c,"SELECT EXISTS(SELECT 1 FROM public."+t+")"):
             raise RuntimeError("Incomplete reset: "+t)
     verify_nfts(c, schema, divisor)
+    verify_passes(c, schema, present)
     if scalar(c, f"""SELECT EXISTS(
         (TABLE public.fp_chat_serial EXCEPT ALL TABLE {schema}.fp_chat_serial)
         UNION ALL (TABLE {schema}.fp_chat_serial EXCEPT ALL TABLE public.fp_chat_serial))"""):

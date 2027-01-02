@@ -158,11 +158,27 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  // Exercise the actual case view from its original script, not just mocked UI functions.
  const early=html.slice(html.indexOf("const FREE_CASE_TIER="),html.indexOf("async function winterOpen(t)"));
  vm.runInContext(early,c);
- run("winterState={...winterState,catalog:{...winterState.catalog,dailyfree:[{name:'Nightbreaker',slug:'dailyblackhorse',price:5000000,weight:0.2},{name:'Prize',slug:'dailykey',price:3000,weight:99.8}]},free_case:{remaining:10,limit:10,reset_at:Date.now()/1000+3600}};winterCase('dailyfree')");
+ run("winterState={...winterState,catalog:{...winterState.catalog,dailyfree:[{name:'Nightbreaker',slug:'dailyblackhorse',price:5000000,weight:0.2},{name:'Prize',slug:'dailyhorsegzhel',price:30000,weight:99.8}]},free_case:{remaining:10,limit:10,reset_at:Date.now()/1000+3600}};winterCase('dailyfree')");
  assert.match(we('winter-body').innerHTML,/Открыть бесплатно/);
  assert.match(we('winter-body').innerHTML,/10 \/ 10/);
  assert.match(we('winter-body').innerHTML,/0,2%/);
  assert.match(we('winter-body').innerHTML,/free-jackpot/);
+ const actualCases=JSON.parse(fs.readFileSync('season_cases.json','utf8'));
+ actualCases.dailyfree=JSON.parse(fs.readFileSync('flippy_catalog.json','utf8')).dailyfree;
+ c.actualCases=actualCases;
+ for(const [tier,items] of Object.entries(actualCases)){
+   const cover=run("liveTile({...winterState,catalog:actualCases},'"+tier+"')");
+   assert.ok(cover.includes('/winter-image/chest-'+tier+'"'));
+   const images=Array.from(cover.matchAll(/src="\/winter-image\/([^"?]+)/g),m=>m[1]);
+   assert.equal(images.length,3);
+   assert.notEqual(images[1],images[2]);
+   for(const slug of images.slice(1))assert.ok(items.some(i=>i.slug===slug));
+   assert.doesNotMatch(cover,/vault-loot|vault-slot|shell-front|shell-back/);
+ }
+ assert.equal(run("previewPair('custom',[{slug:'a'},{slug:'a'}]).length"),1);
+ run("renderWinterMainCases()");
+ assert.equal(we('ice-left').textContent,'Осталось 10 из 10');
+ assert.match(we('winter-body').innerHTML,/200 000 ¢.*5 млн ¢/);
  run("winterState.free_case.remaining=0;winterCase('dailyfree')");
  assert.match(we('winter-body').innerHTML,/disabled.*Лимит исчерпан/);
  assert.match(we('winter-body').innerHTML,/0 \/ 10/);

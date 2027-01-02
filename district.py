@@ -155,15 +155,22 @@ def debit(c, u, n):
         raise ValueError("Недостаточно средств.")
 
 
-def deposit(c, u, n, days):
+def deposit_payout(n, days):
     rates = {1: 2, 3: 8, 7: 21}
-    if days not in rates or not n or not 1000 <= n <= 1_000_000_000:
-        raise ValueError("Вклад от 1 000 до 1 000 млн на 1, 3 или 7 дней.")
+    if days not in rates:
+        raise ValueError("Срок вклада — 1, 3 или 7 дней.")
+    maximum = ((tg.MAX_PAYOUT + 1) * 1000 - 1) // (1000 + rates[days])
+    if not n or not 1000 <= n <= maximum:
+        raise ValueError(f"Вклад от 1 000 до {tg.fmt(maximum)} ¢. Выплата с процентами до 1 млрд ¢.")
+    return n + n * rates[days] // 1000
+
+
+def deposit(c, u, n, days):
+    payout = deposit_payout(n, days)
     debit(c, u, n)
     from flippy_chat import record_progress
 
     record_progress(c, u, "bank", n)
-    payout = n + n * rates[days] // 1000
     c.execute(
         "INSERT INTO savings(uid,amount,due,payout) VALUES(%s,%s,now()+%s*interval '1 day',%s)",
         (u, n, days, payout),
@@ -174,7 +181,13 @@ def deposit(c, u, n, days):
 
 
 def collect(c, u):
-    c.execute("DELETE FROM savings WHERE uid=%s AND due<=now() RETURNING payout", (u,))
+    # Keep excess deposits intact and available for another collection.
+    c.execute("""WITH due_rows AS (
+        SELECT id,payout,due FROM savings WHERE uid=%s AND due<=now() ORDER BY due,id FOR UPDATE
+    ), running AS (
+        SELECT id,sum(payout) OVER (ORDER BY due,id) AS total FROM due_rows
+    ) DELETE FROM savings WHERE id IN (SELECT id FROM running WHERE total<=%s)
+      RETURNING payout""", (u, tg.MAX_PAYOUT))
     n = sum(x[0] for x in c.fetchall())
     if n:
         c.execute("UPDATE users SET balance=balance+%s WHERE user_id=%s", (n, u))
@@ -185,6 +198,7 @@ def collect(c, u):
     return "\n".join(
         [
             f"🏦 Получено · {tg.fmt(n)} ¢",
+            "Лимит за раз — 1 млрд ¢. Остальные вклады можно забрать повторно.",
             "1 / 3 / 7 дней · +0,2 / 0,8 / 2,1%",
             "Пример · вклад 5кк 3",
         ]
@@ -364,6 +378,7 @@ def preview(c, u, op, parts):
         days = int(parts[2])
         if not n or n <= 0 or days not in (1, 3, 7):
             raise ValueError("Пример · вклад 1кк 3")
+        deposit_payout(n, days)
         payload = [op, n, days]
         msg = f"Вклад {tg.fmt(n)} ¢ на {days} дн. Без досрочного снятия."
     else:

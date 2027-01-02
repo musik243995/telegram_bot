@@ -495,63 +495,63 @@
     {
       "name": "Hoarse Horse • Gzhel",
       "slug": "dailyhorsegzhel",
-      "price": 3000,
+      "price": 30000,
       "weight": 33.3,
       "reference": "https://tongifts.wiki/en/models/gzhel-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Chromium",
       "slug": "dailyhorsechromium",
-      "price": 4000,
+      "price": 40000,
       "weight": 26.6,
       "reference": "https://tongifts.wiki/en/models/chromium-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Amethyst",
       "slug": "dailyhorseamethyst",
-      "price": 5000,
+      "price": 50000,
       "weight": 20,
       "reference": "https://tongifts.wiki/en/models/amethyst-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Emerald",
       "slug": "dailyhorseemerald",
-      "price": 6000,
+      "price": 60000,
       "weight": 6,
       "reference": "https://tongifts.wiki/en/models/emerald-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Crystal",
       "slug": "dailyhorsecrystal",
-      "price": 7000,
+      "price": 70000,
       "weight": 5,
       "reference": "https://tongifts.wiki/en/models/crystal-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Gold Rush",
       "slug": "dailyhorsegoldrush",
-      "price": 8000,
+      "price": 80000,
       "weight": 3.5,
       "reference": "https://tongifts.wiki/en/models/gold-rush-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Prismatic",
       "slug": "dailyhorseprismatic",
-      "price": 10000,
+      "price": 100000,
       "weight": 2.5,
       "reference": "https://tongifts.wiki/en/models/prismatic-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Borealis",
       "slug": "dailyhorseborealis",
-      "price": 12000,
+      "price": 120000,
       "weight": 1.9,
       "reference": "https://tongifts.wiki/en/models/borealis-hoarse-horse"
     },
     {
       "name": "Hoarse Horse • Dark Steed",
       "slug": "dailyhorsedarksteed",
-      "price": 20000,
+      "price": 200000,
       "weight": 1,
       "reference": "https://tongifts.wiki/en/models/dark-steed-hoarse-horse"
     },

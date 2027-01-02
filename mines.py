@@ -18,11 +18,11 @@ CREATE TABLE IF NOT EXISTS fp_mines(
 ALTER TABLE fp_mines ENABLE ROW LEVEL SECURITY;
 """
 HELP = ("💎 FLIPE • МИНЫ\n\n"
-        "Напиши «мины 1кк 4» — ставка 1 млн ¢ и 4 мины.\n"
+        "Напиши «мины 50к 4» — ставка 50 тыс. ¢ и 4 мины.\n"
         "На поле 25 клеток. Можно выбрать от 3 до 24 мин.\n\n"
         "🟩 Выбери клетку\n💎 Кристалл увеличивает выигрыш\n💥 Мина завершает раунд без выплаты\n\n"
         "После первого кристалла можно забрать выигрыш. Последний кристалл зачислит его автоматически. "
-        "Ставка входит в выигрыш. Только игровая валюта.\n\n"
+        "Выплата со ставкой до 1 млрд ¢. Только игровая валюта.\n\n"
         "Чтобы продолжить начатую игру, напиши «мины».")
 SIZE = 25
 
@@ -38,9 +38,9 @@ def label(hundredths):
 
 def limit(count,balance=None):
     top=factor(count,SIZE-count)
-    if balance is None:return MAX_BALANCE*100//top
+    if balance is None:return tg.MAX_PAYOUT*100//top
     # The stake leaves the wallet before the gross prize is credited.
-    return min(balance,((MAX_BALANCE-balance)*100+99)//(top-100))
+    return min(balance,limit(count),((MAX_BALANCE-balance)*100+99)//(top-100))
 
 
 def board(token,stake,hazards,opened,balance,hit=None,paid=None):
@@ -90,7 +90,7 @@ def play(db,uid,*,request=None,args=(),move=None):
             if active:return board(*active,balance)
             if not args:return HELP,None
             if len(args)!=2 or not args[1].isascii() or not args[1].isdigit() or len(args[1])>2 or not 3<=int(args[1])<=24:
-                return "Выбери от 3 до 24 мин. Пример · мины 1кк 4",None
+                return "Выбери от 3 до 24 мин. Пример · мины 50к 4",None
             stake,n=parse_amount(args[0]),int(args[1])
             if not stake:return "Проверьте сумму ставки.",None
             if balance<stake:return f"Недостаточно средств. Баланс · {tg.fmt(balance)} ¢",None
@@ -119,6 +119,7 @@ def play(db,uid,*,request=None,args=(),move=None):
                 c.execute("UPDATE fp_mines SET opened=%s WHERE uid=%s",(opened,uid))
                 return board(token,stake,hazards,opened,balance)
         paid=stake*factor(hazards.bit_count(),opened.bit_count())//100
+        if paid>tg.MAX_PAYOUT:raise ValueError("Превышен лимит выигрыша")
         if balance>MAX_BALANCE-paid:
             return "Не хватает места на балансе. Освободи его и напиши «мины». Раунд сохранён.",None
         c.execute("UPDATE users SET balance=balance+%s WHERE user_id=%s RETURNING balance",(paid,uid))

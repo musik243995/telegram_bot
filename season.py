@@ -4,6 +4,7 @@ import json
 import secrets
 from pathlib import Path
 import daily_case as dc
+from economy_limits import MAX_PAYOUT
 
 CASES = json.loads(
     Path(__file__).with_name("season_cases.json").read_text(encoding="utf8")
@@ -115,6 +116,8 @@ def next_serial(c, slug):
 
 
 def mint(c, u, slug, name, price, tier, bg):
+    if not 0 < price <= MAX_PAYOUT:
+        raise ValueError("Цена награды должна быть от 1 до 1 млрд ¢")
     bg=model_background(slug,bg)
     if slug in SECRET_MODELS:
         tier = "secret"
@@ -186,6 +189,8 @@ def claim(c, u, xp, p, a, key, tiers, key_count, reward):
             name, v = PRIZES[k]
             bg = dc.choose_background() if k in ("ring", "cup") else "Радужный"
             items.append(mint(c, u, "winter" + k, name, v * PRIZE_UNIT, "secret", bg))
+    if total > MAX_PAYOUT:
+        raise ValueError("Лимит выдачи 1 млрд ¢. Заберите награды по уровням.")
     if total:
         c.execute(
             "UPDATE users SET balance=coalesce(balance,0)+%s WHERE user_id=%s",

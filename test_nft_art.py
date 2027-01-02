@@ -13,6 +13,18 @@ from aiohttp import web
 from nft_art import ART_VERSION, CATALOG, CATALOG_SLUGS, PACK_DIR, VALID_SLUGS, LEGACY_DAILY_REPLACEMENTS, load_previews, preview_for
 
 class PreviewTest(unittest.TestCase):
+    def test_case_covers(self):
+        from season import COSTS
+        slugs = {"chest-" + tier for tier in (*COSTS, "dailyfree")}
+        self.assertEqual(len(slugs), 12)
+        self.assertEqual(len({preview_for(slug) for slug in slugs}), len(slugs))
+        for slug in slugs:
+            with self.subTest(slug=slug), Image.open(io.BytesIO(preview_for(slug))) as im:
+                self.assertEqual(im.format, "WEBP")
+                self.assertEqual(im.getchannel("A").getextrema(), (0, 255))
+        self.assertIsNone(preview_for("chest-../dailyfree"))
+        self.assertIsNone(preview_for("chest-missing"))
+
     def test_every_catalog_entry_has_local_webp(self):
         previews=load_previews()
         self.assertEqual(set(previews),VALID_SLUGS)

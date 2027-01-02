@@ -38,13 +38,16 @@ class FreeCaseTests(unittest.TestCase):
             "Hoarse Horse • Dark Steed", "Hoarse Horse • Nightbreaker",
         ])
         self.assertEqual([i["weight"] for i in pool],[33.3,26.6,20,6,5,3.5,2.5,1.9,1,.2])
-        self.assertEqual([i["price"] for i in pool[:-1]],[n*10**3 for n in (3,4,5,6,7,8,10,12,20)])
+        self.assertEqual([i["price"] for i in pool], [
+            30_000, 40_000, 50_000, 60_000, 70_000,
+            80_000, 100_000, 120_000, 200_000, 5_000_000,
+        ])
         self.assertTrue(all(i["reference"].endswith("-hoarse-horse") for i in pool))
         self.assertEqual(sum(Decimal(str(i["weight"])) for i in pool),Decimal(100))
         self.assertEqual(pool[-1]["slug"],dc.JACKPOT_SLUG)
         self.assertEqual(pool[-1]["price"],dc.JACKPOT_PRICE)
         self.assertEqual(Decimal(str(pool[-1]["weight"])),Decimal(".2"))
-        self.assertTrue(all(3_000<=i["price"]<=20_000 for i in pool[:-1]))
+        self.assertEqual(dc.NORMAL_MAX, 200_000)
         slugs=[i["slug"] for group in catalog.values() for i in group]
         self.assertEqual(len(set(slugs)),len(slugs))
 
@@ -132,7 +135,7 @@ class FreeCaseTests(unittest.TestCase):
             self.assertGreater(dc.mint_price(item,dc.TIER,1,"Ледяной синий"),p)
         with patch.object(dc,"collectible_traits",return_value={"rarity":{"score":80}}):
             self.assertGreater(dc.mint_price(item,dc.TIER,999,"Ледяной синий"),p)
-            self.assertLessEqual(dc.mint_price(cc.BASE_CATALOG[dc.TIER][-2],dc.TIER,1,"Чёрный"),dc.NORMAL_MAX)
+            self.assertEqual(dc.mint_price(cc.BASE_CATALOG[dc.TIER][-2],dc.TIER,1,"Чёрный"),dc.NORMAL_MAX)
         self.assertEqual(dc.mint_price(cc.BASE_CATALOG[dc.TIER][-1],dc.TIER,1,"Чёрный"),dc.JACKPOT_PRICE)
 
 if __name__=="__main__":unittest.main()

@@ -64,9 +64,17 @@ class CasesTest(unittest.TestCase):
         with self.db:return cc.admin_save(self.c,999,payload,self.now)
     def snapshot(self):return cc.snapshot(self.c)
     def create_event(self,**kwargs):
-        body=dict(revision=self.snapshot()[0],tier="new",label="Тестовый выпуск",start=self.now+600,end=self.now+1800,xp=321,items=[dict(name="Уникальный предмет",price="1234567890",weight="1",image=art("#71ff59"))])
+        body=dict(revision=self.snapshot()[0],tier="new",label="Тестовый выпуск",start=self.now+600,end=self.now+1800,xp=321,items=[dict(name="Уникальный предмет",price="123456789",weight="1",image=art("#71ff59"))])
         body.update(kwargs)
         return self.save(**body)
+
+    def test_event_price_ceiling(self):
+        item = dict(name="Новый предмет", price=1_000_000_001, weight=1, image=art("#71ff59"))
+        with self.assertRaisesRegex(ValueError, "Цена"):
+            self.create_event(items=[item])
+        self.assertEqual(self.snapshot()[0], 0)
+        tier = self.create_event(items=[dict(item, price=1_000_000_000)])
+        self.assertEqual(self.snapshot()[1][tier]["items"][0]["price"], 1_000_000_000)
 
     def test_base_case_edit_replaces_future_definition_only(self):
         rev,cases=self.snapshot()

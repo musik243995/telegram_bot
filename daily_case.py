@@ -1,13 +1,14 @@
 """Daily free case quota and issuance-time NFT appraisal (virtual game currency)."""
 import random
+from economy_limits import MAX_PAYOUT
 from cosmetic_style import BACKGROUNDS, collectible_traits
 
 TIER = "dailyfree"
 LIMIT = 10
 JACKPOT_SLUG = "dailyblackhorse"
 JACKPOT_PRICE = 5_000_000
-NORMAL_MAX = 20_000
-MAX_PRICE = 10**15
+NORMAL_MAX = 200_000
+MAX_PRICE = MAX_PAYOUT
 # Only one row per player; UTC day is determined by the DB, not user/device.
 SCHEMA = """CREATE TABLE IF NOT EXISTS fp_free_case_quota(
     uid BIGINT PRIMARY KEY, day DATE NOT NULL,

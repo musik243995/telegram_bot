@@ -3,6 +3,8 @@ import re
 import hashlib
 from nft_art import LEGACY_DAILY_REPLACEMENTS
 
+from economy_limits import MAX_PAYOUT
+
 MAX_BALANCE = 10**30 - 1
 MAX_PRICE = 1_000_000_000_000_000
 FEE_PERCENT = 5
@@ -111,6 +113,8 @@ def sell_bulk(c, uid, token):
         return "Состав инвентаря изменился. Проверьте новую сумму и подтвердите продажу снова.", 0
     total = int(quote["total"])
     ids = [i for i, _, _ in rows]
+    if total > MAX_PAYOUT:
+        return "Лимит продажи боту — 1 млрд ¢ за раз. Продайте NFT по отдельности или защитите часть коллекции.", 0
     if any(price <= 0 for _, price, _ in rows) or total > MAX_BALANCE:
         return "Продажа недоступна: сумма превышает лимит или цена некорректна.", 0
     c.execute("SELECT COALESCE(balance,0),COALESCE(banned,0) FROM users WHERE user_id=%s FOR UPDATE",(uid,))

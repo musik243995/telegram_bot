@@ -56,6 +56,10 @@ def load_previews():
 
 @lru_cache(maxsize=64)
 def preview_for(slug):
+    if slug.startswith("chest-") and slug[6:].isascii() and slug[6:].isalnum():
+        with ZipFile(PACK_DIR / "chests.zip") as pack:
+            name = slug + ".webp"
+            return pack.read(name) if name in pack.namelist() else None
     if slug.startswith("series") and slug.isascii() and slug.isalnum():
         from season import SERIES
         if slug[6:-1] in SERIES and slug[-1].isdigit():

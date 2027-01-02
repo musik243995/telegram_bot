@@ -280,7 +280,7 @@ async def run():
     assert personal_menus[-1].menu_button.web_app.url==replies[-1].reply_markup.inline_keyboard[0][0].web_app.url
     print("WEBAPP LAUNCH PASS")
     promo=Update(update_id=751998,message=Message(message_id=751998,chat=chat,from_user=user,
-        text="промо RE-PLAY 2ккк 4",date=int(time.time())))
+        text="промо RE-PLAY 2кк 4",date=int(time.time())))
     await dp.feed_update(b,promo)
     assert "создан" in replies[-1].text
     sql("UPDATE promo_codes SET activations_left=3 WHERE code='RE-PLAY'")
@@ -289,12 +289,18 @@ async def run():
     await dp.feed_update(b,promo)
     assert len(replies)==previous
     await dispatch("промокод RE-PLAY 1ккк 5", "уже существует")
-    assert sql("SELECT reward,activations_left FROM promo_codes WHERE code='RE-PLAY'")==[(2000000000,3)]
+    assert sql("SELECT reward,activations_left FROM promo_codes WHERE code='RE-PLAY'")==[(2000000,3)]
     await dispatch("Промокод CASH 1т 99999999999999999", "Проверьте")
     await dispatch("админ","АДМИН")
     await dispatch("admin_creator_promo","для креаторов",True)
-    await dispatch("GIFT 100ккк 5","создан")
+    await dispatch("GIFT 100кк 5","создан")
     assert sql("SELECT activations_left FROM creator_promo_codes WHERE code='GIFT'")==[(5,)]
+    await dispatch("промо TOOLARGE 1000000001 4", "до 1 млрд")
+    assert not sql("SELECT * FROM promo_codes WHERE code='TOOLARGE'")
+    sql("INSERT INTO app_settings VALUES('retired_promo:OLD_CODE','test')")
+    await dispatch("промо old_code 2кк 4", "отключён")
+    await dispatch("промокод для кр OLD_CODE 2кк 3", "отключён")
+    assert not sql("SELECT * FROM promo_codes WHERE code='OLD_CODE'")
     print("REPLAY AND PROMO PASS")
     await dispatch("я", "ПРОФИЛЬ")
     await dispatch("me:stats", "СТАТИСТИКА", True)
@@ -382,7 +388,8 @@ async def run():
     assert 2 not in bot.ADMIN_IDS
     print("OWNER ACCESS PASS")
     await dispatch("мины","FLIPE • МИНЫ")
-    await dispatch("мины 1ккк 4","Мин · 4")
+    await dispatch("мины 1ккк 4","максимальная ставка")
+    await dispatch("мины 50к 4","Мин · 4")
     token=sql("SELECT token FROM fp_mines WHERE uid=1")[0][0]
     await dispatch("мины","Мин · 4")
     await dispatch(f"mn:{token}:0:take","Зачислено",True)
@@ -439,7 +446,8 @@ async def run():
     await dispatch("админ")
     await dispatch("mg:search", "Telegram ID", True)
     await dispatch("работа", "XP")
-    await dispatch("вклад 1ккк 3", "Вклад")
+    await dispatch("вклад 1ккк 3", "до 1 млрд")
+    await dispatch("вклад 900кк 3", "Вклад")
     await dispatch("eco:ok", "открыт", True)
     await dispatch("вклады", "Получено")
     await dispatch("команда", "КОМАНДА")
@@ -576,6 +584,7 @@ async def run():
     await dispatch("onft:t:pass","Флипи-пасс",True)
     await dispatch("onft:i:pass:wintercap","/nftpromo WINTER 10 wintercap",True)
     await dispatch("onft:yes:", "NFT выдан",True)
+    await dispatch("/nftpromo OLD_CODE 2 wintercap","отключён")
     await dispatch("/nftpromo GIFT34 2 wintercap","Промокод создан")
     await dispatch("/nftpromo GIFT34 2 wintercap","уже существует")
     user["id"]=2
@@ -656,12 +665,13 @@ async def run():
     await dispatch("админ")
     await dispatch("admin_balance","Введите",True)
     cash_before=sql("SELECT balance FROM users WHERE user_id=1")[0][0]
-    await dispatch("себе 1кккккк","изменён")
-    assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before+10**18,)]
+    await dispatch("себе 1кккккк","1 млрд")
+    await dispatch("себе 1ккк","изменён")
+    assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before+10**9,)]
     await dispatch("рул 7 3секст","недостаточно")
     await dispatch("админ")
     await dispatch("admin_balance","Введите",True)
-    await dispatch("себе -1квин","изменён")
+    await dispatch("себе -1ккк","изменён")
     assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before,)]
     await dispatch("админ")
     await dispatch("admin_broadcast", "Введите", True)
@@ -775,7 +785,12 @@ with tg.transaction(DB) as c:
     district.execute(c, 4, ["нычка", 1])
     assert district.capacity(c, 4)[0] == 2
     c.execute("UPDATE savings SET due=now()")
-    assert "1 008 000 000" in district.collect(c, 1)
+    assert "907 200 000" in district.collect(c, 1)
+    assert "Получено · 0" in district.collect(c, 1)
+    c.execute("""INSERT INTO savings(uid,amount,due,payout)
+                 SELECT 1,600000000,now(),601200000 FROM generate_series(1,2)""")
+    for _ in range(2):
+        assert "Получено · 601 200 000" in district.collect(c, 1)
     assert "Получено · 0" in district.collect(c, 1)
     c.execute(
         "INSERT INTO user_apartments(user_id,apartment_name,price) VALUES(4,'Test',10000000000) RETURNING id"
@@ -1210,52 +1225,56 @@ tg.transfer(DB,2,"large_ok",token=key)
 assert sql("SELECT balance FROM users WHERE user_id=2")==[(123,)]
 assert sql("SELECT balance FROM users WHERE user_id=3")==[(huge,)]
 print("LARGE TRANSFER PASS")
-# Check both non-owner grants and the payout boundary before any random draw.
+# Keep large player balances and transfers, but bound new game credits.
+cap=tg.MAX_PAYOUT
+assert cap==10**9
 sql("UPDATE users SET balance=0 WHERE user_id=3")
 with tg.transaction(DB) as c:
-    key=tg.intent(c,3,"grant",[3,"balance",9*huge,""])
+    key=tg.intent(c,3,"grant",[3,"balance",cap+1,""])
+    assert "Выдано" not in tg_admin.award(c,3,key,True)
+    key=tg.intent(c,3,"grant",[3,"balance",cap,""])
     assert "Выдано" in tg_admin.award(c,3,key,False)
     assert "использовано" in tg_admin.award(c,3,key,False)
     c.execute("UPDATE users SET balance=%s WHERE user_id=3",(tg.MAX_BALANCE,))
-    key=tg.intent(c,3,"grant",[3,"balance",huge,""])
+    key=tg.intent(c,3,"grant",[3,"balance",1,""])
     assert "лимит" in tg_admin.award(c,3,key,False)
 assert wallet3()==tg.MAX_BALANCE
 assert "Максимальная ставка" in tg.instant_game(DB,3,"large36","all",36,None)
 assert "максимальная ставка" in mines.play(DB,3,request="unsafe",args=("1квин","3"))[0]
 assert wallet3()==tg.MAX_BALANCE
 sql("UPDATE users SET balance=1000000000000000000 WHERE user_id=3")
+for mult in (2,3,36):
+    assert tg.wager_error(huge,cap//mult,mult) is None
+    assert tg.wager_error(huge,cap//mult+1,mult)
+for n in range(3,25):
+    assert mines.limit(n)*mines.factor(n,25-n)//100<=cap
+assert tg.reserve_roll(DB,3,"roll:3:big",huge,3)
 assert wallet3()==huge
 def win(n):return n*2,True
-assert tg.instant_game(DB,3,"large2",huge,2,win)[2]==2*huge
-assert "обработана" in tg.instant_game(DB,3,"large2",huge,2,win)
-assert tg.reserve_roll(DB,3,"roll:3:larger",huge,3) is None
-assert tg.settle_roll(DB,3,"roll:3:larger",3)==4*huge
-assert tg.reserve_roll(DB,3,"roll:3:race",huge,2) is None
+assert tg.instant_game(DB,3,"large2",cap//2,2,win)[2]==huge+cap//2
+assert "обработана" in tg.instant_game(DB,3,"large2",cap//2,2,win)
+assert tg.reserve_roll(DB,3,"roll:3:larger",100,3) is None
+assert tg.settle_roll(DB,3,"roll:3:larger",3)==huge+cap//2+200
+assert tg.reserve_roll(DB,3,"roll:3:race",cap//2,2) is None
 sql("UPDATE users SET balance=%s WHERE user_id=3",(tg.MAX_BALANCE,))
 assert tg.settle_roll(DB,3,"roll:3:race",2) is None
-assert sql("SELECT amount FROM tg_holds WHERE uid=3 AND ref='credit:roll:3:race'")==[(2*huge,)]
+assert sql("SELECT amount FROM tg_holds WHERE uid=3 AND ref='credit:roll:3:race'")==[(cap,)]
 sql("UPDATE users SET balance=0 WHERE user_id=3")
 sql("UPDATE tg_holds SET started=now()-interval '4 minutes'")
 tg.recover(DB)
-assert wallet3()==2*huge
+assert wallet3()==cap
 sx=bot.parse_sum("1ккккккк")
 assert sx==10**21
 stake=3*sx+123
-sql("UPDATE users SET balance=%s WHERE user_id=3",(stake,))
-assert tg.instant_game(DB,3,"sx36","all",36,lambda n:(36*n,True))[2]==36*stake
-assert wallet3()==36*stake
-assert sql("SELECT balance_delta,balance_after FROM game_balance_ledger WHERE uid=3 ORDER BY id DESC LIMIT 1")==[(35*stake,36*stake)]
-assert tg.reserve_roll(DB,3,"roll:3:sx",stake,3) is None
-assert tg.settle_roll(DB,3,"roll:3:sx",3)==38*stake
-assert "Мин · 3" in mines.play(DB,3,request="sxmines",args=("3секст","3"))[0]
-token=sql("SELECT token FROM fp_mines WHERE uid=3")[0][0]
-mines.play(DB,3,move=(token,"0","take"))
-assert wallet3()==38*stake
+sql("UPDATE users SET balance=%s WHERE user_id=3",(stake*2,))
+assert "Максимальная ставка" in tg.instant_game(DB,3,"sx36","all",36,None)
+assert "максимальная ставка" in mines.play(DB,3,request="sxmines",args=("3секст","3"))[0]
+assert wallet3()==2*stake
 text,buttons=tg.transfer(DB,3,"sx-transfer",2,stake)
 key=buttons.inline_keyboard[0][0].callback_data.split(":")[-1]
 tg.transfer(DB,3,"sx-ok",token=key)
-assert wallet3()==37*stake
-assert r.winter_state(3)["profile"]["balance_exact"]==str(37*stake)
+assert wallet3()==stake
+assert r.winter_state(3)["profile"]["balance_exact"]==str(stake)
 print("SEXTILLION PASS")
 print("LARGE GRANTS AND WAGERS PASS")
 

@@ -157,6 +157,8 @@ def tick(db, ops, owner):
                 (active,),
             )
             for actor, value in c.fetchall():
+                if not 0 <= value <= tg.MAX_PAYOUT:
+                    raise ValueError("Превышен лимит компенсации")
                 if value:
                     c.execute(
                         "UPDATE users SET balance=balance+%s WHERE coalesce(banned,0)=0",
@@ -375,8 +377,8 @@ def staff(c, u, parts, admin, owner, ops):
         if command == "техработы":
             minutes = int(parts[1])
             amount = parse_amount(parts[2])
-            if not 1 <= minutes <= 10080 or not 0 <= amount <= 10**12:
-                raise ValueError("От 1 до 10080 минут, компенсация до 1 трлн.")
+            if not 1 <= minutes <= 10080 or type(amount) is not int or not 0 <= amount <= tg.MAX_PAYOUT:
+                raise ValueError("От 1 до 10080 минут, компенсация до 1 млрд.")
             payload = [command, minutes, amount]
             text = f"Пауза {minutes} мин. Каждому активному аккаунту без бана · {tg.fmt(amount)} ¢."
         else:

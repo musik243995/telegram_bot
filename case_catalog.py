@@ -14,6 +14,7 @@ from PIL import Image, UnidentifiedImageError
 
 from nft_art import CATALOG as BASE_CATALOG, VALID_SLUGS, preview_for
 from daily_case import TIER as FREE_TIER
+from economy_limits import MAX_PAYOUT
 
 BASE_LABELS = dict(zip(BASE_CATALOG, ("⚪ Обычный", "🔵 Редкий", "🟣 Эпический", "🟡 Легендарный", "🔴 Секретный", "❄️ Зимний", "🎁 Бесплатный")))
 BASE_XP = dict(zip(BASE_CATALOG, (300,400,500,600,800,700,900)))
@@ -32,7 +33,7 @@ CREATE TABLE IF NOT EXISTS fp_case_art(
 MAX_CASE_ITEMS = 20
 MAX_EVENTS = 30
 MAX_ART_BYTES = 350_000
-MAX_PRICE = 10**15
+MAX_PRICE = MAX_PAYOUT
 
 
 def default_cases():

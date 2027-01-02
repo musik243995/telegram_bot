@@ -217,6 +217,7 @@ def lab(c,u,d,owner):
     if task in ("code","limited"):
         check(task!="limited" or owner,"Только для владельца")
         code=promo_code(d)
+        check(not tg.retired_promo(c,code),"Промокод отключён при сбросе. Выберите другое название.")
         models=limited_nft.catalog() if task=="limited" else promo_gifts(c,owner)
         gifts=[g for g in models if g["slug"]==d["slug"]]
         check(len(gifts)==1,"Модель недоступна. Обновите каталог.")
