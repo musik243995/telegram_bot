@@ -7,7 +7,7 @@ TIER = "dailyfree"
 LIMIT = 10
 JACKPOT_SLUG = "dailyblackhorse"
 JACKPOT_PRICE = 5_000_000
-NORMAL_MAX = 2_000_000
+NORMAL_MAX = 1_920_000
 MAX_PRICE = MAX_PAYOUT
 # Only one row per player; UTC day is determined by the DB, not user/device.
 SCHEMA = """CREATE TABLE IF NOT EXISTS fp_free_case_quota(
@@ -58,7 +58,10 @@ def mint_price(item,tier,serial,background):
     score=traits.get("rarity",{}).get("score",round(25/math.sqrt(max(1,serial))))
     number_bonus=30 if serial==1 else 20 if serial<=10 else 10 if serial<=100 else 0
     percent=100+BG_BONUS.get(background,0)+score//2+number_bonus
-    price=base*percent//100
     if tier==TIER:
-        return min(NORMAL_MAX,price)
-    return min(MAX_PRICE,price)
+        # Fill only this model's bonus range. A rare background cannot
+        # collapse several different models onto the same global ceiling.
+        ceiling = min(NORMAL_MAX, int(item["max_price"]))
+        bonus = max(0, min(100, percent-100))
+        return base + (ceiling-base)*bonus//100
+    return min(MAX_PRICE,base*percent//100)

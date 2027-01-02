@@ -497,63 +497,72 @@
       "slug": "dailyhorsegzhel",
       "price": 1000000,
       "weight": 33.3,
-      "reference": "https://tongifts.wiki/en/models/gzhel-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/gzhel-hoarse-horse",
+      "max_price": 1030000
     },
     {
       "name": "Hoarse Horse • Chromium",
       "slug": "dailyhorsechromium",
-      "price": 1000000,
+      "price": 1060000,
       "weight": 26.6,
-      "reference": "https://tongifts.wiki/en/models/chromium-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/chromium-hoarse-horse",
+      "max_price": 1090000
     },
     {
       "name": "Hoarse Horse • Amethyst",
       "slug": "dailyhorseamethyst",
-      "price": 1000000,
+      "price": 1100000,
       "weight": 20,
-      "reference": "https://tongifts.wiki/en/models/amethyst-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/amethyst-hoarse-horse",
+      "max_price": 1130000
     },
     {
       "name": "Hoarse Horse • Emerald",
       "slug": "dailyhorseemerald",
-      "price": 1000000,
+      "price": 1160000,
       "weight": 6,
-      "reference": "https://tongifts.wiki/en/models/emerald-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/emerald-hoarse-horse",
+      "max_price": 1200000
     },
     {
       "name": "Hoarse Horse • Crystal",
       "slug": "dailyhorsecrystal",
-      "price": 1000000,
+      "price": 1220000,
       "weight": 5,
-      "reference": "https://tongifts.wiki/en/models/crystal-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/crystal-hoarse-horse",
+      "max_price": 1260000
     },
     {
       "name": "Hoarse Horse • Gold Rush",
       "slug": "dailyhorsegoldrush",
-      "price": 1000000,
+      "price": 1300000,
       "weight": 3.5,
-      "reference": "https://tongifts.wiki/en/models/gold-rush-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/gold-rush-hoarse-horse",
+      "max_price": 1380000
     },
     {
       "name": "Hoarse Horse • Prismatic",
       "slug": "dailyhorseprismatic",
-      "price": 1000000,
+      "price": 1400000,
       "weight": 2.5,
-      "reference": "https://tongifts.wiki/en/models/prismatic-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/prismatic-hoarse-horse",
+      "max_price": 1500000
     },
     {
       "name": "Hoarse Horse • Borealis",
       "slug": "dailyhorseborealis",
-      "price": 1000000,
+      "price": 1530000,
       "weight": 1.9,
-      "reference": "https://tongifts.wiki/en/models/borealis-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/borealis-hoarse-horse",
+      "max_price": 1650000
     },
     {
       "name": "Hoarse Horse • Dark Steed",
       "slug": "dailyhorsedarksteed",
-      "price": 1000000,
+      "price": 1780000,
       "weight": 1,
-      "reference": "https://tongifts.wiki/en/models/dark-steed-hoarse-horse"
+      "reference": "https://tongifts.wiki/en/models/dark-steed-hoarse-horse",
+      "max_price": 1920000
     },
     {
       "name": "Hoarse Horse • Nightbreaker",

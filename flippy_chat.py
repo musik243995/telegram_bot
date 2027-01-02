@@ -497,8 +497,12 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         left=quota["remaining"]
         text=f"🎁 БЕСПЛАТНЫЙ КЕЙС\n\nСегодня доступно: {left}/{quota['limit']}\nНовый лимит в 00:00 UTC.\n\n"
         total=sum(i["weight"] for i in pool)
-        text+="\n".join(f"{i['name']} — {money(i['price'])} ¢ • {100*i['weight']/total:g}%" for i in pool)
-        text+=f"\n\nЦены базовые. Редкие фоны и номера повышают цену обычных NFT до {money(dc.NORMAL_MAX)} ¢."
+        for item in pool:
+            value=money(item["price"])
+            if "max_price" in item:
+                value+="–"+money(item["max_price"])
+            text+=f"{item['name']} — {value} ¢ • {100*item['weight']/total:g}%\n"
+        text+="\nЦена в пределах диапазона зависит от фона, редкости и номера. Nightbreaker всегда стоит 5 млн ¢."
         rows=[[(f"🎁 Открыть бесплатно • {left}/10","fp:open:"+dc.TIER)]] if left else [[("🔒 До следующего дня","fp:info")]]
         rows.append([("← К кейсам","fp:cases")])
         await market_replace(m,html_escape(text),rows,edit)
@@ -915,8 +919,11 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             button=await run_db(offer)
             pool=season.CASES[t] if button[1].startswith("fp:redeem:") else season.PAID_CASES[t]
             lines=["🎁 "+season.NAMES[t].upper()+" • СОСТАВ",""]
+            if button[1].startswith("fp:paid:"):
+                loss=sum(i["weight"] for i in pool if i["price"]<season.COSTS[t])
+                lines.extend([f"Шанс получить NFT дешевле открытия — {loss:g}%.",""])
             for i in pool:
-                lines.append(f"{i['collection']} · {i['name']}  {i['weight']:g}%  ·  {tg.compact(i['price'])} ¢")
+                lines.append(f"{i['collection']} · {i['name']}  {i['weight']:g}%  ·  {money(i['price'])} ¢")
             return await market_replace(q.message,"\n".join(lines),[[button],[("‹ Кейсы","fp:cases")]],True)
         if op=="info": return
         if op=="cases":

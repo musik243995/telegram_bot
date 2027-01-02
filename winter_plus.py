@@ -87,7 +87,7 @@ def batch(c,u,d,event):
         c.execute("SELECT n FROM fp_chat_keys WHERE uid=%s AND tier=%s FOR UPDATE",(u,t))
         free=min((c.fetchone() or (0,))[0],n)
         check(integer(d["tickets"],0,10)==free and integer(d["cost"],0)==(n-free)*cost,
-              "Число билетов изменилось. Откройте кейс заново.")
+              "Изменилась цена или число билетов. Обновите список кейсов. Списания не было.")
         if free:
             c.execute("UPDATE fp_chat_keys SET n=n-%s WHERE uid=%s AND tier=%s AND n>=%s RETURNING n",(free,u,t,free))
             check(c.fetchone())

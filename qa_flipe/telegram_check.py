@@ -874,7 +874,7 @@ sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',%s)",(sum
 import case_catalog as paid_cc
 for num,(tier,fee) in enumerate(season.COSTS.items()):
     paid=season.PAID_CASES[tier]
-    assert all(i["slug"]==old["slug"] and i["price"]==(old["price"] if tier=="phantom" or tier in season.SERIES else max(10**6,old["price"]*91//100))
+    assert all(i["slug"]==old["slug"] and i["price"]==(old["price"]*91//100 if tier=="dogs" else old["price"])
                for i,old in zip(paid,season.CASES[tier],strict=True))
     for x in (1,2,4):
         pool=paid_cc.boosted(paid,x)
@@ -886,9 +886,10 @@ for num,(tier,fee) in enumerate(season.COSTS.items()):
         share=sum(i["weight"] for i in pool if i["price"]>=fee)
         assert min(i["price"] for i in pool)>=1_000_000
         assert min(i["price"] for i in pool)<fee and 0<share<100
-        if tier not in ("cats","peaches"):
-            assert abs(share-18)<1e-8 if x==1 else share<20
-        assert sum(i["price"]*i["weight"] for i in pool)<100*fee
+        assert len(set(i["price"] for i in pool)) == len(set(i["price"] for i in season.CASES[tier])) == 10
+        assert not any(i["price"]==fee for i in pool)
+        assert abs(share-14)<1e-8 if x==1 else 14<share<16
+        assert sum(i["price"]*i["weight"] for i in pool)<86*fee
     view=r.winter_state(77)
     assert view["cash_costs"][tier]==fee and len(view["catalog"][tier])==10
     assert [i["price"] for i in view["catalog"][tier]]==[i["price"] for i in paid]

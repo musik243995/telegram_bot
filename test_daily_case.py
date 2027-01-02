@@ -38,13 +38,19 @@ class FreeCaseTests(unittest.TestCase):
             "Hoarse Horse • Dark Steed", "Hoarse Horse • Nightbreaker",
         ])
         self.assertEqual([i["weight"] for i in pool],[33.3,26.6,20,6,5,3.5,2.5,1.9,1,.2])
-        self.assertEqual([i["price"] for i in pool], [1_000_000]*9+[5_000_000])
+        self.assertEqual([i["price"] for i in pool], [n*10_000 for n in (100,106,110,116,122,130,140,153,178,500)])
         self.assertTrue(all(i["reference"].endswith("-hoarse-horse") for i in pool))
         self.assertEqual(sum(Decimal(str(i["weight"])) for i in pool),Decimal(100))
         self.assertEqual(pool[-1]["slug"],dc.JACKPOT_SLUG)
         self.assertEqual(pool[-1]["price"],dc.JACKPOT_PRICE)
         self.assertEqual(Decimal(str(pool[-1]["weight"])),Decimal(".2"))
-        self.assertEqual(dc.NORMAL_MAX, 2_000_000)
+        self.assertEqual(dc.NORMAL_MAX, 1_920_000)
+        import season
+        for item,nxt in zip(pool,pool[1:]):
+            self.assertLess(item["price"],item["max_price"])
+            self.assertLess(item["max_price"],nxt["price"])
+        for cat in season.PAID_CASES["cats"]:
+            self.assertFalse(any(i["price"]<=cat["price"]<=i.get("max_price",i["price"]) for i in pool))
         slugs=[i["slug"] for group in catalog.values() for i in group]
         self.assertEqual(len(set(slugs)),len(slugs))
 

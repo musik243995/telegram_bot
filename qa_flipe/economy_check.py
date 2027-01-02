@@ -64,7 +64,10 @@ def check(DB):
                    "dailyfree":{"items":[{"slug":"dailyhorsegzhel","price":3000000000},
                    {"slug":"dailyblackhorse","price":5000000000000}]}}'::jsonb;
         """)
+        # Historical valuations are independent of subsequent changes to new drops.
+        historical_prices = [(1_000_000,)]*9+[(5_000_000,)]
         pool = CATALOG['dailyfree']
+        assert len({item['price'] for item in pool}) == 10
         assert reset.DAILY_BOOST == {item["slug"] for item in pool[:-1]}
         for serial, (item, price) in enumerate(zip(pool, (3,4,5,6,7,8,10,12,20,5000)), 5):
             c.execute("""UPDATE fp_chat_items SET tier='dailyfree', slug=%s, price=%s
@@ -131,8 +134,7 @@ def check(DB):
             OR i.market_price IS NOT NULL OR i.listed_at IS NOT NULL
             OR (i.slug,i.serial,i.tier,i.name,i.background,i.sold,i.locked) IS DISTINCT FROM
                (b.slug,b.serial,b.tier,b.name,b.background,b.sold,b.locked)""")
-        assert query("SELECT price FROM fp_chat_items WHERE tier='dailyfree' ORDER BY serial") == [
-            (i["price"],) for i in pool]
+        assert query("SELECT price FROM fp_chat_items WHERE tier='dailyfree' ORDER BY serial") == historical_prices
         assert query("SELECT definitions,revision FROM fp_case_settings") == [
             ({"evt":{"items":[{"price":1000000,"weight":7}],"retired":[{"price":5500000}]},
               "dailyfree":{"items":[{"slug":"dailyhorsegzhel","price":1000000},
@@ -148,7 +150,6 @@ def check(DB):
         reset.reset(c)
         assert tg.retired_promo(c,'cash_old') and tg.retired_promo(c,'NEW2027')
         assert not query("SELECT 1 FROM promo_codes")
-        assert query("SELECT price FROM fp_chat_items WHERE tier='dailyfree' ORDER BY serial") == [
-            (i["price"],) for i in pool]
+        assert query("SELECT price FROM fp_chat_items WHERE tier='dailyfree' ORDER BY serial") == historical_prices
     print("Pass ownership, XP, claims, cash, creator, NFT and limited codes verified")
     print("Verified 300 accounts, 3000 NFTs, custom catalogs, counters and duplicate prevention")

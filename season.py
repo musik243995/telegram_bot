@@ -10,7 +10,7 @@ CASES = json.loads(
     Path(__file__).with_name("season_cases.json").read_text(encoding="utf8")
 )
 NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий", "phantom": "Фантом"}
-COSTS = {"cats": 1_100_000, "peaches": 1_250_000, "dogs": 5_000_000, "phantom": 30_000_000}
+COSTS = {"cats": 1_600_000, "peaches": 2_000_000, "dogs": 5_000_000, "phantom": 30_000_000}
 SERIES = {
     "blackedition": ("Black Edition",10_000_000),
     "rainbow": ("Rainbow",15_000_000),
@@ -30,17 +30,19 @@ def model_background(slug, original):
     return original
 
 # Balance purchases only. Tickets, upgrades and gifts retain the original catalog.
-PAID_WEIGHTS = (44, 25, 13, 9, 4.8, 2.3, 1.2, 0.45, 0.20, 0.05)
+PAID_WEIGHTS = (45, 26, 15, 7, 3.4, 1.9, 1, 0.45, 0.20, 0.05)
 
 
-def paid_pool(items):
+def paid_pool(tier, items):
     # Rank by price, but keep the display order aligned with the ticket odds.
     ranked = sorted(items, key=lambda i: i["price"])
     weights = {i["slug"]: w for i,w in zip(ranked, PAID_WEIGHTS, strict=True)}
-    return [dict(i, price=max(MIN_NFT_PRICE,i["price"]*91//100), weight=weights[i["slug"]]) for i in items]
+    # The dog case retains its existing 9% discount for balance draws.
+    return [dict(i, price=i["price"]*91//100 if tier=="dogs" else i["price"],
+                 weight=weights[i["slug"]]) for i in items]
 
 
-PAID_CASES = {t: (items if t=="phantom" or t in SERIES else paid_pool(items)) for t,items in CASES.items()}
+PAID_CASES = {t: (items if t=="phantom" or t in SERIES else paid_pool(t,items)) for t,items in CASES.items()}
 PASSES = {60: ("cats", 5), 70: ("peaches", 3), 80: ("dogs", 3)}
 PRIZE_UNIT = 1_000_000
 PRIZES = {
