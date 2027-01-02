@@ -6,7 +6,7 @@ import control
 import tg_profile
 import tg_admin
 import progress_reset
-from economy_limits import STAR_VALUE
+from economy_limits import MAX_CASINO_PAYOUT, STAR_VALUE
 from aiogram.exceptions import TelegramAPIError, TelegramNetworkError, TelegramBadRequest
 from collectibles import MAX_BALANCE, parse_amount, parse_price
 import re
@@ -2755,7 +2755,7 @@ async def admin_broadcast_process(message: Message, state: FSMContext):
 @router.callback_query(F.data == "admin_balance")
 async def admin_balance_start(callback: CallbackQuery, state: FSMContext):
     if callback.from_user.id not in ADMIN_IDS: return
-    await callback.message.answer("💰 Введите получателя и сумму до 1 млрд.\nНапример, себе 1кк или @username 5кк.")
+    await callback.message.answer(f"💰 Введите получателя и сумму до {tg.compact(tg_admin.MAX_GRANT)}.\nНапример, себе 1кк или @username 5кк.")
     await state.set_state(AdminStates.waiting_for_balance_change)
     await callback.answer()
 
@@ -2766,7 +2766,7 @@ async def admin_balance_process(message: Message, state: FSMContext):
     if len(parts)!=2:return await message.answer("Пример: @user 1кк")
     raw=parts[1]
     amount=parse_amount(raw.removeprefix("-"),tg_admin.MAX_GRANT)
-    if not amount:return await message.answer("Укажите сумму от 1 до 1 млрд. Пример · себе 1кк")
+    if not amount:return await message.answer(f"Укажите сумму от 1 до {tg.compact(tg_admin.MAX_GRANT)}. Пример · себе 1кк")
     if raw.startswith("-"):amount=-amount
     def adjust():
         with tg.transaction(get_db) as c:
@@ -4255,9 +4255,9 @@ async def api_crash_bet(request):
                 bet = int(data.get("bet", 0))
             except (TypeError, ValueError):
                 bet = 0
-            if bet > tg.MAX_PAYOUT // 15:
+            if bet > MAX_CASINO_PAYOUT // 15:
                 conn.close()
-                return web.json_response({"error":"При множителе до ×15 ставка не более 66 666 666 ¢."},status=400)
+                return web.json_response({"error":f"При множителе до ×15 ставка не более {tg.fmt(MAX_CASINO_PAYOUT // 15)} ¢."},status=400)
             if bet <= 0:
                 conn.close()
                 return web.json_response({"error": "Неверная ставка"}, status=400)
@@ -4303,9 +4303,9 @@ async def api_crash_bet(request):
                 return web.json_response({"error": "Некорректный множитель"}, status=400)
 
             win_amount = int(rnd["bet"] * multiplier)
-            if win_amount > tg.MAX_PAYOUT:
+            if win_amount > MAX_CASINO_PAYOUT:
                 conn.close()
-                return web.json_response({"error":"Выплата превышает 1 млрд ¢."},status=400)
+                return web.json_response({"error":f"Выплата превышает {tg.compact(MAX_CASINO_PAYOUT)} ¢."},status=400)
             cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (win_amount, user_id))
             cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
             row = cursor.fetchone()

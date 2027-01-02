@@ -398,7 +398,7 @@ async def run():
     assert 2 not in bot.ADMIN_IDS
     print("OWNER ACCESS PASS")
     await dispatch("мины","FLIPE • МИНЫ")
-    await dispatch("мины 1ккк 4","максимальная ставка")
+    await dispatch("мины 100т 4","максимальная ставка")
     await dispatch("мины 50к 4","Мин · 4")
     token=sql("SELECT token FROM fp_mines WHERE uid=1")[0][0]
     await dispatch("мины","Мин · 4")
@@ -684,13 +684,13 @@ async def run():
     await dispatch("админ")
     await dispatch("admin_balance","Введите",True)
     cash_before=sql("SELECT balance FROM users WHERE user_id=1")[0][0]
-    await dispatch("себе 1кккккк","1 млрд")
-    await dispatch("себе 1ккк","изменён")
-    assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before+10**9,)]
+    await dispatch("себе 1кккккк","100 трлн")
+    await dispatch("себе 100т","изменён")
+    assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before+10**14,)]
     await dispatch("рул 7 3секст","недостаточно")
     await dispatch("админ")
     await dispatch("admin_balance","Введите",True)
-    await dispatch("себе -1ккк","изменён")
+    await dispatch("себе -100т","изменён")
     assert sql("SELECT balance FROM users WHERE user_id=1")==[(cash_before,)]
     await dispatch("админ")
     await dispatch("admin_broadcast", "Введите", True)
@@ -1256,13 +1256,15 @@ assert sql("SELECT balance FROM users WHERE user_id=2")==[(123,)]
 assert sql("SELECT balance FROM users WHERE user_id=3")==[(huge,)]
 print("LARGE TRANSFER PASS")
 # Keep large player balances and transfers, but bound new game credits.
-cap=tg.MAX_PAYOUT
-assert cap==10**9
+cap=tg.MAX_CASINO_PAYOUT
+grant_cap=tg_admin.MAX_GRANT
+assert tg.MAX_PAYOUT==10**9
+assert cap==grant_cap==10**14
 sql("UPDATE users SET balance=0 WHERE user_id=3")
 with tg.transaction(DB) as c:
-    key=tg.intent(c,3,"grant",[3,"balance",cap+1,""])
+    key=tg.intent(c,3,"grant",[3,"balance",grant_cap+1,""])
     assert "Выдано" not in tg_admin.award(c,3,key,True)
-    key=tg.intent(c,3,"grant",[3,"balance",cap,""])
+    key=tg.intent(c,3,"grant",[3,"balance",grant_cap,""])
     assert "Выдано" in tg_admin.award(c,3,key,False)
     assert "использовано" in tg_admin.award(c,3,key,False)
     c.execute("UPDATE users SET balance=%s WHERE user_id=3",(tg.MAX_BALANCE,))

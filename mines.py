@@ -7,6 +7,7 @@ from aiogram.exceptions import TelegramBadRequest
 
 import tg_core as tg
 from collectibles import MAX_BALANCE, parse_amount
+from economy_limits import MAX_CASINO_PAYOUT
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS fp_mines(
@@ -22,7 +23,7 @@ HELP = ("💎 FLIPE • МИНЫ\n\n"
         "На поле 25 клеток. Можно выбрать от 3 до 24 мин.\n\n"
         "🟩 Выбери клетку\n💎 Кристалл увеличивает выигрыш\n💥 Мина завершает раунд без выплаты\n\n"
         "После первого кристалла можно забрать выигрыш. Последний кристалл зачислит его автоматически. "
-        "Выплата со ставкой до 1 млрд ¢. Только игровая валюта.\n\n"
+        f"Выплата со ставкой до {tg.compact(MAX_CASINO_PAYOUT)} ¢. Только игровая валюта.\n\n"
         "Чтобы продолжить начатую игру, напиши «мины».")
 SIZE = 25
 
@@ -38,7 +39,7 @@ def label(hundredths):
 
 def limit(count,balance=None):
     top=factor(count,SIZE-count)
-    if balance is None:return tg.MAX_PAYOUT*100//top
+    if balance is None:return MAX_CASINO_PAYOUT*100//top
     # The stake leaves the wallet before the gross prize is credited.
     return min(balance,limit(count),((MAX_BALANCE-balance)*100+99)//(top-100))
 
@@ -119,7 +120,7 @@ def play(db,uid,*,request=None,args=(),move=None):
                 c.execute("UPDATE fp_mines SET opened=%s WHERE uid=%s",(opened,uid))
                 return board(token,stake,hazards,opened,balance)
         paid=stake*factor(hazards.bit_count(),opened.bit_count())//100
-        if paid>tg.MAX_PAYOUT:raise ValueError("Превышен лимит выигрыша")
+        if paid>MAX_CASINO_PAYOUT:raise ValueError("Превышен лимит выигрыша")
         if balance>MAX_BALANCE-paid:
             return "Не хватает места на балансе. Освободи его и напиши «мины». Раунд сохранён.",None
         c.execute("UPDATE users SET balance=balance+%s WHERE user_id=%s RETURNING balance",(paid,uid))

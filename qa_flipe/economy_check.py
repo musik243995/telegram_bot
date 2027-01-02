@@ -5,12 +5,15 @@ import economy_migration as migration
 from nft_art import CATALOG
 import progress_reset as reset
 import season
+import tg_admin
 import tg_core as tg
 
 
 def check(DB):
     t = TestCase()
     assert tg.MAX_PAYOUT == 1_000_000_000
+    assert tg.MAX_CASINO_PAYOUT == 100_000_000_000_000
+    assert tg_admin.MAX_GRANT == 100_000_000_000_000
     for catalog in (season.CASES, season.PAID_CASES):
         assert min(i["price"] for pool in catalog.values() for i in pool)>=10**6
         assert max(i["price"] for pool in catalog.values() for i in pool) <= tg.MAX_PAYOUT

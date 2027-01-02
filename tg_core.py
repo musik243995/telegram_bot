@@ -15,7 +15,7 @@ from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from admin_operations import restricted_transfer
 from collectibles import MAX_BALANCE
-from economy_limits import MAX_PAYOUT
+from economy_limits import MAX_CASINO_PAYOUT, MAX_PAYOUT
 from game_dashboard import operation_context, record_transfer
 
 SCHEMA = """
@@ -584,9 +584,9 @@ CREATE INDEX IF NOT EXISTS tg_holds_time ON tg_holds(started);
 def wager_error(balance, amount, multiplier):
     if type(amount) is not int or amount<1 or amount>balance:
         return "Неверная ставка или недостаточно средств."
-    limit=min(balance,MAX_PAYOUT//multiplier,(MAX_BALANCE-balance)//(multiplier-1))
+    limit=min(balance,MAX_CASINO_PAYOUT//multiplier,(MAX_BALANCE-balance)//(multiplier-1))
     if amount>limit:
-        return f"Лимит выплаты — 1 млрд ¢ с учётом ставки и свободного места на балансе. Максимальная ставка · {fmt(limit)} ¢."
+        return f"Лимит выплаты — {compact(MAX_CASINO_PAYOUT)} ¢ с учётом ставки и свободного места на балансе. Максимальная ставка · {fmt(limit)} ¢."
     return None
 
 
@@ -631,7 +631,7 @@ def finish_hold(c, uid, ref, multiplier):
         return None
     amount = row[0]
     credit = amount if multiplier is None else amount * multiplier
-    if multiplier is not None and credit > MAX_PAYOUT:
+    if multiplier is not None and credit > MAX_CASINO_PAYOUT:
         raise ValueError("Превышен лимит выигрыша")
     c.execute(
         "UPDATE users SET balance=COALESCE(balance,0)+%s WHERE user_id=%s AND coalesce(balance,0)<=%s RETURNING balance",
