@@ -13,6 +13,7 @@ import limited_nft
 import season
 import tg_core as tg
 import winter_plus as wp
+from economy_limits import MIN_NFT_PRICE
 from collectibles import parse_price, MAX_PRICE
 
 SCHEMA = """
@@ -65,6 +66,7 @@ def publish(c,u,token,owner):
     draft=tg.take(c,u,"auction",token)
     ensure(draft,"Подтверждение уже использовано или устарело.")
     g,start,step,minutes=draft
+    ensure(start>=MIN_NFT_PRICE,"Начальная цена от 1 млн ¢.")
     c.execute("""INSERT INTO fp_auction_lots(seller,gift,start_price,step,ends)
               VALUES(%s,%s,%s,%s,clock_timestamp()+%s*interval '1 minute') RETURNING id""",
               (u,json.dumps(g),start,step,minutes))
@@ -473,6 +475,7 @@ def install(dp,db,run,owner):
             return await m.answer("Отменено.",reply_markup=tg.kb(BACK))
         if len(parts)!=3 or not all(parse_price(v) for v in parts[:2]) or not parts[2].isascii() or not parts[2].isdigit() or len(parts[2])>5 or not 1<=int(parts[2])<=10080:
             return await m.answer("Пример · 1кк 100к 60. Для выхода напишите «отмена».")
+        if parse_price(parts[0])<MIN_NFT_PRICE:return await m.answer("Начальная цена от 1 млн ¢.")
         g=(await state.get_data())["gift"]
         text,rows=await execute(m.from_user.id,"draft",g,parse_price(parts[0]),parse_price(parts[1]),int(parts[2]))
         await state.clear()

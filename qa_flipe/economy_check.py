@@ -12,6 +12,7 @@ def check(DB):
     t = TestCase()
     assert tg.MAX_PAYOUT == 1_000_000_000
     for catalog in (season.CASES, season.PAID_CASES):
+        assert min(i["price"] for pool in catalog.values() for i in pool)>=10**6
         assert max(i["price"] for pool in catalog.values() for i in pool) <= tg.MAX_PAYOUT
     assert max(price * season.PRIZE_UNIT for _, price in season.PRIZES.values()) <= tg.MAX_PAYOUT
     assert sum(season.cash(level, paid) for level in range(1, 101)
@@ -123,10 +124,10 @@ def check(DB):
         assert query("SELECT user_id,price FROM user_inventory") == [(5,1500000)]
         assert query("SELECT count(*) FROM fp_chat_items") == [(3000,)]
         assert query("SELECT price FROM fp_chat_items WHERE serial<=4 ORDER BY serial") == [
-            (1000000,), (1000000,), (5000000,), (1,)]
+            (1000000,), (1000000,), (5000000,), (1000000,)]
         assert not query(f"""SELECT i.id FROM fp_chat_items i JOIN {backup}.fp_chat_items b USING(id)
-            WHERE i.uid<>(i.serial-1)%300+1 OR i.price<>greatest(1,b.price/1000000) *
-                CASE WHEN b.serial BETWEEN 5 AND 13 THEN 10 ELSE 1 END
+            WHERE i.uid<>(i.serial-1)%300+1 OR i.price<>greatest(1000000,(b.price/1000000) *
+                CASE WHEN b.serial BETWEEN 5 AND 13 THEN 10 ELSE 1 END)
             OR i.market_price IS NOT NULL OR i.listed_at IS NOT NULL
             OR (i.slug,i.serial,i.tier,i.name,i.background,i.sold,i.locked) IS DISTINCT FROM
                (b.slug,b.serial,b.tier,b.name,b.background,b.sold,b.locked)""")
@@ -134,7 +135,7 @@ def check(DB):
             (i["price"],) for i in pool]
         assert query("SELECT definitions,revision FROM fp_case_settings") == [
             ({"evt":{"items":[{"price":1000000,"weight":7}],"retired":[{"price":5500000}]},
-              "dailyfree":{"items":[{"slug":"dailyhorsegzhel","price":30000},
+              "dailyfree":{"items":[{"slug":"dailyhorsegzhel","price":1000000},
                                     {"slug":"dailyblackhorse","price":5000000}]}},1)]
         assert season.next_serial(c,'test') == 3001
         c.execute("UPDATE users SET balance=111 WHERE user_id=2")

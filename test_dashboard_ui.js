@@ -123,6 +123,8 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  await run("saveAdminRewards()");assert.equal(savedRewards.daily_xp,150);assert.match(we('reward-status').textContent,/сохранены/);
 
  await run("nftOpen('settings')");assert.match(we('winter-body').innerHTML,/Тема Web App/);
+ assert.equal(run('gamePrefs.theme'),'neon');assert.match(we('winter-body').innerHTML,/Неон/);
+ run("setAppTheme('ice')");assert.equal(JSON.parse(prefs.flippy_prefs_7).themeChosen,true);
  run("setAppTheme('midnight')");assert.equal(we('body').attrs['data-app-theme'],'midnight');assert.equal(JSON.parse(prefs.flippy_prefs_7).theme,'midnight');
  await run("nftOpen('community')");await run("communityTab('news')");assert.match(we('community-results').innerHTML,/&lt;Новость&gt;/);
  await run("hubSubscription('news',true)");assert.equal(subscriptions.news,true);

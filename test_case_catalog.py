@@ -73,6 +73,8 @@ class CasesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Цена"):
             self.create_event(items=[item])
         self.assertEqual(self.snapshot()[0], 0)
+        with self.assertRaises(ValueError):
+            self.create_event(items=[dict(item,price=999_999)])
         tier = self.create_event(items=[dict(item, price=1_000_000_000)])
         self.assertEqual(self.snapshot()[1][tier]["items"][0]["price"], 1_000_000_000)
 
@@ -105,10 +107,10 @@ class CasesTest(unittest.TestCase):
         self.assertEqual((a["owned"],a["xp"]),(1,321))
         self.assertTrue(cc.custom_preview(self.c,item["slug"]).startswith(b"RIFF"))
         with self.assertRaisesRegex(ValueError,"картинка"):
-            self.create_event(label="Другое",items=[dict(name="Другой NFT",price=1,weight=2,image=art("#71ff59"))])
+            self.create_event(label="Другое",items=[dict(name="Другой NFT",price=1000000,weight=2,image=art("#71ff59"))])
         self.assertEqual(self.snapshot()[0],rev)
         with self.assertRaisesRegex(ValueError,"названием"):
-            self.create_event(label="Другое",items=[dict(name=cc.BASE_CATALOG["common"][0]["name"],price=1,weight=2,image=art("#999999"))])
+            self.create_event(label="Другое",items=[dict(name=cc.BASE_CATALOG["common"][0]["name"],price=1000000,weight=2,image=art("#999999"))])
         with self.assertRaises(ValueError):
             self.create_event(start=self.now+600,end=self.now+605)
         with self.assertRaisesRegex(ValueError,"Начавшуюся"):
@@ -123,7 +125,7 @@ class CasesTest(unittest.TestCase):
     def test_removed_custom_art_remains_available(self):
         rev,cases=self.snapshot()
         base=cases["rare"]["items"][0]
-        custom=dict(name="Дополнительный NFT",price=110,weight=5,image=art("#f00"))
+        custom=dict(name="Дополнительный NFT",price=1_100_000,weight=5,image=art("#f00"))
         self.save(revision=rev,tier="rare",items=[base,custom])
         rev,cases=self.snapshot();slug=cases["rare"]["items"][1]["slug"]
         self.save(revision=rev,tier="rare",items=[base])

@@ -2,6 +2,7 @@
 import json
 import secrets
 import time
+from economy_limits import MIN_NFT_PRICE, MAX_PAYOUT
 
 # Children before parents. Never infer ownership from a column name.
 CLEAR = tuple("""
@@ -100,6 +101,9 @@ def convert_catalog(c):
             item["price"] = max(1, item["price"] // DIVISOR)
             if tier == "dailyfree" and item.get("slug") in DAILY_BOOST:
                 item["price"] *= 10
+            item["price"]=max(MIN_NFT_PRICE,item["price"])
+            if item["price"]>MAX_PAYOUT:
+                raise ValueError("Catalog valuation exceeds the payout limit")
     c.execute("""UPDATE public.fp_case_settings SET definitions=%s::jsonb, revision=revision+1
                  WHERE id=1 RETURNING definitions""", (json.dumps(definitions),))
     if c.fetchone()[0] != definitions:
@@ -123,9 +127,9 @@ def keep_nfts(c, schema, divisor):
         raise RuntimeError("Unresolved NFT owner, auction or value")
     boost = sorted(DAILY_BOOST) if divisor == DIVISOR else []
     c.execute("""UPDATE public.fp_chat_items SET market_price=NULL, listed_at=NULL,
-              price=greatest(1,price/%s::bigint) *
-              CASE WHEN tier='dailyfree' AND slug=ANY(%s::text[]) THEN 10 ELSE 1 END""",
-              (divisor, boost))
+              price=greatest(%s, (price/%s::bigint) *
+              CASE WHEN tier='dailyfree' AND slug=ANY(%s::text[]) THEN 10 ELSE 1 END)""",
+              (MIN_NFT_PRICE, divisor, boost))
 
 
 def verify_nfts(c, schema, divisor):
@@ -135,8 +139,9 @@ def verify_nfts(c, schema, divisor):
         LEFT JOIN {schema}.fp_auction_lots a ON b.uid=-a.id AND a.status='active'
         WHERE b.id IS NULL OR i.id IS NULL
            OR i.uid IS DISTINCT FROM CASE WHEN b.uid<0 THEN a.seller ELSE b.uid END
-           OR i.price IS DISTINCT FROM greatest(1,b.price/%s::bigint) *
-              CASE WHEN b.tier='dailyfree' AND b.slug=ANY(%s::text[]) THEN 10 ELSE 1 END
+           OR i.price NOT BETWEEN {MIN_NFT_PRICE} AND {MAX_PAYOUT}
+           OR i.price IS DISTINCT FROM greatest({MIN_NFT_PRICE}, (b.price/%s::bigint) *
+              CASE WHEN b.tier='dailyfree' AND b.slug=ANY(%s::text[]) THEN 10 ELSE 1 END)
            OR i.market_price IS NOT NULL OR i.listed_at IS NOT NULL
            OR (to_jsonb(i)-ARRAY['uid','price','market_price','listed_at'])
               IS DISTINCT FROM (to_jsonb(b)-ARRAY['uid','price','market_price','listed_at']))""", (divisor, boost))
@@ -215,12 +220,12 @@ def reset(c, *, reprice=False):
     if "user_inventory" in present:
         # Legacy case goods and SIM electronics are separate from the NFT collection.
         c.execute("DELETE FROM public.user_inventory WHERE lower(coalesce(item_type,'')) <> 'nft'")
-        c.execute("UPDATE public.user_inventory SET price=greatest(1,price/%s::bigint)", (divisor,))
+        c.execute("UPDATE public.user_inventory SET price=greatest(%s,price/%s::bigint)", (MIN_NFT_PRICE,divisor))
         c.execute(f"""SELECT EXISTS(
             SELECT 1 FROM (SELECT * FROM {schema}.user_inventory WHERE lower(item_type)='nft') b
             FULL JOIN public.user_inventory i USING(id)
             WHERE b.id IS NULL OR i.id IS NULL OR b.price IS NULL OR b.price<=0
-               OR i.price IS DISTINCT FROM greatest(1,b.price/%s::bigint)
+               OR i.price IS DISTINCT FROM greatest({MIN_NFT_PRICE},b.price/%s::bigint)
                OR (to_jsonb(i)-'price') IS DISTINCT FROM (to_jsonb(b)-'price'))""", (divisor,))
         if c.fetchone()[0]:
             raise RuntimeError("Legacy NFT verification failed")

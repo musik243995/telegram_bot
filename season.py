@@ -4,13 +4,13 @@ import json
 import secrets
 from pathlib import Path
 import daily_case as dc
-from economy_limits import MAX_PAYOUT
+from economy_limits import MAX_PAYOUT, MIN_NFT_PRICE
 
 CASES = json.loads(
     Path(__file__).with_name("season_cases.json").read_text(encoding="utf8")
 )
 NAMES = {"cats": "Кошара", "peaches": "Персик", "dogs": "Собачий", "phantom": "Фантом"}
-COSTS = {"cats": 500_000, "peaches": 1_000_000, "dogs": 5_000_000, "phantom": 30_000_000}
+COSTS = {"cats": 1_100_000, "peaches": 1_250_000, "dogs": 5_000_000, "phantom": 30_000_000}
 SERIES = {
     "blackedition": ("Black Edition",10_000_000),
     "rainbow": ("Rainbow",15_000_000),
@@ -37,7 +37,7 @@ def paid_pool(items):
     # Rank by price, but keep the display order aligned with the ticket odds.
     ranked = sorted(items, key=lambda i: i["price"])
     weights = {i["slug"]: w for i,w in zip(ranked, PAID_WEIGHTS, strict=True)}
-    return [dict(i, price=i["price"]*91//100, weight=weights[i["slug"]]) for i in items]
+    return [dict(i, price=max(MIN_NFT_PRICE,i["price"]*91//100), weight=weights[i["slug"]]) for i in items]
 
 
 PAID_CASES = {t: (items if t=="phantom" or t in SERIES else paid_pool(items)) for t,items in CASES.items()}
@@ -116,8 +116,8 @@ def next_serial(c, slug):
 
 
 def mint(c, u, slug, name, price, tier, bg):
-    if not 0 < price <= MAX_PAYOUT:
-        raise ValueError("Цена награды должна быть от 1 до 1 млрд ¢")
+    if not MIN_NFT_PRICE <= price <= MAX_PAYOUT:
+        raise ValueError("Цена награды должна быть от 1 млн до 1 млрд ¢")
     bg=model_background(slug,bg)
     if slug in SECRET_MODELS:
         tier = "secret"

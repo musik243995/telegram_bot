@@ -640,6 +640,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
                 <button onclick="nftOpen('daily')"><img alt="" src="/winter-image/deskcalendar">Календарь</button>
                 <button onclick="nftOpen('album')"><img alt="" src="/winter-image/iongem">Коллекции</button>
                 <button onclick="communityMode='rank';nftOpen('community')"><img alt="" src="/winter-image/wintercup">Рейтинг</button>
+                <button class="neon-only" onclick="nftOpen('balance')"><img alt="" src="/winter-image/winterwatch">История</button>
             </div>
             <div id="home-blocks" class="home-blocks ice-standard">
                 <button id="home-pass" class="winter-main-pass home-full season-card" onclick="nftOpen('pass')">❄️ ФЛИПИ-ПАСС <small>100 уровней · открытия · награды</small></button>
@@ -3167,6 +3168,9 @@ function renderWinterMainCases(){
  const picks=['cats','peaches','iceking'].map(t=>paid.find(b=>b.dataset.tier===t)).filter(Boolean);
  for(const b of paid)if(picks.length<3&&!picks.includes(b))picks.push(b);
  for(const b of picks)b.classList.add('ice-preview');
+ const featured=['phantom','iceking','devil','cats'].map(t=>paid.find(b=>b.dataset.tier===t)).filter(Boolean);
+ for(const b of paid)if(featured.length<4&&!featured.includes(b))featured.push(b);
+ featured.forEach((b,i)=>{b.classList.add('neon-pick');b.style?.setProperty?.('--neon-rank',String(i))});
  const quota=s.free_case;
  we('ice-bonus').hidden=!s.catalog.dailyfree?.length||!quota;
  if(!we('ice-bonus').hidden){
@@ -3179,7 +3183,8 @@ function renderWinterMainCases(){
  we('ice-count').textContent='Все '+(s.items||[]).length;
  we('ice-owned').innerHTML=latest.map(item=>'<button type="button" onclick="nftOpen(\'item\','+Number(item.id)+')">'+wi(item)+'<b>'+nftEsc(item.name.split(' • ').pop())+'</b><small>'+iceMoney(item.price)+'</small></button>').join('');
  const level=Math.min(100,Math.floor(s.xp/100));
- we('home-pass').innerHTML='<div class="season-art" aria-hidden="true"><div class="ticket-wrap"><img src="/winter-image/ui29-token-pass" alt=""></div><img class="ice-key" src="/winter-image/winterring" alt=""><span>✦</span><span>✦</span></div><div class="season-text"><small>❄ '+nftEsc(s.workshop?.label||'ЗИМНИЙ СЕЗОН')+'</small><h2>Флипи-пасс</h2><div class="season-progress"><i style="width:'+level+'%"></i></div><p>Уровень '+level+' из 100</p><strong>Открыть пасс　→</strong></div>';
+ const pending=Math.max(0,level*(s.premium?2:1)-(s.claims||[]).filter(([n,p])=>n<=level&&(!p||s.premium)).length);
+ we('home-pass').innerHTML='<div class="season-art" aria-hidden="true"><div class="ticket-wrap"><img src="/winter-image/ui29-token-pass" alt=""></div><img class="ice-key" src="/winter-image/winterring" alt=""><span>✦</span><span>✦</span></div><div class="season-text"><small>❄ '+nftEsc(s.workshop?.label||'ЗИМНИЙ СЕЗОН')+'</small><h2>Флипи-пасс</h2><p>Уровень '+level+' / 100</p><div class="season-progress"><i style="width:'+level+'%"></i></div><strong>Награды '+(pending?' · '+pending:'')+' →</strong></div>';
  const belt=we('live-belt');
  if(!belt)return;
  const tiers=winterCaseOrder(s.catalog).filter(t=>s.catalog[t]?.length&&s.case_events?.[t]?.active!==false);
@@ -3247,9 +3252,9 @@ async function loadAdminStats(){
 let toolEpoch=0,communityMode='rank',historyCursor=null,adminTab='overview',adminPanelEpoch=0,adminSelectedUid='',adminCursor=null,adminBusy=false;
 const dashboardUser=window.Telegram.WebApp.initDataUnsafe?.user?.id||'local';
 const prefsKey='flippy_prefs_'+dashboardUser;
-const APP_THEMES={ice:'Ледяной',aurora:'Северное сияние',midnight:'Полночь',gold:'Золотой',rose:'Рубиновый',emerald:'Изумрудный'};
-let gamePrefs={theme:'ice',sound:true,motion:!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)};
-try{const stored=JSON.parse(localStorage.getItem(prefsKey)||'{}');for(const k of ['sound','motion'])if(typeof stored[k]==='boolean')gamePrefs[k]=stored[k];if(Object.prototype.hasOwnProperty.call(APP_THEMES,stored.theme))gamePrefs.theme=stored.theme}catch(_){}
+const APP_THEMES={neon:'Неон',ice:'Ледяной',aurora:'Северное сияние',midnight:'Полночь',gold:'Золотой',rose:'Рубиновый',emerald:'Изумрудный'};
+let gamePrefs={theme:'neon',sound:true,motion:!(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)};
+try{const stored=JSON.parse(localStorage.getItem(prefsKey)||'{}');for(const k of ['sound','motion'])if(typeof stored[k]==='boolean')gamePrefs[k]=stored[k];if(Object.prototype.hasOwnProperty.call(APP_THEMES,stored.theme)&&(stored.theme!=='ice'||stored.themeChosen)){gamePrefs.theme=stored.theme;gamePrefs.themeChosen=true}}catch(_){}
 function applyGamePrefs(){
     window.gameAudioEnabled=gamePrefs.sound;
     document.body.setAttribute('data-app-theme',gamePrefs.theme);
@@ -3697,7 +3702,7 @@ async function renderRecords(){
 }
 function setAppTheme(k){
     if(!Object.prototype.hasOwnProperty.call(APP_THEMES,k))return;
-    gamePrefs.theme=k;try{localStorage.setItem(prefsKey,JSON.stringify(gamePrefs))}catch(_){}
+    gamePrefs.theme=k;gamePrefs.themeChosen=true;try{localStorage.setItem(prefsKey,JSON.stringify(gamePrefs))}catch(_){}
     applyGamePrefs();renderGameSettings();
 }
 function appThemesMarkup(){
@@ -4784,6 +4789,79 @@ body[data-app-theme="ice"] .bottom-nav .nav-btn{color:#6b7893;font-size:clamp(8p
 body[data-app-theme="ice"] .bottom-nav .nav-btn.active{background:#eff4ff;color:#315de0}
 .ice-home .home-blocks.ice-standard #home-cases:not([hidden]){order:-1!important}
 .ice-home #section-cases:has(#home-cases[hidden]) #ice-bonus:not([hidden]),.ice-home #section-cases:has(#home-calendar[hidden]) #ice-actions button:nth-child(2),.ice-home #section-cases:has(#home-pass[hidden]) #ice-actions button:first-child,.ice-home #section-cases:has(#home-collections[hidden]) #ice-actions button:nth-child(3){display:none}
+/* Neon home. Use the same controls, server state and navigation as the other themes. */
+body[data-app-theme="neon"],[data-theme-swatch="neon"]{--app-bg-a:#292044;--app-bg-b:#100e1c;--app-card-a:#372852;--app-card-b:#211c32;--app-accent:#c2a4ff;--app-muted:#b8b0d2;--app-line:#ffffff19;--bg:#110e1e;--card:#241d37;--muted:#c8bddf;--accent:#bd9cff}
+body[data-app-theme="neon"].neon-home{background:radial-gradient(ellipse at 82% 3%,#37265766,transparent 52%),linear-gradient(159deg,#221b36,#100e1c 80%) fixed!important;color:#fbf9ff;padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+.neon-home .global-snow,.neon-home #live-window,.neon-home .home-heading,.neon-home #home-cases[hidden],.neon-home .ice-only[hidden],.neon-home #ice-wallet,.neon-home #home-blocks.ice-standard>.home-shortcut,.neon-home #ice-actions button:first-child,.neon-home #ice-bonus>span:first-child,.neon-home #home-pass .ice-key,.neon-home #home-pass .season-art span,.neon-home #home-pass:after{display:none!important}
+body.neon-home[data-app-theme="neon"]>header{background:transparent!important;box-shadow:none!important;border:none!important;max-width:650px;margin:0 auto 12px;gap:7px;padding:4px 0}
+.neon-home .app-header-title{gap:7px}
+.neon-home #live-brand{color:#fff;letter-spacing:-1.3px;padding:0;gap:1px;font-size:22px}
+.neon-home #live-brand .f-mark{color:#fff;-webkit-text-fill-color:white;animation:none;transform:rotate(-8deg);filter:none;background:linear-gradient(140deg,#d8a2ff,#804bff);border-radius:11px}
+.neon-home .balance-box{min-width:0;background:#ffffff0d;box-shadow:none;border:1px solid #ffffff1c;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 9px;max-width:64%;padding:6px 10px;border-radius:15px}
+.neon-home #user-balance{display:none}
+.neon-home #ice-amount{display:block;color:#fff;font:750 14px system-ui;max-width:100%;overflow-wrap:anywhere;padding:0;border:0;background:none}
+.neon-home #user-coins{color:#ffdf82;text-shadow:none;font-size:12px}
+.neon-home .balance-box button:not(#ice-amount){background:none;color:#cbbaff;font-size:12px;padding:1px 0;border:0}
+.neon-home .nft-bell{color:#d7baff;border:1px solid #ffffff12;background:#ffffff09;border-radius:14px}
+.neon-home #view-cases-list.active{display:flex;flex-direction:column;max-width:650px;margin:auto;gap:13px;color:#faf8ff}
+.neon-home #home-blocks.ice-standard{display:contents}
+.neon-home #home-blocks.ice-standard #home-pass{order:-3!important}
+.neon-home #home-blocks.ice-standard #home-cases{order:-1!important}
+body.neon-home[data-app-theme="neon"] #home-pass{isolation:isolate;box-sizing:border-box;min-height:172px;padding:18px 20px;align-items:center;border:1px solid #e7b6ff45!important;border-radius:24px;background:radial-gradient(ellipse at 87% 40%,#bb89ff 0%,#7c36f9b3 29%,transparent 59%),linear-gradient(110deg,#44248d,#6623d3 52%,#2d117a)!important;box-shadow:0 10px 22px #461dad26,inset 0 0 25px #c68cff2e;color:white!important}
+.neon-home #home-pass:before{content:"";position:absolute;inset:0;mask-image:linear-gradient(90deg,transparent 28%,black 84%);background:repeating-radial-gradient(ellipse 76% 106% at 75% 53%,transparent 0 15px,#f3dcff36 16px 17px,transparent 18px 26px);pointer-events:none}
+.neon-home #home-pass .season-art{width:45%;height:100%;right:1%;max-width:255px}
+.neon-home #home-pass .season-art:before{content:"";position:absolute;inset:34% -22% 27% -14%;border-radius:50%;transform:rotate(-29deg);border:1px solid #e8daff72;border-bottom:3px solid #e1b4ff;box-shadow:0 3px 9px #dfc1ff55}
+.neon-home #home-pass .ticket-wrap{inset:0;width:100%;height:100%}
+.neon-home #home-pass .ticket-wrap img{content:url(/winter-image/diamondcrown);transform:rotate(13deg);filter:drop-shadow(0 12px 10px #241060a6)}
+.neon-home #home-pass .season-text{width:62%;text-align:left}
+.neon-home #home-pass .season-text small{font-size:13px;font-weight:700;color:#f5eaff;letter-spacing:0}
+.neon-home #home-pass .season-text h2{font-size:clamp(21px,6.8vw,34px);letter-spacing:-1px;margin:6px 0 8px}
+.neon-home #home-pass .season-text p{font-weight:650;font-size:14px;margin:4px 0 7px}
+.neon-home #home-pass .season-text strong{background:#fff;color:#471e93;border-radius:13px;display:inline-flex;gap:9px;align-items:center;padding:9px 14px;font-size:14px}
+.neon-home #home-pass .season-progress{width:88%;max-width:215px;background:#ffffff38;height:6px;margin-bottom:13px}
+.neon-home #home-pass .season-progress i{background:#fff}
+.neon-home #ice-bonus:not([hidden]){order:-2;box-sizing:border-box;width:100%;min-height:76px;border-radius:19px;border:1px solid #829dff36;background:linear-gradient(120deg,#20324b,#1d1d33);display:grid;grid-template-columns:clamp(53px,16vw,78px) 1fr auto;grid-template-rows:auto auto;gap:1px 10px;align-items:center;padding:9px 13px 9px 10px;text-align:left;color:#fff;cursor:pointer}
+.neon-home #ice-bonus:after,.neon-home #ice-bonus:before{display:none}
+.neon-home #ice-bonus #ice-chest{position:relative;grid-column:1;grid-row:1/3;right:auto;top:auto;transform:none;width:100%;display:block;max-height:none}
+.neon-home #ice-bonus b{grid-column:2;grid-row:1;align-self:end;font-size:16px;letter-spacing:-.25px}
+.neon-home #ice-bonus small{grid-column:2;grid-row:2;align-self:start;font-size:12px;color:#c6bfda}
+.neon-home #ice-bonus strong{grid-column:3;grid-row:1/3;font-size:13px;color:#83e8ff;background:#268acc29;margin:0;padding:11px}
+.neon-home #home-cases h3,.neon-home #ice-actions h3{display:flex;justify-content:space-between;align-items:center;font-size:20px;margin:4px 0 10px;letter-spacing:-.5px}
+.neon-home #home-cases #ice-all{display:block;font-size:13px;color:#c4a3ff}
+.neon-home #cases-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px}
+.neon-home #cases-grid .live-card:not(.neon-pick){display:none}
+body[data-app-theme="neon"] :is(#cases-grid,#winter-body) .live-card{border-radius:20px;border:1px solid #ffffff12;box-shadow:0 5px 14px #06011629;background:#231e32;padding:0 0 12px;overflow:hidden;color:white;text-align:left}
+body[data-app-theme="neon"] :is(#cases-grid,#winter-body) .live-card .vault{max-width:none;aspect-ratio:1.37;background:radial-gradient(ellipse at 50% 65%,color-mix(in srgb,var(--tone) 50%,transparent),transparent 76%),linear-gradient(165deg,#322847,#211d30)}
+body[data-app-theme="neon"] :is(#cases-grid,#winter-body) .live-card .vault-scene{inset:0 14%}
+body[data-app-theme="neon"] :is(#cases-grid,#winter-body) .live-card b{font-size:clamp(14px,4.1vw,18px);margin:10px 12px 3px;overflow-wrap:anywhere}
+body[data-app-theme="neon"] :is(#cases-grid,#winter-body) .live-card>span{align-items:flex-start;padding:0 12px}
+body[data-app-theme="neon"] :is(#cases-grid,#winter-body) .live-card strong{padding:0;font-size:14px;background:transparent;color:#d3cde6;font-weight:550}
+body[data-app-theme="neon"] :is(#cases-grid,#winter-body) .live-card :is(small[data-empty],.case-suffix){display:none}
+.neon-home #ice-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;order:2;padding-top:5px}
+.neon-home #ice-actions:before{content:"Сезон";grid-column:1/-1;color:white;font-weight:800;font-size:20px;margin-bottom:9px}
+.neon-home #ice-actions button{color:#e4dcfe;font-size:clamp(11px,3vw,14px)}
+.neon-home #ice-actions button img{background:linear-gradient(150deg,#392860,#241d39);border:1px solid #bda8ff20}
+.neon-only{display:none}.neon-home .neon-only{display:block}
+.neon-home #view-cases-list:has(#home-cases[hidden]) #ice-bonus,.neon-home #view-cases-list:has(#home-calendar[hidden]) #ice-actions button:nth-child(2),.neon-home #view-cases-list:has(#home-collections[hidden]) #ice-actions button:nth-child(3),.neon-home #view-cases-list:has(#home-history[hidden]) #ice-actions button:last-child{display:none!important}
+body[data-app-theme="neon"] .bottom-nav{background:#191625fa!important;box-shadow:0 -7px 25px #0b051942;border-top:1px solid #ffffff0d}
+body[data-app-theme="neon"] .bottom-nav .nav-btn{color:#aaa0bf;font-size:clamp(8px,2.38vw,12px)}
+body[data-app-theme="neon"] .bottom-nav .nav-btn.active{color:#c0a1ff;background:#ffffff08}
+body[data-app-theme="neon"] .nav-btn.active svg{filter:drop-shadow(0 0 6px #af75ffb0)}
+body[data-app-theme="neon"] #winter-panel.pass-panel{color:white;background:linear-gradient(150deg,#2a2041,#14101e 70%)!important}
+body[data-app-theme="neon"] #winter-panel.pass-panel #winter-back-button{color:#c8acff;background:#392d50}
+body[data-app-theme="neon"] .fp-pass{--fp-blue:#8651f7;--fp-paper:#2d2442;color:#fcfaff}
+body[data-app-theme="neon"] .fp-hero{background:radial-gradient(ellipse at 87% 40%,#cf90ff,transparent 54%),linear-gradient(110deg,#44248d,#6623d3 52%,#2d117a)}
+body[data-app-theme="neon"] #winter-panel .fp-pass :is(.fp-nav,.fp-jumps,.fp-actions) button:not([data-fp="takeall"]),body[data-app-theme="neon"] #winter-panel .fp-pass .fp-redeem{box-shadow:inset 0 0 0 1px #ffffff18;color:#e4d2ff}
+body[data-app-theme="neon"] .fp-legend span{color:#99c5ff}body[data-app-theme="neon"] .fp-legend span+span{color:#ffdb9a}
+body[data-app-theme="neon"] #winter-panel .fp-pass .fp-tile{background:linear-gradient(150deg,#2b2d51,#221f3e);color:#eaf1ff;--edge:#504a89;--tone:#a3c8ff}
+body[data-app-theme="neon"] #winter-panel .fp-pass .fp-tile.paid{background:linear-gradient(150deg,#49304e,#30203b);color:#ffe3ab;--edge:#815373;--tone:#ffd27d}
+body[data-app-theme="neon"] .fp-pass .fp-tile.ready .fp-badge{color:#1c1731}
+body[data-app-theme="neon"] .fp-pass .fp-tile.done .fp-badge{color:#83efd4}
+body[data-app-theme="neon"] .fp-number{background:#463366;color:#ddd5ff}
+body[data-app-theme="neon"] .fp-step.current .fp-number{color:white;background:#8a55f6;box-shadow:0 0 0 3px #573796}
+body[data-app-theme="neon"] .fp-step:before{background:#4b375f}
+@media(max-width:365px){.neon-home #ice-bonus:not([hidden]){padding:7px 8px;gap:1px 6px}.neon-home #ice-bonus strong{padding:9px 7px;font-size:12px}.neon-home #home-pass .season-text h2{font-size:20px}.neon-home #home-pass .season-text p{font-size:12px}.neon-home #live-brand{font-size:18px}}
+.neon-home #cases-grid .neon-pick{order:var(--neon-rank)}
 </style>
 <script>
 (()=>{
@@ -4791,6 +4869,7 @@ body[data-app-theme="ice"] .bottom-nav .nav-btn.active{background:#eff4ff;color:
  const apply=()=>{
   const ice=document.body.dataset.appTheme==='ice'&&section.classList.contains('active')&&list.classList.contains('active');
   document.body.classList.toggle('ice-home',ice);
+  document.body.classList.toggle('neon-home',document.body.dataset.appTheme==='neon'&&section.classList.contains('active')&&list.classList.contains('active'));
   const target=ice?slot:head;
   if(wallet.parentNode!==target)target.appendChild(wallet);
  };

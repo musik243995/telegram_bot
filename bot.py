@@ -6,6 +6,7 @@ import control
 import tg_profile
 import tg_admin
 import progress_reset
+from economy_limits import STAR_VALUE
 from aiogram.exceptions import TelegramAPIError, TelegramNetworkError, TelegramBadRequest
 from collectibles import MAX_BALANCE, parse_amount, parse_price
 import re
@@ -1024,8 +1025,7 @@ async def text_donate(message: Message):
     if not await check_ban_and_register(message): return
     text = (
         "⭐ FLIPE • ДОНАТ\n\n"
-        "Привет! Если хочешь задонатить, вот цена:\n"
-        "• **1 ⭐ = 3 000 000 ¢**\n\n"
+        f"1 ⭐ = {tg.fmt(STAR_VALUE)} ¢\n15 ⭐ = {tg.fmt(15*STAR_VALUE)} ¢\n\n"
         "🛒 *Покупка от 15 зв*\n"
         "✍️ Писать в ЛС к @shaptes"
     )

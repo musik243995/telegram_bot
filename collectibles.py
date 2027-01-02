@@ -3,7 +3,7 @@ import re
 import hashlib
 from nft_art import LEGACY_DAILY_REPLACEMENTS
 
-from economy_limits import MAX_PAYOUT
+from economy_limits import MAX_PAYOUT, MIN_NFT_PRICE
 
 MAX_BALANCE = 10**30 - 1
 MAX_PRICE = 1_000_000_000_000_000
@@ -162,7 +162,7 @@ def collectible_mutate(c,u,op,a,catalog,xp_by_tier=None):
         return "⭐ Любимый NFT обновлён." if i else "Любимый NFT убран."
     if op=="list":
         price=parse_price(a[3])
-        if price is None: return "Введите целую цену от 1 до 1 000 000 000 000 000 ¢."
+        if price is None or price<MIN_NFT_PRICE: return "Введите цену от 1 млн до 1 000 000 000 000 000 ¢."
         c.execute("UPDATE fp_chat_items SET market_price=%s,listed_at=NOW() WHERE id=%s AND uid=%s AND NOT sold AND NOT locked AND market_price IS NULL RETURNING id",(price,i,u))
         return f"✅ NFT выставлен за {format_money(price)} ¢. После продажи вы получите {format_money(seller_proceeds(price))} ¢." if c.fetchone() else "NFT недоступен или уже выставлен."
     if op=="unlist":

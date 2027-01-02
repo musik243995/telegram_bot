@@ -6,6 +6,7 @@ from aiogram import F
 from aiogram.fsm.state import State, StatesGroup
 
 import case_catalog as cc
+from economy_limits import MIN_NFT_PRICE
 from collectibles import (
     FEE_PERCENT,
     PAGE_SIZE,
@@ -290,8 +291,8 @@ def install(r, tx, run, replace, gift):
             await state.clear()
             return await view(m, u, await run(query, u, value))
         price = parse_price(value)
-        if not price:
-            return await m.answer("Введите положительную цену или «отмена».")
+        if not price or price<MIN_NFT_PRICE:
+            return await m.answer("Введите цену от 1 млн ¢ или «отмена».")
         k = (await state.get_data())["k"]
         await state.clear()
         await view(m, u, "mine", notice=await run(change, u, k, price))

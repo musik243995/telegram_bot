@@ -1,5 +1,5 @@
 [deploy]
-startCommand = "python -u bot.py"
+startCommand = "python -u release_pause.py"
 healthcheckPath = "/healthz"
 healthcheckTimeout = 240
 restartPolicyType = "ON_FAILURE"

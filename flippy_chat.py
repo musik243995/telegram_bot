@@ -811,7 +811,7 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         await state.clear()
         await state.set_state(MarketFlow.price)
         await state.update_data(item=i)
-        await q.message.answer("Введите цену в ¢, например 1кк или 1500000. Комиссия при продаже 5%. Для отмены напишите отмена.")
+        await q.message.answer("Введите цену от 1 млн ¢, например 1кк или 1500000. Комиссия при продаже 5%. Для отмены напишите отмена.")
 
     @r.message(MarketFlow.price,F.chat.type=="private")
     async def list_price(m,state:FSMContext):

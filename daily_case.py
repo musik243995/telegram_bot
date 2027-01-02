@@ -1,13 +1,13 @@
 """Daily free case quota and issuance-time NFT appraisal (virtual game currency)."""
 import random
-from economy_limits import MAX_PAYOUT
+from economy_limits import MAX_PAYOUT, MIN_NFT_PRICE
 from cosmetic_style import BACKGROUNDS, collectible_traits
 
 TIER = "dailyfree"
 LIMIT = 10
 JACKPOT_SLUG = "dailyblackhorse"
 JACKPOT_PRICE = 5_000_000
-NORMAL_MAX = 200_000
+NORMAL_MAX = 2_000_000
 MAX_PRICE = MAX_PAYOUT
 # Only one row per player; UTC day is determined by the DB, not user/device.
 SCHEMA = """CREATE TABLE IF NOT EXISTS fp_free_case_quota(
@@ -48,7 +48,7 @@ def choose_background():
 
 def mint_price(item,tier,serial,background):
     """Price fixed on mint, so today's rarity changes never rewrite balances or old NFTs."""
-    base=int(item["price"])
+    base=max(MIN_NFT_PRICE,int(item["price"]))
     if tier==TIER and item["slug"]==JACKPOT_SLUG:
         return JACKPOT_PRICE
     traits=collectible_traits(item["slug"],serial,background)

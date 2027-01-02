@@ -78,12 +78,12 @@ class CollectiblesTest(unittest.TestCase):
         self.assertEqual(len(self.read("SELECT * FROM fp_market_sales")),1)
 
     def test_unlist_and_ban(self):
-        self.action(1,"list",11,1000)
+        self.action(1,"list",11,1000000)
         self.assertIn("недоступен",self.action(2,"unlist",11))
         self.db.execute("UPDATE users SET banned=1 WHERE user_id=1")
-        self.assertIn("недоступна",self.action(2,"buy",11,1000))
+        self.assertIn("недоступна",self.action(2,"buy",11,1000000))
         self.assertIn("снят",self.action(1,"unlist",11))
-        self.assertIn("уже продан",self.action(2,"buy",11,1000))
+        self.assertIn("уже продан",self.action(2,"buy",11,1000000))
         self.assertEqual(self.read("SELECT uid,market_price FROM fp_chat_items"),[(1,None)])
 
     def test_retired_items_keep_album_credit_without_renaming(self):

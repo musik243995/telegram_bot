@@ -145,11 +145,12 @@ print(r.winter_mutate(1, ["fp", "takeall"])[0])
 print(r.winter_mutate(1, ["fp", "takeall"])[0])
 assert sql("SELECT count(*) FROM fp_chat_claims") == [(100,)]
 i = sql("SELECT id FROM fp_chat_items")[0][0]
-print(r.winter_mutate(1, ["fp", "list", i, 100])[0])
+assert "1 млн" in r.winter_mutate(1, ["fp","list",i,999999])[0]
+print(r.winter_mutate(1, ["fp", "list", i, 1000000])[0])
 v = sql("SELECT listed_at::text FROM fp_chat_items")[0][0]
 with tg.transaction(DB) as c:
-    k = tg.intent(c, 2, "lot", [i, 100, 1, v, "mine", 0, "new", 1000000100000])
-    k2 = tg.intent(c, 3, "lot", [i, 100, 1, v, "mine", 0, "new", 400000])
+    k = tg.intent(c, 2, "lot", [i, 1000000, 1, v, "mine", 0, "new", 1000000100000])
+    k2 = tg.intent(c, 3, "lot", [i, 1000000, 1, v, "mine", 0, "new", 400000])
 with tg.transaction(DB) as c:
     print(tg_market.settle(c, 2, k, True))
 with tg.transaction(DB) as c:
@@ -343,13 +344,13 @@ async def run():
     print("WORK BUTTONS PASS")
     await dispatch("инвентарь", "пуст")
     await dispatch("fp:market", "МАРКЕТ", True)
-    r.winter_mutate(2, ["fp", "list", i, 150])
+    r.winter_mutate(2, ["fp", "list", i, 1500000])
     await dispatch("fp:find", "Название", True)
-    await dispatch("#1", "150")
+    await dispatch("#1", "1 500 000")
     await dispatch("fp:lot", "После покупки", True)
     await dispatch("fp:purchase", "Куплен", True)
     assert sql("SELECT uid FROM fp_chat_items") == [(1,)]
-    r.winter_mutate(1, ["fp", "list", i, 150])
+    r.winter_mutate(1, ["fp", "list", i, 1500000])
     await dispatch("нфт маркет")
     await dispatch("fp:market:mine", "Мои объявления", True)
     await dispatch("fp:lot", "Продавец", True)
@@ -869,11 +870,11 @@ with tg.transaction(DB) as c:
     assert bot.pass_admin.resolve_player(c, "#" + str(c.fetchone()[0]))[0] == 1
 print("DISTRICT AND ADMIN PASS")
 # Exercise both Web App payment methods against a disposable account.
-sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',167000000)")
+sql("INSERT INTO users(user_id,username,balance) VALUES(77,'cash_test',%s)",(sum(season.COSTS.values()),))
 import case_catalog as paid_cc
 for num,(tier,fee) in enumerate(season.COSTS.items()):
     paid=season.PAID_CASES[tier]
-    assert all(i["slug"]==old["slug"] and i["price"]==(old["price"] if tier=="phantom" or tier in season.SERIES else old["price"]*91//100)
+    assert all(i["slug"]==old["slug"] and i["price"]==(old["price"] if tier=="phantom" or tier in season.SERIES else max(10**6,old["price"]*91//100))
                for i,old in zip(paid,season.CASES[tier],strict=True))
     for x in (1,2,4):
         pool=paid_cc.boosted(paid,x)
@@ -883,7 +884,10 @@ for num,(tier,fee) in enumerate(season.COSTS.items()):
         if tier=="phantom":
             assert pool[-1]["weight"]==0.05 and pool[-1]["price"]==500*10**6
         share=sum(i["weight"] for i in pool if i["price"]>=fee)
-        assert abs(share-18)<1e-8 if x==1 else share<20
+        assert min(i["price"] for i in pool)>=1_000_000
+        assert min(i["price"] for i in pool)<fee and 0<share<100
+        if tier not in ("cats","peaches"):
+            assert abs(share-18)<1e-8 if x==1 else share<20
         assert sum(i["price"]*i["weight"] for i in pool)<100*fee
     view=r.winter_state(77)
     assert view["cash_costs"][tier]==fee and len(view["catalog"][tier])==10
@@ -934,7 +938,7 @@ sql("UPDATE users SET balance=120000000 WHERE user_id=77")
 assert len(batch31("phantom",10,tickets=6,cost=120*10**6))==10
 assert r.winter_state(77)["profile"]["balance"]==0
 print("PHANTOM PASS")
-sql("UPDATE users SET balance=1000000 WHERE user_id=77")
+sql("UPDATE users SET balance=%s WHERE user_id=77",(2*season.COSTS["cats"],))
 sql("UPDATE fp_chat_players SET xp=10000 WHERE uid=77")
 sql("UPDATE fp_chat_keys SET n=1 WHERE uid=77 AND tier='cats'")
 fail31(lambda:batch31('cats',3,tickets=0,cost=1500000))
@@ -943,7 +947,7 @@ assert r.winter_state(77)["keys"]["cats"]==1
 mixed=r.winter_state(77)
 assert mixed["workshop"]["paid_prices"]["cats"]==[i["price"] for i in season.PAID_CASES["cats"]]
 assert mixed["catalog"]["cats"]==season.CASES["cats"]
-prizes=batch31("cats",3,tickets=1,cost=1000000)
+prizes=batch31("cats",3,tickets=1,cost=2*season.COSTS["cats"])
 assert len(prizes)==3
 for idx,prize in enumerate(prizes):
     pool=(season.PAID_CASES if idx else season.CASES)["cats"]
@@ -979,7 +983,7 @@ assert r.winter_state(77)["items"][0]["locked"]
 r.winter_mutate(77,["fp","sell",a["id"]])
 r.winter_mutate(77,["fp","list",a["id"],500])
 assert sql("SELECT sold,market_price FROM fp_chat_items WHERE id=%s",(a['id'],))==[(False,None)]
-goal=min(season.CASES['cats'],key=lambda i:i['price'])
+goal=max(season.CASES['cats'],key=lambda i:i['price'])
 def roll31(items):
     return play31("upgrade",ids=[x["id"] for x in items],slug=goal["slug"],cost=goal["price"],stake=sum(x["price"] for x in items),nonce=secrets.token_hex(16))[1]
 fail31(lambda:roll31([a,b]))
@@ -1153,7 +1157,7 @@ import auctions as au
 owner=lambda u:u==1
 def lot31(g):
     with tg.transaction(DB) as c:
-        k=tg.intent(c,1,"auction",[g,100,10,1])
+        k=tg.intent(c,1,"auction",[g,1000000,100000,1])
         return au.publish(c,1,k,owner)
 def trybid(u,l,p):
     with tg.transaction(DB) as c:au.bid(c,u,l,p)
@@ -1161,19 +1165,19 @@ def close31(l):
     sql("UPDATE fp_auction_lots SET ends=now() WHERE id=%s",(l,))
     au.settle(DB)
     au.settle(DB)
-sql("UPDATE users SET balance=1000,banned=0 WHERE user_id in (1,2,3)")
+sql("UPDATE users SET balance=10000000,banned=0 WHERE user_id in (1,2,3)")
 fail31(lambda:au.screen(DB,2,owner,"new"))
 with tg.transaction(DB) as c:
     gift=au.groups(c)["exclusive"]["items"][0]
     old=au.groups(c)["common"]["items"][0]
     old=season.mint(c,1,old["slug"],old["name"],old["price"],"common","Зима")
 lot=lot31(gift)
-fail31(lambda:trybid(1,lot,100))
-trybid(2,lot,100)
-fail31(lambda:trybid(2,lot,100))
-fail31(lambda:trybid(3,lot,100))
+fail31(lambda:trybid(1,lot,1000000))
+trybid(2,lot,1000000)
+fail31(lambda:trybid(2,lot,1000000))
+fail31(lambda:trybid(3,lot,1000000))
 fail31(lambda:au.screen(DB,1,owner,"cancel",lot))
-trybid(3,lot,110)
+trybid(3,lot,1100000)
 async def test_announcements():
     from types import SimpleNamespace
     class Recorder:
@@ -1192,49 +1196,49 @@ async def test_announcements():
     assert cache[lot]=="mocked"
     assert {uid for uid,_,_ in fake.sent}==recipients
     for uid,text,markup in fake.sent:
-        assert gift["name"] in text and "Минимальная ставка · 120 ¢" in text and "UTC+6" in text
+        assert gift["name"] in text and "Минимальная ставка · 1 200 000 ¢" in text and "UTC+6" in text
         assert markup.inline_keyboard[0][0].callback_data==f"auc:view:{lot}"
     assert not au.reserve_announcements(DB)
     assert len(fake.sent)==len(recipients)
     print("AUCTION ANNOUNCEMENTS PASS")
 asyncio.run(test_announcements())
-assert sql("SELECT balance FROM users WHERE user_id=2")==[(1000,)]
+assert sql("SELECT balance FROM users WHERE user_id=2")==[(10000000,)]
 close31(lot)
-assert sql("SELECT balance FROM users WHERE user_id=3")==[(890,)]
+assert sql("SELECT balance FROM users WHERE user_id=3")==[(8900000,)]
 assert sql("SELECT count(*) FROM fp_chat_items WHERE uid=3 AND slug=%s",(gift["slug"],))==[(1,)]
 lot=lot31(old)
 fail31(lambda:lot31(old))
 r.winter_mutate(1,["fp","sell",old["id"]])
 close31(lot)
 lot=lot31(old)
-trybid(2,lot,100)
+trybid(2,lot,1000000)
 close31(lot)
 assert sql("SELECT uid,serial,background FROM fp_chat_items WHERE id=%s AND NOT sold",(old["id"],))==[(2,old["serial"],"Зима")]
-assert sql("SELECT balance FROM users WHERE user_id=1")==[(1100,)]
+assert sql("SELECT balance FROM users WHERE user_id=1")==[(11000000,)]
 assert not sql("SELECT uid FROM fp_auction_notices")
 lot=lot31(gift)
 au.screen(DB,1,owner,"cancel",lot)
 assert not au.reserve_announcements(DB)
 lot=lot31(gift)
-sql("UPDATE users SET balance=1000 WHERE user_id IN(2,3)")
+sql("UPDATE users SET balance=10000000 WHERE user_id IN(2,3)")
 fail31(lambda:au.screen(DB,1,owner,"custom",lot))
-assert au.screen(DB,2,owner,"custom",lot,"99")[1] is None
-assert au.screen(DB,2,owner,"custom",lot,"1001")[1] is None
-text,buttons=au.screen(DB,2,owner,"custom",lot,"125")
-assert buttons[0][0][1]==f"auc:bid:{lot}:125"
-assert "¢ 125" in text
+assert au.screen(DB,2,owner,"custom",lot,"990000")[1] is None
+assert au.screen(DB,2,owner,"custom",lot,"10010000")[1] is None
+text,buttons=au.screen(DB,2,owner,"custom",lot,"1250000")
+assert buttons[0][0][1]==f"auc:bid:{lot}:1250000"
+assert "¢ 1 250 000" in text
 assert au.screen(DB,2,owner,"custom",lot,"abc")[1] is None
-assert sql("SELECT balance FROM users WHERE user_id=2")==[(1000,)]
-trybid(2,lot,125)
-fail31(lambda:trybid(2,lot,200))
-assert "Минимум" in au.screen(DB,3,owner,"custom",lot,"134")[0]
-trybid(3,lot,278)
-fail31(lambda:trybid(2,lot,275))
-assert sql("SELECT balance FROM users WHERE user_id IN(2,3) ORDER BY user_id")==[(1000,),(722,)]
-trybid(2,lot,288)
-assert sql("SELECT balance FROM users WHERE user_id=3")==[(1000,)]
+assert sql("SELECT balance FROM users WHERE user_id=2")==[(10000000,)]
+trybid(2,lot,1250000)
+fail31(lambda:trybid(2,lot,2000000))
+assert "Минимум" in au.screen(DB,3,owner,"custom",lot,"1340000")[0]
+trybid(3,lot,2780000)
+fail31(lambda:trybid(2,lot,2750000))
+assert sql("SELECT balance FROM users WHERE user_id IN(2,3) ORDER BY user_id")==[(10000000,),(7220000,)]
+trybid(2,lot,2880000)
+assert sql("SELECT balance FROM users WHERE user_id=3")==[(10000000,)]
 close31(lot)
-fail31(lambda:trybid(3,lot,400))
+fail31(lambda:trybid(3,lot,4000000))
 print("CUSTOM BID PASS")
 print("AUCTIONS PASS")
 sql("UPDATE users SET balance=1000000000000000123,bank_balance=0 WHERE user_id=2")

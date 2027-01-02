@@ -14,7 +14,7 @@ from PIL import Image, UnidentifiedImageError
 
 from nft_art import CATALOG as BASE_CATALOG, VALID_SLUGS, preview_for
 from daily_case import TIER as FREE_TIER
-from economy_limits import MAX_PAYOUT
+from economy_limits import MAX_PAYOUT, MIN_NFT_PRICE
 
 BASE_LABELS = dict(zip(BASE_CATALOG, ("⚪ Обычный", "🔵 Редкий", "🟣 Эпический", "🟡 Легендарный", "🔴 Секретный", "❄️ Зимний", "🎁 Бесплатный")))
 BASE_XP = dict(zip(BASE_CATALOG, (300,400,500,600,800,700,900)))
@@ -150,7 +150,10 @@ def validate_items(raw, previous, reserved, make_slug):
         if slug in slugs or any(i["name"].casefold()==name.casefold() for i in items):
             raise ValueError("NFT не должны повторяться")
         slugs.add(slug)
-        items.append(dict(slug=slug,name=name,price=positive_int(entry.get("price"),MAX_PRICE,"Цена"),
+        price=positive_int(entry.get("price"),MAX_PRICE,"Цена")
+        if price<MIN_NFT_PRICE:
+            raise ValueError("Минимальная цена NFT — 1 млн ¢")
+        items.append(dict(slug=slug,name=name,price=price,
                           weight=weight_value(entry.get("weight"))))
     return items,arts
 
@@ -264,7 +267,7 @@ def boosted(pool, x):
     if any(i.get("fixed_chance") for i in pool):
         # Keep the jackpot fixed. Boost only the other two premium models.
         eligible = [i for i in pool if not i.get("fixed_chance")]
-        top_two = sorted(eligible, key=lambda i: -i["price"])[:2]
+        top_two = sorted(eligible, key=lambda i: (-i["price"],i["weight"]))[:2]
         high = sum(i["weight"] for i in top_two)
         total = sum(i["weight"] for i in eligible)
         if not 0 < high < total:
@@ -272,7 +275,7 @@ def boosted(pool, x):
         goal = min(total, high*x)
         return [i if i.get("fixed_chance") else dict(i, weight=i["weight"]*(
                 goal/high if i in top_two else (total-goal)/(total-high))) for i in pool]
-    top = set(sorted(range(len(pool)), key=lambda k: -pool[k]["price"])[:3])
+    top = set(sorted(range(len(pool)), key=lambda k: (-pool[k]["price"],-k))[:3])
     total = sum(i["weight"] for i in pool)
     share = sum(pool[k]["weight"] for k in sorted(top))/total
     if not 0 < share < .28:
