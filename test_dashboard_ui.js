@@ -156,7 +156,7 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  run("adminTab='performance'");await run('loadAdminStats()');assert.match(we('admin-stats-body').innerHTML,/PostgreSQL/);assert.match(we('admin-stats-body').innerHTML,/Работает/);assert.match(we('admin-stats-body').innerHTML,/95% быстрее/);
 
  // Exercise the actual case view from its original script, not just mocked UI functions.
- const early=html.slice(html.indexOf("const FREE_CASE_TIER="),html.indexOf("async function winterOpen(t)"));
+ const early=html.slice(html.indexOf("const FREE_CASE_TIER="),html.indexOf("async function winterAct(d)"));
  vm.runInContext(early,c);
  run("winterState={...winterState,catalog:{...winterState.catalog,dailyfree:[{name:'Nightbreaker',slug:'dailyblackhorse',price:5000000,weight:0.2},{name:'Prize',slug:'dailyhorsegzhel',price:30000,weight:99.8}]},free_case:{remaining:10,limit:10,reset_at:Date.now()/1000+3600}};winterCase('dailyfree')");
  assert.match(we('winter-body').innerHTML,/Открыть бесплатно/);
@@ -262,4 +262,54 @@ vm.runInContext(script,c);const run=s=>vm.runInContext(s,c);
  await assert.rejects(win.fetch('/api/winter',{method:'POST'}),/перед повтором/);
  assert.equal(calls,3);
  console.log('Malformed response recovery and single write passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
+// The last frame must align the exact issued NFT even if the catalog has changed.
+(async()=>{
+ const media={matches:false}, listeners=new Map();
+ const doc={hidden:false,addEventListener:(k,f)=>listeners.set(k,f),removeEventListener:k=>listeners.delete(k)};
+ const source=html.slice(html.indexOf('const CaseReel ='),html.indexOf('function reelArtwork('));
+ const reel=vm.runInNewContext(source+'\nCaseReel',{document:doc,window:{matchMedia:()=>media},setTimeout,clearTimeout});
+ const pools=Object.values(JSON.parse(fs.readFileSync('season_cases.json','utf8')));
+ pools.push(JSON.parse(fs.readFileSync('flippy_catalog.json','utf8')).dailyfree,
+  ['winterwatch','winterskull','winterpepe'].map(slug=>({slug})),[base]);
+ const pos=f=>-parseFloat(f.transform.split('(')[1])/100-.5;
+ const frames=reel.frames(),stop=pos(frames.at(-1));
+ assert.equal(frames.at(-1).offset,1);
+ for(let i=1;i<frames.length;i++){
+  assert.ok(pos(frames[i])>pos(frames[i-1]));
+  assert.ok(frames[i].offset>frames[i-1].offset);
+ }
+ assert.ok(frames.at(-2).offset<.25);
+ assert.match(frames.at(-2).easing,/,1\)$/);
+ for(const pool of pools){
+  const render=i=>'<img src="'+i.slug+'">';
+  const preview=reel.view(pool,render);
+  for(const entry of [...pool,{slug:'archived'}]){
+   const prize={...entry,id:995};
+   const line=reel.lineup(pool,prize);
+   assert.equal(line[stop],prize);
+   assert.ok(line.every(i=>i===prize||pool.includes(i)));
+   assert.ok(line.length>stop+2);
+   assert.deepEqual(Array.from(preview.matchAll(/src="([^"]+)"/g),m=>m[1]),Array.from(line.slice(0,9),i=>i.slug));
+  }
+ }
+ // Skipping cancels the animation and removes all callbacks without waiting for the watchdog.
+ let skipFn,started,cancelled=false;
+ const ready=new Promise(r=>{started=r});
+ const skip={addEventListener(k,f){skipFn=f},removeEventListener(){skipFn=null}};
+ const track={children:Array(9),insertAdjacentHTML(){},querySelectorAll(){return []},
+  animate(){started();return {finished:new Promise(()=>{}),cancel(){cancelled=true}}}};
+ const stage={isConnected:true,querySelector:()=>track};
+ const spin=reel.play(stage,[base],base,i=>i.slug,skip);
+ await ready;
+ skipFn();
+ await spin;
+ assert.ok(cancelled&&skip.disabled);
+ assert.equal(listeners.size,0);
+ assert.equal(skipFn,null);
+ media.matches=true;
+ track.animate=()=>assert.fail('Animation started in reduced-motion mode');
+ await reel.play(stage,[base],base,i=>i.slug,skip);
+ console.log('Case reels passed for all 12 cases, the pass finale, single-item pools, skip and reduced motion.');
 })().catch(e=>{console.error(e);process.exitCode=1});

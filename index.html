@@ -553,22 +553,10 @@
 .vault-scene{inset:2% 1%}
 .vault-scene>img{object-fit:fill;filter:drop-shadow(0 7px 5px #0e174633)}
 @media(hover:hover) and (prefers-reduced-motion:no-preference){.vault-card:hover .vault-scene{transform:translateY(-3%)}}
-</style><style>#live-roll.set-roll #winter-spin{border-color:var(--set-tone);background:radial-gradient(ellipse at bottom,color-mix(in srgb,var(--set-tone) 26%,#131629),#0a1020)}
-#winter-panel #live-roll.set-roll #open29{background:var(--set-tone);color:#11162b}
-@media(prefers-reduced-motion:no-preference){
-.set-roll .ph-running:before{content:"";position:absolute;inset:0;z-index:3;pointer-events:none;background:linear-gradient(110deg,transparent 36%,var(--set-tone) 50%,transparent 64%);animation:caseflash 1s ease-out both}
-@keyframes caseflash{from{transform:translateX(-100%);opacity:.8}to{transform:translateX(100%);opacity:0}}
-}
-#live-roll.ph-night #winter-spin{background:radial-gradient(ellipse at 50% 115%,#7544c9,#160e30 75%);border-color:#b182ff}
+</style><style>#winter-panel #live-roll.set-roll #open29{background:var(--set-tone);color:#11162b}
 #winter-panel .ph-night #open29{background:linear-gradient(115deg,#7440cf,#592ab4);color:white;box-shadow:inset 0 1px #dabaff,0 5px 20px #742ac84a}
 .ph-jackpot{background:radial-gradient(ellipse,#633294,#201539)!important;box-shadow:inset 0 0 0 1px #bc9afe}
 .ph-jackpot small.ph-badge{color:#8effef;display:block;letter-spacing:1px;font-weight:800}
-@media(prefers-reduced-motion:no-preference){
-.ph-night #winter-spin.ph-running:before{content:"";position:absolute;inset:-10%;background:radial-gradient(ellipse at center,#090316 2%,#6730a5 32%,#a686ff 35%,#46218099 39%,transparent 65%);pointer-events:none;z-index:4;animation:ph-rift 1s ease-out both}
-.ph-running .wc:nth-child(18) img{animation:ph-rise .67s 2.85s ease-out both}
-@keyframes ph-rift{0%{transform:scale(.02,1);opacity:0}22%{opacity:1}48%{transform:scale(.55,1.6)}100%{transform:scale(2.1,2.8);opacity:0}}
-@keyframes ph-rise{from{transform:scale(.8)}70%{transform:scale(1.15);filter:drop-shadow(0 0 12px #63ffef)}to{transform:scale(1);filter:drop-shadow(0 0 6px #b679ff)}}
-}
 </style>
 </head>
 <body>
@@ -2999,7 +2987,7 @@ function playSplash(){let id=++splashRun;splash.hidden=false;splash.classList.re
 <style>
 #winter-launch{position:fixed;right:14px;top:80px;z-index:9000;background:linear-gradient(135deg,#a6efff,#527de8);color:#10274c;border:0;border-radius:18px;padding:14px 20px;font-weight:900;box-shadow:0 5px 25px #66caff66}
 #winter-panel{position:fixed;inset:0;z-index:10000;overflow:auto;background:radial-gradient(ellipse at top,#284c79,#091426 65%);color:#eefaff;padding:24px 14px 100px;font-family:system-ui}
-#winter-panel button{border:0;border-radius:12px;padding:12px;background:#b9eaff;color:#10274c;font-weight:800;cursor:pointer}#winter-panel button:disabled{opacity:.4}#winter-panel h2{font-size:24px;margin:16px 0}#winter-panel .wg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#winter-panel .wc{background:#203c59;border:1px solid #78c7ff55;border-radius:18px;padding:12px;text-align:center;overflow:hidden}#winter-panel img{width:100%;height:110px;object-fit:contain;border-radius:12px}#winter-panel .wn{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}#winter-panel .wn button{flex:1}#winter-spin{overflow:hidden;position:relative;border:2px solid #b9eaff;border-radius:16px;margin:12px 0}#winter-spin:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 12px #fff}#winter-track{display:flex;width:max-content;gap:8px;padding:8px;transition:transform 4s cubic-bezier(.12,.65,.12,1)}#winter-track .wc{width:120px;flex:none}#winter-panel .snow{position:fixed;pointer-events:none;inset:0;background-image:radial-gradient(circle,#fff8 1px,transparent 2px);background-size:43px 57px;opacity:.2;animation:wsnow 12s linear infinite}@keyframes wsnow{to{background-position:43px 114px}}
+#winter-panel button{border:0;border-radius:12px;padding:12px;background:#b9eaff;color:#10274c;font-weight:800;cursor:pointer}#winter-panel button:disabled{opacity:.4}#winter-panel h2{font-size:24px;margin:16px 0}#winter-panel .wg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#winter-panel .wc{background:#203c59;border:1px solid #78c7ff55;border-radius:18px;padding:12px;text-align:center;overflow:hidden}#winter-panel img{width:100%;height:110px;object-fit:contain;border-radius:12px}#winter-panel .wn{display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}#winter-panel .wn button{flex:1}#winter-panel .snow{position:fixed;pointer-events:none;inset:0;background-image:radial-gradient(circle,#fff8 1px,transparent 2px);background-size:43px 57px;opacity:.2;animation:wsnow 12s linear infinite}@keyframes wsnow{to{background-position:43px 114px}}
 </style><section id="winter-panel" hidden><div class="snow"></div><button id="winter-back-button" onclick="winterPanelBack()">← Назад</button><h2 id="winter-title"></h2><div id="winter-status"></div><div id="nft-notice" role="status" hidden></div><div id="winter-body"></div></section>
 <script>
 let winterState,winterView='cases',winterBusy=false;
@@ -3057,10 +3045,9 @@ function winterCase(t){
     const freeInfo=free?'<section class="free-case-summary"><span>Ежедневный бесплатный кейс</span><strong>'+quota.remaining+' / '+quota.limit+'</strong>'+nftProgress(quota.remaining,quota.limit)+'<small>Обновление в 00:00 UTC</small></section>':'';
     const buttonLabel=fee?(tickets?'Открыть бесплатно · осталось '+tickets:(available?'Открыть за ':'Не хватает средств · цена ')+liveMoney(fee)):free?(available?'🎁 Открыть бесплатно':'🔒 Лимит исчерпан до завтра'):'Кейс недоступен';
     body.innerHTML=(typeof batchOptions31==="function"?batchOptions31(s,t):"")+freeInfo+(event?'<div class="ops-card"><b>Временная коллекция</b><p class="tool-intro">До '+nftEsc(new Date(event.end*1000).toLocaleString('ru-RU'))+'</p></div>':'')
-        +'<div id="live-roll" class="'+(t==='phantom'?'ph-night':seriesLook[t]?'set-roll':'')+'"><div id="winter-spin"><div id="winter-track" class="idle29">'+[...pool,...pool].map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('')+'</div></div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(i.fixed_chance?'ph-jackpot':free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+(i.fixed_chance?'<small class="ph-badge">СЕКРЕТНЫЙ</small>':'')+wi(i)+nftEsc(fee&&i.collection?i.collection+' · '+i.name:i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">'+(pool.some(i=>i.fixed_chance)?'Цена фиксирована. Шанс секретной модели всегда 0,05%, даже с удачей.':'Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.')+''+(free?' В бесплатном кейсе до 200 000 ¢, чёрный конь — ровно 5 млн ¢.':'')+'</p>';
+        +'<div id="live-roll" class="'+(t==='phantom'?'ph-night':seriesLook[t]?'set-roll':'')+'"><div id="winter-spin">'+CaseReel.view(pool,reelArtwork)+'</div><button id="open29" '+(!available?'disabled':'')+' onclick="winterOpen(\''+t+'\')">'+buttonLabel+'</button><button id="skip29" hidden>Пропустить прокрутку</button></div><div class="wg">'+pool.map(i=>'<div class="wc '+(i.fixed_chance?'ph-jackpot':free&&i.slug==='dailyblackhorse'?'free-jackpot':'')+'">'+(i.fixed_chance?'<small class="ph-badge">СЕКРЕТНЫЙ</small>':'')+wi(i)+nftEsc(fee&&i.collection?i.collection+' · '+i.name:i.name)+'<p>'+(tickets?'По билету · ':'')+wm(i.price)+' • '+(100*i.weight/total).toLocaleString('ru-RU',{maximumFractionDigits:6})+'%<small class="paid31"></small></p></div>').join('')+'</div><p class="nft-help">'+(pool.some(i=>i.fixed_chance)?'Цена фиксирована. Шанс секретной модели всегда 0,05%, даже с удачей.':'Базовая стоимость. При выпадении обычного NFT редкий фон, индекс и серийный номер могут увеличить цену.')+''+(free?' В бесплатном кейсе до 200 000 ¢, чёрный конь — ровно 5 млн ¢.':'')+'</p>';
 }
 
-async function winterOpen(t){if(winterBusy)return;winterBusy=true;try{let j=await winterRequest({op:'open',tier:t});if(j.winner){let pool=winterState.catalog[t],win=pool.find(i=>i.name===j.winner[1]),arr=Array.from({length:30},()=>pool[Math.floor(Math.random()*pool.length)]);arr[25]=win;let tr=we('winter-track');tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+i.name+'</div>').join('');tr.querySelectorAll('img').forEach(i=>i.loading='eager');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));let target=tr.children[25];tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-we('winter-spin').clientWidth/2))+'px)';await new Promise(r=>setTimeout(r,4200))}nftNotice(j.result);appToast(j.result);syncCollectibleBalances(j.state);winterCase(t)}catch(e){nftNotice(e.message,true);appToast(e.message,true)}finally{winterBusy=false;winterCase(t)}}
 async function winterAct(d){if(winterBusy)return;winterBusy=true;try{let j=await winterRequest(d);winterRender();syncCollectibleBalances(j.state);seasonPrize(j);if(typeof fetchData==='function')fetchData()}catch(e){alert(e.message)}finally{winterBusy=false}}
 function winterSell(id){if(confirm('Продать NFT?'))winterAct({op:'sell',id})}
 </script>
@@ -3891,7 +3878,99 @@ function showNftReveal(i){
 }
 function closeNftReveal(){we('nft-reveal').hidden=true}
 function revealDetails(){closeNftReveal();nftOpen('item',revealItemId)}
-winterOpen=async function(t){
+// A result is supplied by the caller. Randomness here only decorates the runway.
+const CaseReel = (() => {
+    const start = 4, distance = 26, stop = start + distance;
+    const duration = 4400;
+    const initial = pool => Array.from({length: 2 * start + 1}, (_, k) => pool[k % pool.length]);
+
+    function lineup(pool, prize) {
+        const items = initial(pool.length ? pool : [prize]);
+        for (let k = items.length; k <= stop + start; k++) {
+            if (k === stop) {
+                items.push(prize);
+                continue;
+            }
+            const last = items[k - 1].slug;
+            const choices = pool.filter(i => i.slug !== last && (k !== stop - 1 || i.slug !== prize.slug));
+            const next = choices.length ? choices : pool.filter(i => i.slug !== last);
+            items.push(next[Math.floor(Math.random() * next.length)] || prize);
+        }
+        return items;
+    }
+
+    // One track width is exactly one step, even on resize or orientation change.
+    const at = index => 'translate3d(' + (-100 * (index + .5)) + '%,0,0)';
+    function frames() {
+        // 400 ms run-up, 600 ms cruise, 3400 ms coast. Velocity is continuous at both joins.
+        // Normalized braking speed (1-t)(1-.65t) integrates to 47/120.
+        const speed = distance / (200 + 600 + 3400 * 47/120);
+        return [
+            {offset:0, transform:at(start), easing:'cubic-bezier(.33333333,0,.66666667,.33333333)'},
+            {offset:400/duration, transform:at(start + 200*speed), easing:'linear'},
+            {offset:1000/duration, transform:at(start + 800*speed), easing:'cubic-bezier(.33333333,.85106383,.66666667,1)'},
+            {offset:1, transform:at(stop)}
+        ];
+    }
+
+    const cards = (items, art) => items.map(item =>
+        '<div class="reel-slot"><div class="reel-card">'+art(item)+'</div></div>').join('');
+    function view(pool, art) {
+        return '<div class="reel-stage" aria-hidden="true"><div class="reel-window">'+
+            '<div class="reel-track" style="transform:'+at(start)+'">'+cards(initial(pool), art)+'</div></div></div>';
+    }
+
+    async function play(stage, pool, prize, art, skip) {
+        const track = stage?.querySelector('.reel-track');
+        if (!track?.animate || document.hidden || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+        let animation, timer, finish, done = false;
+        const interrupted = new Promise(resolve => {finish = () => { done = true; resolve(); };});
+        const hide = () => { if (document.hidden) finish(); };
+        const delay = ms => new Promise(resolve => { timer = setTimeout(resolve, ms); });
+        document.addEventListener('visibilitychange', hide);
+        try {
+            const items = lineup(pool, prize);
+            // Keep the visible strip in place and just extend its right end.
+            track.insertAdjacentHTML('beforeend', cards(items.slice(track.children.length), art));
+            const target = track.children[stop];
+            const images = new Map();
+            for (const image of track.querySelectorAll('img')) images.set(image.src, image);
+            const loaded = Array.from(images.values(), img => img.decode?.().catch(() => {}));
+            await Promise.race([Promise.all(loaded), delay(450), interrupted]);
+            clearTimeout(timer);
+            if (done || !stage.isConnected) return;
+            if (skip) {
+                skip.disabled = false;
+                skip.addEventListener('click', finish);
+            }
+            animation = track.animate(frames(), {duration, fill:'forwards'});
+            await Promise.race([animation.finished.catch(finish), interrupted, delay(duration + 900)]);
+            clearTimeout(timer);
+            if (!done && stage.isConnected) {
+                track.style.transform = at(stop);
+                animation.cancel();
+                target.classList.add('reel-chosen');
+                stage.classList.add('reel-stopped');
+                await Promise.race([delay(570), interrupted]);
+            }
+        } finally {
+            clearTimeout(timer);
+            animation?.cancel();
+            document.removeEventListener('visibilitychange', hide);
+            if (skip) {
+                skip.removeEventListener('click', finish);
+                skip.disabled = true;
+            }
+        }
+    }
+    return {view, play, lineup, frames};
+})();
+
+function reelArtwork(i){
+    return '<img draggable="false" decoding="async" alt="'+nftEsc(i.name)+'" src="'+nftImageUrl(i)+'">';
+}
+
+async function winterOpen(t){
     if(winterBusy)return;winterBusy=true;
     let won=null,bag=[];
     try{
@@ -3903,23 +3982,23 @@ winterOpen=async function(t){
         bag=j.winner||[];
         if(bag.length){
             won=j.state.items.find(i=>i.id===bag[0].id)||bag[0];
-            if(gamePrefs.motion&&!document.hidden){
-                const pool=oldPool||[],win=pool.find(i=>i.slug===won?.slug),tr=we('winter-track'),spin=we('winter-spin');
-                if(tr&&spin&&win){if(t==='phantom'||seriesLook[t])spin.classList.add('ph-running');const arr=Array.from({length:20},()=>pool[Math.floor(Math.random()*pool.length)]);arr[17]=win;
-                    tr.classList.remove('idle29');tr.style.transition='none';tr.style.transform='translateX(0)';tr.innerHTML=arr.map(i=>'<div class="wc">'+wi(i)+nftEsc(i.name)+'</div>').join('');
-                    await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),new Promise(r=>setTimeout(r,100))]);
-                    const target=tr.children[17];tr.style.transition='transform 3.6s cubic-bezier(.14,.71,.16,1)';tr.style.transform='translateX('+(-(target.offsetLeft+target.offsetWidth/2-spin.clientWidth/2))+'px)';
-                    await new Promise(resolve=>{
-                        const skip=we('skip29'),timer=setTimeout(resolve,3700);
-                        if(skip){skip.hidden=false;skip.onclick=()=>{clearTimeout(timer);resolve()}}
-                    });
+            const stage=animate31()&&we('winter-spin')?.querySelector('.reel-stage'),skip=we('skip29');
+            if(stage){
+                if(open)open.hidden=true;
+                if(skip){skip.disabled=true;skip.hidden=false}
+                stage.scrollIntoView?.({block:'nearest',inline:'nearest'});
+                try{
+                    await CaseReel.play(stage,oldPool,won,reelArtwork,skip);
+                }catch(error){
+                    // The open has already succeeded. Always display the server's receipt.
+                    console.warn('Пропуск анимации',error);
                 }
             }
         }
         syncCollectibleBalances(j.state);nftNotice(j.result);if(!won)appToast(j.result);
     }catch(e){nftNotice(e.message,true);appToast(e.message,true)}
     finally{winterBusy=false;winterCase(t);renderWinterMainCases();if(won){if(bag.length>1)bag31(bag);else showNftReveal(won)}}
-};
+}
 
 // Admin panel. All admin queries and edits are also independently authorized on the server.
 const oldAdminStatsLoad=loadAdminStats;
@@ -4625,32 +4704,31 @@ async function spin31(){
   draw31();nftProfileRender();if(won)showNftReveal(winterState.items.find(i=>i.id===won.id)||won)
  }
 }
-function finale31(items){
- const last=items.find(i=>['winterwatch','winterskull','winterpepe'].includes(i.slug));
+async function finale31(items){
+ const pool=['winterwatch','winterskull','winterpepe'].map(slug=>({slug,name:''}));
+ const last=items.find(i=>pool.some(p=>p.slug===i.slug));
+ if(!last)return;
  const box=document.createElement('dialog');box.className='popup31 final31 '+last.slug;
- const types=['winterwatch','winterskull','winterpepe'];
- const arr=Array.from({length:26},(_,i)=>i===22?last:{slug:types[Math.floor(Math.random()*3)],name:''});
- box.innerHTML='<small>FLIPE PASS · 100</small><h2>Финальный кейс</h2><div class="reel31"><section>'+arr.map(i=>'<div>'+wi(i)+'</div>').join('')+'</section></div><div class="shards31"></div><button>Пропустить</button>';
- document.body.append(box);box.showModal();const track=box.querySelector('section');
- track.querySelectorAll('img').forEach(i=>i.loading='eager');
- let done=false,timer;
- const show=()=>{
-  if(done)return;done=true;clearTimeout(timer);
-  box.classList.add('won31');
-  box.querySelector('.reel31').innerHTML='<div class="prize31">'+wi(last)+'</div>';
-  box.querySelector('h2').textContent=last.name;
-  box.querySelector('button').insertAdjacentHTML('beforebegin','<p>№ '+last.serial+' · '+nftEsc(last.background)+'</p><h2>'+amount31(last.price)+'</h2>'+(items.length>1?'<small>Ещё в инвентаре · '+items.filter(i=>i!==last).map(i=>nftEsc(i.name)).join(', ')+'</small>':''));
-  box.querySelector('button').textContent='В инвентарь';
-  box.querySelector('button').onclick=()=>{box.close();nftOpen('items')};
-  window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
- };
- box.oncancel=e=>{if(!done){e.preventDefault();show()}};
- box.onclose=()=>{clearTimeout(timer);box.remove()};
- box.querySelector('button').onclick=show;
- if(!animate31()){box.classList.add('instant31');return show()}
- const dist=track.parentElement.clientWidth/2-track.children[22].offsetLeft-track.children[22].offsetWidth/2;
- track.style.transition='transform 4.1s cubic-bezier(.11,.66,.1,1)';track.style.transform='translateX('+dist+'px)';
- timer=setTimeout(show,4180);
+ box.innerHTML='<small>FLIPE PASS · 100</small><h2>Финальный кейс</h2><div class="reel31">'+CaseReel.view(pool,reelArtwork)+'</div><div class="shards31"></div><button>Пропустить</button>';
+ document.body.append(box);
+ const skip=box.querySelector('button');
+ box.onclose=()=>box.remove();
+ box.oncancel=e=>{e.preventDefault();skip.click()};
+ box.showModal();
+ if(animate31()){
+  try{
+   await CaseReel.play(box.querySelector('.reel-stage'),pool,last,reelArtwork,skip);
+  }catch(error){console.warn('Пропуск анимации',error)}
+ }else box.classList.add('instant31');
+ box.oncancel=null;
+ box.classList.add('won31');
+ box.querySelector('.reel31').innerHTML='<div class="prize31">'+wi(last)+'</div>';
+ box.querySelector('h2').textContent=last.name;
+ skip.insertAdjacentHTML('beforebegin','<p>№ '+last.serial+' · '+nftEsc(last.background)+'</p><h2>'+amount31(last.price)+'</h2>'+(items.length>1?'<small>Ещё в инвентаре · '+items.filter(i=>i!==last).map(i=>nftEsc(i.name)).join(', ')+'</small>':''));
+ skip.textContent='В инвентарь';
+ skip.disabled=false;
+ skip.onclick=()=>{box.close();nftOpen('items')};
+ window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
 }
 
 let lab31=null, wallet31=100e6, stash31=[], simTier31='', simX31=1;
@@ -4986,16 +5064,60 @@ body:not([data-app-theme]),body[data-app-theme="ice"]{background:radial-gradient
 .case-pair:after{content:"";position:absolute;inset:63% 0 26%;background:linear-gradient(transparent,#080b1694);z-index:2}
 
 #live-roll{margin:8px 0 14px}
-#winter-spin{border:1px solid #9ad9ff50;background:#091833}
-#winter-track.idle29{animation:belt29 42s linear infinite;padding:8px 0;gap:0}
-#winter-track.idle29 .wc{width:105px;margin-right:8px;box-sizing:border-box}
-#winter-track .wc{font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-#winter-track .wc img{display:block;width:100%;height:82px;object-fit:contain}
+.reel-stage {
+    position:relative; isolation:isolate; width:100%; min-width:0;
+    max-width:680px; margin:auto; overflow:hidden; border-radius:21px;
+    --reel-accent:#116cff;
+    background:radial-gradient(ellipse at 50% 50%,#b7dfff 0%,#dfedff 66%,#edf5ff 100%);
+    box-shadow:inset 0 0 0 1px #86b6ee35;
+}
+.reel-stage::before,.reel-stage::after {
+    content:""; position:absolute; left:50%; top:0; width:26px; height:16px;
+    transform:translateX(-50%); background:var(--reel-accent); z-index:1;
+    clip-path:polygon(0 0,100% 0,58% 89%,50% 94%,42% 89%); pointer-events:none;
+}
+.reel-stage::after {top:auto; bottom:0; transform:translateX(-50%) rotate(180deg)}
+.reel-window {
+    overflow:hidden; padding:22px 0;
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+    mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+}
+.reel-track {
+    display:flex; position:relative; left:50%; width:clamp(88px,33%,136px);
+    gap:0; padding:0; margin:0; direction:ltr;
+}
+.reel-slot {box-sizing:border-box; flex:0 0 100%; min-width:0; padding:0 5px}
+.reel-card {
+    position:relative; display:grid; place-items:center; width:100%; aspect-ratio:1;
+    border-radius:18%; background:#fff; overflow:hidden;
+    box-shadow:0 5px 12px -5px #20529b40,0 1px 2px #0a358312;
+}
+.reel-stage .reel-card>img,#winter-panel .reel-card>img {
+    display:block; position:absolute; width:84%; height:84%; inset:8%;
+    border-radius:0; object-fit:contain; pointer-events:none; user-select:none;
+    font:600 12px/1.25 system-ui; color:#144790; text-align:center;
+}
+.reel-chosen .reel-card {
+    box-shadow:0 0 0 3px var(--reel-accent),0 5px 18px #217eff4d;
+    transform:scale(1.04); transition:transform .26s ease-out,box-shadow .22s ease;
+}
+.reel-stopped .reel-slot:not(.reel-chosen) {opacity:.58; transition:opacity .25s}
+@media(prefers-reduced-motion:no-preference) {
+    .reel-chosen .reel-card::after {
+        content:""; position:absolute; inset:0; background:linear-gradient(112deg,transparent 32%,#ffffffa8,transparent 68%);
+        animation:reel-glint .5s ease-out both;
+    }
+    @keyframes reel-glint {from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+}
+
+#winter-spin{margin:12px 0}
+#winter-panel #live-roll #skip29{width:100%;font-size:16px;border-radius:15px;background:#d7ebff;color:#22538c}
+#winter-panel #live-roll button[hidden]{display:none}
 #winter-body #open29{width:100%;color:#10274a;background:linear-gradient(115deg,#d0f6ff,#73d5ff);border-radius:15px;font-size:16px}
 #winter-body #open29:disabled{opacity:.65}
-#winter-body #skip29{width:100%;margin-top:6px}
+
 @media(min-width:680px){#cases-grid,#winter-body .live-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(prefers-reduced-motion:reduce){#live-belt,#winter-track.idle29,#home-pass *,.vault *,.f-mark{animation:none!important}}
+@media(prefers-reduced-motion:reduce){#live-belt,#home-pass *,.vault *,.f-mark{animation:none!important}}
 </style><style>
 .glass31,.popup31{position:relative;padding:16px;margin:12px 0;color:#ecfaff;border:1px solid #b5dcff33;border-radius:22px;background:radial-gradient(110% 75% at 50% -8%,#365b8766,transparent),linear-gradient(145deg,#142743,#0a162a);box-shadow:inset 0 1px #f1faff14;text-align:center;overflow-wrap:anywhere}
 .glass31 small,.popup31 small,#cost31{font-size:12px;color:#bcd5ef;display:block;line-height:1.5}
@@ -5031,10 +5153,6 @@ body:not([data-app-theme]),body[data-app-theme="ice"]{background:radial-gradient
 .final31{--glow:#fbd77e;box-shadow:0 0 90px #4788d18a,inset 0 0 55px #6aa6ff26}
 .final31.winterskull{--glow:#cf90ff}.final31.winterpepe{--glow:#65ffce}
 .reel31{position:relative;overflow:hidden;margin:18px 0;min-height:155px;background:radial-gradient(ellipse,#91f6ff33,transparent 73%);border-block:1px solid #b6efff33}
-.reel31 section{display:flex;position:relative;width:max-content;will-change:transform}
-.reel31 section>div{width:145px;height:155px;display:grid;place-items:center}
-.reel31 section img{width:118px!important;height:118px!important;object-fit:contain}
-.final31:not(.won31) .reel31:after{content:'';position:absolute;inset:0 auto auto calc(50% - 9px);border:9px solid transparent;border-top:15px solid #a9eeff}
 .prize31 img{width:185px!important;height:185px!important;filter:drop-shadow(0 0 25px var(--glow));animation:drop31 .75s cubic-bezier(.16,.98,.28,1.27)}
 .winterskull .prize31 img{animation-name:phantom31}
 .winterwatch .prize31 img{animation-name:watch31}
