@@ -1,9 +1,8 @@
 """Telegram economy extensions. Each operation runs inside one transaction."""
 
-import time, re, secrets
+import time, secrets
 import tg_core as tg
 from collectibles import parse_price
-from flippy_pass_admin import resolve_player
 
 MILLION = 1_000_000
 SCHEMA = """
@@ -129,19 +128,6 @@ def quote(i, price, fixed):
         - 300
     )
     return max(1, price * (10000 + rate + 150 * int(fixed)) // 10000)
-
-
-def sim_score(num):
-    digits = re.sub(r"\D", "", num)[-8:]
-    if not digits:
-        return 0
-    return min(
-        100,
-        10 * (8 - len(set(digits)))
-        + 20 * (digits == digits[::-1])
-        + 15 * (digits[:4] == digits[4:])
-        + 10 * bool(re.search(r"(\d)\1\1", digits)),
-    )
 
 
 def debit(c, u, n):
@@ -287,34 +273,6 @@ def status(fixed, ask, rent):
     )
 
 
-def simtrade(c, u, other, mine, theirs, accept=False):
-    c.execute(
-        "SELECT id,user_id,number FROM user_sims WHERE id IN (%s,%s) ORDER BY id FOR UPDATE",
-        (mine, theirs),
-    )
-    data = {i: (owner, n) for i, owner, n in c.fetchall()}
-    if (
-        other == u
-        or data.get(mine, (None,))[0] != u
-        or data.get(theirs, (None,))[0] != other
-    ):
-        raise ValueError("Проверьте владельцев SIM.")
-    if not accept:
-        token = tg.intent(c, other, "swap", [u, mine, theirs])
-        tg.mail(
-            c,
-            other,
-            f"📱 Игрок {u} предлагает {data[mine][1]} взамен вашей {data[theirs][1]}.\nПринять за 5 минут командой\nобменять {token}",
-        )
-        return "📱 Предложение отправлено на 5 минут."
-    c.execute(
-        "UPDATE user_sims SET user_id=CASE WHEN id=%s THEN %s::bigint ELSE %s::bigint END WHERE id IN (%s,%s)",
-        (mine, other, u, mine, theirs),
-    )
-    tg.mail(c, u, f"📱 Обмен выполнен · {data[theirs][1]}")
-    return f"📱 Новый номер · {data[mine][1]}"
-
-
 def preview(c, u, op, parts):
     if op == "вклады":
         return collect(c, u), []
@@ -336,25 +294,6 @@ def preview(c, u, op, parts):
             ]
             for i, name, ask, version, base in rows
         ]
-    if op == "сим":
-        c.execute(
-            "SELECT id,number,category FROM user_sims WHERE user_id=%s ORDER BY id",
-            (u,),
-        )
-        return "\n".join(
-            ["📱 SIM · красота номера /100", "обмен @игрок мой_ID его_ID"]
-            + [f"№{i} · {n} · {k} · {sim_score(n)}/100" for i, n, k in c.fetchall()]
-        ), []
-    if op == "обменять":
-        data = tg.take(c, u, "swap", parts[1])
-        if not data:
-            raise ValueError("Предложение истекло.")
-        return "Поменять SIM №%s на №%s?" % (data[2], data[1]), [
-            [("Обменять", "eco:ok:" + tg.intent(c, u, "eco", ["swap", *data]))]
-        ]
-    if op == "обмен":
-        other = resolve_player(c, parts[1])[0]
-        return simtrade(c, u, other, int(parts[2]), int(parts[3])), []
     if op == "нанять":
         c.execute(
             "SELECT coalesce(d.staff,0) FROM user_companies a LEFT JOIN district d ON a.user_id=d.uid WHERE a.user_id=%s",
@@ -405,8 +344,8 @@ def execute(c, u, data):
     op, *args = data
     if op == "вклад":
         return deposit(c, u, *args)
-    if op == "swap":
-        return simtrade(c, args[0], u, *args[1:], True)
+    if op not in ("нычка", "нанять", "купить", "ремонт", "аренда", "выставить", "убрать"):
+        raise ValueError("Действие устарело. Откройте меню заново.")
     if op in ("нычка", "нанять"):
         row(c, u)
         l = args[0]

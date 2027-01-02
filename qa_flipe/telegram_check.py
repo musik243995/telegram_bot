@@ -306,9 +306,18 @@ async def run():
     await dispatch("me:stats", "СТАТИСТИКА", True)
     await dispatch("pay:history", "ПЕРЕВОДЫ", True)
     await dispatch("пасс", "50/100")
+    buttons=[b for row in replies[-1].reply_markup.inline_keyboard for b in row]
+    assert any(b.callback_data=="fp:quests" and b.style=="primary" for b in buttons)
+    assert all(b.style=="success" for b in buttons if b.callback_data.startswith("fp:claim:"))
+    assert any(b.callback_data=="fp:page:10" for b in buttons)
     for page in range(10,20):
         await dispatch(f"fp:page:{page}",f"Награды {page*5+1}–{page*5+5}",True)
     assert "Сюрприз" in replies[-1].text and "Spectrum" not in replies[-1].text
+    buttons=[b for row in replies[-1].reply_markup.inline_keyboard for b in row]
+    assert not any(b.callback_data.startswith("fp:claim:") or b.callback_data=="fp:page:20" for b in buttons)
+    before_preview=sql("SELECT count(*) FROM fp_chat_claims WHERE uid=1")
+    await dispatch("fp:preview:100:0","Бесплатно · уровень 100",True)
+    assert before_preview==sql("SELECT count(*) FROM fp_chat_claims WHERE uid=1")
     await dispatch("fp:quests", "ЗАДАНИЯ", True)
     await dispatch("fp:current", "50/100", True)
     await dispatch("квесты","ЗАДАНИЯ")
@@ -480,7 +489,16 @@ async def run():
             raise AssertionError("unauthorized team role")
     await dispatch("инциденты", "Подозрительные")
     await dispatch("предметы 1", "Игрок 1")
-    await dispatch("сим", "красота")
+    import re as regex
+    for old_command in ("сим", "📱 SIM", "обмен @two 1 2", "обменять abcdefghijklmnop"):
+        assert not regex.match(bot.control.ECON,old_command)
+    assert 14 not in bot.control.buttons and "Компания" in bot.control.buttons[15]
+    assert "opt:14" not in str(bot.control.config(1)) and "opt:15" in str(bot.control.config(1))
+    assert "sim" not in bot.control.FEATURES
+    assert not any(q["code"] in ("roll_sim","market_buy") for q in bot.BP_QUEST_POOL)
+    for track,n in (("normal",3),("donate",2)):
+        assert len(bot.bp_daily_quests(1,"2027-01-02",track))==n
+    print("RETIRED SIM AND SETTINGS PASS")
     await dispatch("бан @TwO", "заблокирован")
     assert sql("SELECT banned FROM users WHERE user_id=2")==[(1,)]
     from types import SimpleNamespace
@@ -804,13 +822,12 @@ with tg.transaction(DB) as c:
     c.execute("SELECT offer FROM property_detail WHERE id=%s", (apt,))
     offer = c.fetchone()[0]
     district.property_action(c, 1, "купить", apt, None, offer)
-    c.execute(
-        "INSERT INTO user_sims(user_id,number) VALUES(1,'11111111'),(4,'88888888') RETURNING id"
-    )
-    mine, theirs = [a for (a,) in c.fetchall()]
-    district.simtrade(c, 1, 4, mine, theirs, True)
-    c.execute("SELECT user_id FROM user_sims WHERE id=%s", (mine,))
-    assert c.fetchone()[0] == 4
+    try:
+        district.execute(c,1,["swap",4,1,2])
+    except ValueError as e:
+        assert "устарело" in str(e)
+    else:
+        raise AssertionError("Retired offer accepted")
 bot.accrue_companies()
 assert (
     sql("SELECT earned_balance FROM user_companies WHERE user_id=4")[0][0] >= 105000
@@ -973,6 +990,14 @@ fail31(lambda:roll31([b]))
 with patch.object(wp.secrets,"randbelow",return_value=0):
     assert roll31(items[2:])['prize']['slug']==goal['slug']
 assert len(r.winter_state(77)['workshop']['history'])==2
+# Random drops can fall on either side of the new cap. Exercise both deterministically.
+sellable="uid=77 AND NOT sold AND NOT locked AND market_price IS NULL"
+assert len(sql("UPDATE fp_chat_items SET price=600000000 WHERE "+sellable+" RETURNING id"))>=2
+before=sql("SELECT balance FROM users WHERE user_id=77"),sql("SELECT id FROM fp_chat_items WHERE "+sellable+" ORDER BY id")
+quote=r.winter_state(77)['bulk_sale']
+assert "1 млрд" in r.winter_mutate(77,["fp","sell_all",quote["token"]])[0]
+assert before==(sql("SELECT balance FROM users WHERE user_id=77"),sql("SELECT id FROM fp_chat_items WHERE "+sellable+" ORDER BY id"))
+sql("UPDATE fp_chat_items SET price=2000000 WHERE "+sellable)
 quote=r.winter_state(77)['bulk_sale']
 r.winter_mutate(77,["fp","sell_all",quote["token"]])
 assert [item["id"] for item in r.winter_state(77)['items']]==[a['id']]
@@ -1012,7 +1037,7 @@ async def workshop_api_tests():
         return await bot.winter_api(SimpleNamespace(method="POST",json=body))
     try:
         bot.api_uid=lambda request:77
-        for endpoint in (bot.api_music_state,bot.api_get_data,bot.api_get_sims,bot.api_get_inventory,bot.api_market_get_listings,bot.api_battles_list):
+        for endpoint in (bot.api_music_state,bot.api_get_data,bot.api_get_inventory,bot.api_battles_list):
             reply=await endpoint(SimpleNamespace(query={}))
             assert reply.status==200, endpoint.__name__
         print("BACKGROUND READS PASS")
@@ -1304,7 +1329,9 @@ verify_reset()
 with tg.transaction(DB) as c:
     for t in tables:
         if t=="users":
-            names=','.join(f'{k}=b.{k}' for k in progress_reset.DEFAULTS if k not in ('level','xp'))
+            c.execute("SELECT column_name FROM information_schema.columns WHERE table_schema=%s AND table_name='users'",(snapshot,))
+            columns={r[0] for r in c.fetchall()}
+            names=','.join(f'{k}=b.{k}' for k in progress_reset.DEFAULTS if k in columns)
             c.execute(f"UPDATE users u SET {names} FROM {snapshot}.users b WHERE b.user_id=u.user_id")
         else:
             c.execute('DELETE FROM '+t)

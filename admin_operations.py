@@ -18,7 +18,6 @@ FEATURES = {
     "market": "NFT-маркет",
     "pass": "Флипи-пасс",
     "calendar": "Календарь",
-    "sim": "Сим-карты и их рынок",
     "battles": "Битвы кейсов",
     "casino": "Казино",
     "transfers": "Переводы денег",
@@ -48,8 +47,6 @@ FP_FEATURES = {
 WEB_FEATURES = {
     "/api/open_case":"cases", "/api/nft-market":"market",
     "/api/battle_pass":"pass", "/api/battle_pass/claim":"pass", "/api/battle_pass/claim_quest":"pass",
-    "/api/buy_phone":"sim", "/api/roll_sim":"sim", "/api/get_sims":"sim",
-    "/api/market/get_listings":"sim", "/api/market/list_sim":"sim", "/api/market/buy_sim":"sim",
     "/api/battles":"battles", "/api/battles/create":"battles", "/api/battles/join":"battles",
     # Allow cash-out, collecting saved rewards, unlisting and other settlement operations.
 }

@@ -516,9 +516,6 @@ def init_db():
                 referrer_id BIGINT DEFAULT 0,
                 ref_count INTEGER DEFAULT 0,
                 stolen INTEGER DEFAULT 0,
-                has_pet INTEGER DEFAULT 0,
-                has_connections INTEGER DEFAULT 0,
-                has_phone INTEGER DEFAULT 0,
                 coins BIGINT DEFAULT 0
             )
         """)
@@ -535,36 +532,6 @@ def init_db():
                 claimed INTEGER DEFAULT 0,
                 achieved_at REAL,
                 PRIMARY KEY (user_id, code)
-            )
-        """)
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS user_sims (
-                id SERIAL PRIMARY KEY,
-                user_id BIGINT,
-                number TEXT,
-                price BIGINT,
-                category TEXT
-            )
-        """)
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS pending_sims (
-                user_id BIGINT PRIMARY KEY,
-                number TEXT,
-                category TEXT,
-                price BIGINT,
-                created_at REAL
-            )
-        """)
-        cursor.execute("""
-            CREATE TABLE IF NOT EXISTS market_sims (
-                id SERIAL PRIMARY KEY,
-                seller_id BIGINT,
-                seller_name TEXT,
-                sim_id INTEGER,
-                number TEXT,
-                price BIGINT,
-                original_price BIGINT,
-                category TEXT
             )
         """)
         cursor.execute("""
@@ -742,14 +709,6 @@ def init_db():
                 value TEXT
             )
         """)
-
-        # Номера сим-карт должны быть уникальны во всей игре:
-        # убираем старые дубликаты (оставляем самый ранний) и ставим индексы
-        for table,index in (("user_sims","user_sims_number_uniq"),("market_sims","market_sims_number_uniq")):
-            cursor.execute("SELECT to_regclass(%s)",(index,))
-            if cursor.fetchone()[0] is None:
-                cursor.execute(f"DELETE FROM {table} a USING {table} b WHERE a.number = b.number AND a.id > b.id")
-                cursor.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS {index} ON {table} (number)")
 
         # Удаляем промокоды 10 и 01, чтобы они не появлялись на сайте
         cursor.execute("DELETE FROM creator_promo_codes WHERE code IN ('10', '01')")
@@ -1031,7 +990,7 @@ async def process_coin_exchange(message: Message, state: FSMContext):
 
 HELP_TEXT = (
     "📖 FLIPE • ПОМОЩЬ\n\n💎 Профиль и коллекция\n• я · баланс · инвентарь · нфт маркет\n• флипи-пасс · календарь · коллекции\n• история переводов · повторить перевод\n• 1к · 1кк · 1ккк · 1т = 1кккк\n• 1ккккк = 1 квд · 1кккккк = 1 квин\n• 1ккккккк = 1 секстиллион\n\n"
-    "⚙️ настройки · отмена · сим · обмен @ник мой_ID его_ID\n"
+    "⚙️ настройки · отмена\n"
     "🏦 вклады · вклад 1кк 3 · нычка улучшить\n"
     "🏢 компания · нанять · квартиры · рынок квартир\n"
     "🏠 ремонт 7 · аренда 7 · выставить 7 5кк · убрать 7\n"
@@ -1071,89 +1030,6 @@ async def text_donate(message: Message):
         "✍️ Писать в ЛС к @shaptes"
     )
     await message.answer(text, parse_mode="MARKDOWN")
-
-@router.message(F.text.casefold().in_(["магазин", "🏪 магазин"]))
-async def text_shop(message: Message):
-    if not await check_ban_and_register(message): return
-    user_id = message.from_user.id
-    def db_action():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT has_pet, has_connections FROM users WHERE user_id = %s", (user_id,))
-        row = cursor.fetchone()
-        conn.close()
-        return row
-    row = await load_guard.db.run(db_action)
-    
-    has_pet = row[0] if row else 0
-    has_conn = row[1] if row else 0
-
-    pet_btn_text = "✅ Куплено" if has_pet else "Купить питомца (35 тыс.)"
-    conn_btn_text = "✅ Куплено" if has_conn else "Купить связи (50 тыс.)"
-
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=pet_btn_text, callback_data="shop_buy_pet")],
-        [InlineKeyboardButton(text=conn_btn_text, callback_data="shop_buy_conn")]
-    ])
-    text = (
-        "🏪 **Магазин улучшений**\n\n"
-        "🐾 **Питомца** (+10% к удаче на симку)\n"
-        "Стоимость: 35 000 ¢\n\n"
-        "📞 **Связи** (+15% к удаче на симку)\n"
-        "Стоимость: 50 000 ¢"
-    )
-    await message.answer(text, reply_markup=kb, parse_mode="MARKDOWN")
-
-@router.callback_query(F.data.in_(["shop_buy_pet", "shop_buy_conn"]))
-async def shop_buy_callback(callback: CallbackQuery):
-    user_id = callback.from_user.id
-    is_pet = (callback.data == "shop_buy_pet")
-    cost = 35_000 if is_pet else 50_000
-    field_name = "has_pet" if is_pet else "has_connections"
-
-    def db_action():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute(f"SELECT balance, {field_name} FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-        row = cursor.fetchone()
-        if not row:
-            conn.close()
-            return "❌ Пользователь не найден"
-
-        balance, already_bought = row[0], row[1]
-        if already_bought == 1:
-            conn.close()
-            return "⚠️ У вас это уже куплено!"
-
-        if balance < cost:
-            conn.close()
-            return "У тя денег нет, ты шо 🤡"
-
-        cursor.execute(f"UPDATE users SET balance = balance - %s, {field_name} = 1 WHERE user_id = %s", (cost, user_id))
-        conn.commit()
-
-        cursor.execute(f"SELECT has_pet, has_connections FROM users WHERE user_id = %s", (user_id,))
-        r_new = cursor.fetchone()
-        conn.close()
-        return r_new
-    result = await load_guard.db.run(db_action)
-    if isinstance(result,str):
-        return await callback.answer(result, show_alert=True)
-    r_new = result
-
-
-    hp, hc = r_new[0], r_new[1]
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="✅ Куплено" if hp else "Купить питомца (35 тыс.)", callback_data="shop_buy_pet")],
-        [InlineKeyboardButton(text="✅ Куплено" if hc else "Купить связи (50 тыс.)", callback_data="shop_buy_conn")]
-    ])
-    try:
-        await callback.message.edit_reply_markup(reply_markup=kb)
-    except:
-        pass
-    await callback.answer("🎉 Успешная покупка!", show_alert=True)
-
-
 
 @router.message(F.text.regexp(r"(?i)^/?обранить(?:@\w+)?\s+(\d+[ккмилн]*)\s+(\d+)$"))
 async def cmd_obran(message: Message):
@@ -1400,18 +1276,14 @@ ACHIEVEMENTS = {
     "cases_100":   {"emoji": "🥇", "name": "Кейсный магнат",   "desc": "Открыть 100 кейсов",           "reward": 15_000},
     "rich_1m":     {"emoji": "💵", "name": "Миллионер",        "desc": "Накопить 1 000 000 ¢",         "reward": 1_000},
     "rich_100m":   {"emoji": "💰", "name": "Олигарх",          "desc": "Накопить 100 000 000 ¢",       "reward": 10_000},
-    "first_sim":   {"emoji": "📱", "name": "Сим-владелец",     "desc": "Сохранить первую сим-карту",   "reward": 2_000},
-    "sim_legend":  {"emoji": "🌟", "name": "Легенда связи",    "desc": "Выбить легендарную сим-карту", "reward": 25_000},
-    "market_buy":  {"emoji": "🛒", "name": "Покупатель рынка", "desc": "Купить сим-карту на рынке",    "reward": 5_000},
     "upgrade_win": {"emoji": "🎯", "name": "Апгрейдер",        "desc": "Победить в апгрейдере",        "reward": 5_000},
     "case_legend": {"emoji": "💎", "name": "Везунчик",         "desc": "Выбить предмет с шансом 5%",   "reward": 30_000},
 }
 
 
-def achievement_codes(opened,balance,sim):
+def achievement_codes(opened,balance):
     return {code for code,ready in (("first_case",opened>=1),("cases_10",opened>=10),
-        ("cases_100",opened>=100),("rich_1m",balance>=10**6),("rich_100m",balance>=10**8),
-        ("first_sim",sim)) if ready}
+        ("cases_100",opened>=100),("rich_1m",balance>=10**6),("rich_100m",balance>=10**8)) if ready}
 
 
 def grant_achievements(cursor,user_id,codes):
@@ -1424,8 +1296,8 @@ def grant_achievements(cursor,user_id,codes):
 
 
 def check_achievements(cursor,user_id,extra=()):
-    cursor.execute("""SELECT COALESCE(cases_opened,0),COALESCE(balance,0),
-                   EXISTS(SELECT 1 FROM user_sims WHERE user_id=%s) FROM users WHERE user_id=%s""",(user_id,user_id))
+    cursor.execute("""SELECT COALESCE(cases_opened,0),COALESCE(balance,0)
+                   FROM users WHERE user_id=%s""",(user_id,))
     row=cursor.fetchone()
     if row:grant_achievements(cursor,user_id,achievement_codes(*row)|set(extra).intersection(ACHIEVEMENTS))
 
@@ -3134,7 +3006,6 @@ async def telegram_auth_middleware(request, handler):
     if maintenance_active() and uid not in ADMIN_IDS:
         return web.json_response({"error": "Ведутся технические работы"},status=503,headers={"X-Game-Paused":"1"})
     feature=WEB_FEATURES.get(request.path)
-    if request.path in ("/api/save_sim","/api/sell_sim","/api/exchange_sim_coins") and getattr(operations,"personal_block",lambda *_:False)(uid,"sim"):return web.json_response({"error":"SIM временно недоступны"},status=403)
     if feature and uid not in ADMIN_IDS and getattr(operations,"personal_block",lambda *_:False)(uid,feature):return web.json_response({"error":"Механика временно недоступна"},status=403)
     if feature and uid not in ADMIN_IDS and not operations.allowed(feature):
         return web.json_response({"error": operations.feature_notice(feature)},status=503,headers={"X-Game-Paused":"1"})
@@ -3591,12 +3462,11 @@ def _api_get_data(user_id):
         c.execute("""SELECT coalesce(u.balance,0),coalesce(u.coins,0),coalesce(u.cases_opened,0),
              coalesce(p.free_cases,0),b.boost,b.until_ts,
              (SELECT started_at FROM battle_pass_settings WHERE id=1),
-             EXISTS(SELECT 1 FROM user_sims WHERE user_id=t.uid),
              ARRAY(SELECT code FROM user_achievements WHERE user_id=t.uid AND claimed=1 ORDER BY achieved_at LIMIT 3),
              ARRAY(SELECT code FROM user_achievements WHERE user_id=t.uid),u.user_id
              FROM (SELECT %s::bigint uid) t LEFT JOIN users u ON u.user_id=t.uid
              LEFT JOIN battle_pass p ON p.user_id=t.uid LEFT JOIN battle_pass_boosts b ON b.user_id=t.uid""",(user_id,))
-        balance,coins,opened,free,mult,end,start,sim,medals,owned,registered=c.fetchone()
+        balance,coins,opened,free,mult,end,start,medals,owned,registered=c.fetchone()
         now=time.time()
         if start is None:
             season=bp_season(c)
@@ -3604,7 +3474,7 @@ def _api_get_data(user_id):
             days=BP_SEASON_DAYS-int((now-start)//86400)
             season=dict(active=days>0,days_left=max(0,days),started_at=start)
         if registered is None:balance=10000
-        codes=achievement_codes(opened,balance,sim)-set(owned)
+        codes=achievement_codes(opened,balance)-set(owned)
         if codes and registered:
             grant_achievements(c,user_id,codes)
         conn.commit()
@@ -3802,14 +3672,6 @@ BP_QUEST_POOL = [
      "bal": ((250, 400), (500, 700), (750, 1_000))},
     {"code": "sell_value", "emoji": "💰", "tpl": "Продай предметов на {t} ¢",
      "targets": (1_000, 5_000, 15_000),
-     "xp": ((100, 150), (150, 225), (225, 300)),
-     "bal": ((250, 400), (500, 700), (750, 1_000))},
-    {"code": "roll_sim", "emoji": "📱", "tpl": "Сделай прокруток сим-карт: {t}",
-     "targets": (1, 3, 6),
-     "xp": ((100, 150), (150, 225), (225, 300)),
-     "bal": ((250, 400), (500, 700), (750, 1_000))},
-    {"code": "market_buy", "emoji": "🛒", "tpl": "Купи сим-карт на рынке: {t}",
-     "targets": (1, 2, 3),
      "xp": ((100, 150), (150, 225), (225, 300)),
      "bal": ((250, 400), (500, 700), (750, 1_000))},
 ]
@@ -4361,434 +4223,6 @@ async def api_sell_all(request):
         })
     return await winter_router.winter_run_db(execute_db)
 
-
-# Прокрутка сим-карт: стоимость списывается и результат считается ТОЛЬКО на сервере.
-SIM_SPIN_COSTS = {"common": 1_000, "rare": 10_000, "epic": 50_000, "legendary": 250_000}
-SIM_COIN_REWARDS = {"common": 1, "rare": 10, "epic": 50, "legendary": 400}
-
-def generate_sim_number(category):
-    def dig(n):
-        return "".join(str(random.randint(0, 9)) for _ in range(n))
-
-    if category == "common":
-        d = dig(8)
-    elif category == "rare":
-        base = str(random.randint(0, 9))
-        arr = [str(random.randint(0, 9)) for _ in range(8)]
-        for idx in random.sample(range(8), 2):
-            arr[idx] = base
-        d = "".join(arr)
-    elif category == "epic":
-        repeat_count = 3 if random.random() < 0.6 else 4
-        base = str(random.randint(0, 9))
-        arr = [base] * repeat_count + [str(random.randint(0, 9)) for _ in range(8 - repeat_count)]
-        random.shuffle(arr)
-        d = "".join(arr)
-    else:  # legendary
-        rand = random.random() * 100
-        roll = 1 if rand < 50 else 4 if rand < 80 else 5 if rand < 95 else 6 if rand < 99 else 8
-        if roll == 1:
-            d = dig(8)
-        else:
-            digit = str(random.randint(0, 9))
-            arr = list(digit * roll + dig(8 - roll))
-            random.shuffle(arr)
-            d = "".join(arr)
-    return f"+888 {d[:4]} {d[4:]}"
-
-def sim_number_taken(cursor, number, user_id):
-    """Проверяет, есть ли номер уже у кого-то в игре: в инвентарях,
-    на рынке или в чужих текущих прокрутках."""
-    cursor.execute("""
-        SELECT 1 FROM user_sims WHERE number = %s
-        UNION ALL SELECT 1 FROM market_sims WHERE number = %s
-        UNION ALL SELECT 1 FROM pending_sims WHERE number = %s AND user_id <> %s
-        LIMIT 1
-    """, (number, number, number, user_id))
-    return cursor.fetchone() is not None
-
-async def api_roll_sim(request):
-    try:
-        data = await request.json()
-        user_id = api_uid(request)
-        category = str(data.get("category", ""))
-    except (TypeError, ValueError):
-        return web.json_response({"error": "Некорректные данные"}, status=400)
-
-    cost = SIM_SPIN_COSTS.get(category)
-    if cost is None:
-        return web.json_response({"error": "Неизвестная категория"}, status=400)
-
-    def execute_db():
-        conn = get_db()
-        cursor = conn.cursor()
-
-        # Подбираем номер, которого ещё нет ни у кого в игре
-        number = None
-        for _ in range(20):
-            cand = generate_sim_number(category)
-            if not sim_number_taken(cursor, cand, user_id):
-                number = cand
-                break
-        if number is None:
-            conn.close()
-            return web.json_response({"error": "Не удалось подобрать свободный номер — попробуйте ещё раз"}, status=400)
-
-        # Один запрос вместо четырёх: проверка телефона + атомарное списание +
-        # запись прокрутки + новый баланс. Меньше круговых обменов — меньше задержка.
-        cursor.execute("""
-            WITH ded AS (
-                UPDATE users SET balance = balance - %s
-                WHERE user_id = %s AND balance >= %s AND COALESCE(has_phone, 0) = 1
-                RETURNING balance
-            ), ins AS (
-                INSERT INTO pending_sims (user_id, number, category, price, created_at)
-                SELECT %s, %s, %s, %s, %s FROM ded
-                ON CONFLICT (user_id) DO UPDATE SET
-                    number = EXCLUDED.number, category = EXCLUDED.category,
-                    price = EXCLUDED.price, created_at = EXCLUDED.created_at
-                RETURNING 1
-            )
-            SELECT (SELECT balance FROM ded), (SELECT COUNT(*) FROM ins)
-        """, (cost, user_id, cost, user_id, number, category, cost, time.time()))
-        row = cursor.fetchone()
-        if not row or row[1] == 0:
-            # Отказ — уточняем причину (только в редком случае ошибки)
-            cursor.execute("SELECT COALESCE(has_phone, 0), COALESCE(balance, 0) FROM users WHERE user_id = %s", (user_id,))
-            diag = cursor.fetchone()
-            conn.rollback()
-            conn.close()
-            if not diag:
-                return web.json_response({"error": "Пользователь не найден"}, status=400)
-            if not diag[0]:
-                return web.json_response({"error": "Сначала купите телефон!"}, status=400)
-            return web.json_response({"error": "Недостаточно средств для прокрутки!"}, status=400)
-
-        new_balance = row[0]
-        bp_bump(cursor, user_id, "roll_sim", 1)
-        conn.commit()
-        conn.close()
-
-        return web.json_response({
-            "success": True, "number": number, "category": category,
-            "coins": SIM_COIN_REWARDS[category], "balance": new_balance, "balance_exact": str(new_balance)})
-    return await winter_router.winter_run_db(execute_db)
-
-async def api_buy_phone(request):
-    data = await request.json()
-    user_id = api_uid(request)
-    cost = 2_500
-
-    def execute_db():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT has_phone FROM users WHERE user_id = %s", (user_id,))
-        row = cursor.fetchone()
-        if not row:
-            conn.close()
-            return web.json_response({"error": "Пользователь не найден"}, status=400)
-        if row[0]:
-            conn.close()
-            return web.json_response({"error": "У вас уже есть телефон!"}, status=400)
-
-        # Атомарное списание стоимости телефона
-        cursor.execute("UPDATE users SET balance = balance - %s, has_phone = 1 WHERE user_id = %s AND balance >= %s",
-                       (cost, user_id, cost))
-        if cursor.rowcount == 0:
-            conn.rollback()
-            conn.close()
-            return web.json_response({"error": "Недостаточно средств"}, status=400)
-
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-        new_balance = cursor.fetchone()[0]
-        conn.commit()
-        conn.close()
-        return web.json_response({"success": True, "new_balance": new_balance, "balance_exact": str(new_balance)})
-    return await winter_router.winter_run_db(execute_db)
-
-async def api_get_sims(request):
-    user_id = api_uid(request)
-    return await winter_router.winter_run_db(_api_get_sims, user_id)
-
-def _api_get_sims(user_id):
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT has_phone FROM users WHERE user_id = %s", (user_id,))
-        u_row = cursor.fetchone()
-        has_phone = u_row[0] if u_row else 0
-
-        cursor.execute("SELECT id, number, price, category FROM user_sims WHERE user_id = %s", (user_id,))
-        sims = [{"id": r[0], "number": r[1], "price": r[2], "category": r[3]} for r in cursor.fetchall()]
-        return web.json_response({"has_phone": has_phone, "sims": sims})
-
-async def api_save_sim(request):
-    try:
-        await request.json()
-    except (TypeError, ValueError):
-        return web.json_response({"error": "Некорректные данные"}, status=400)
-    user_id = api_uid(request)
-
-    def execute_db():
-        conn = get_db()
-        cursor = conn.cursor()
-
-        # Номер генерировал сервер при прокрутке — данные клиента игнорируем
-        cursor.execute("SELECT number, category, price FROM pending_sims WHERE user_id = %s", (user_id,))
-        pending = cursor.fetchone()
-        if not pending:
-            conn.close()
-            return web.json_response({"error": "Нет свежей прокрутки — сначала крутаните номер!"}, status=400)
-        number, category, price = pending
-        earned_coins = SIM_COIN_REWARDS.get(category, 1)
-
-        cursor.execute("SELECT 1 FROM user_sims WHERE number = %s", (number,))
-        if cursor.fetchone():
-            conn.close()
-            return web.json_response({"error": "Этот номер уже занят!"}, status=400)
-
-        cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
-        if cursor.fetchone()[0] >= 5:
-            conn.close()
-            return web.json_response({"error": "Лимит номеров (максимум 5)"}, status=400)
-
-        # Уникальный индекс в базе не даст создать дубликат даже при гонке
-        try:
-            cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", 
-                           (user_id, number, earned_coins, category))
-        except psycopg2.IntegrityError:
-            conn.rollback()
-            conn.close()
-            return web.json_response({"error": "Этот номер уже занят!"}, status=400)
-        cursor.execute("DELETE FROM pending_sims WHERE user_id = %s", (user_id,))
-
-        extra = {"first_sim"}
-        if category == "legendary":
-            extra.add("sim_legend")
-        check_achievements(cursor, user_id, extra)
-
-        conn.commit()
-        conn.close()
-
-        return web.json_response({"success": True, "earned_coins": earned_coins})
-    return await winter_router.winter_run_db(execute_db)
-
-async def api_sell_sim(request):
-    try:
-        await request.json()
-    except (TypeError, ValueError):
-        return web.json_response({"error": "Некорректные данные"}, status=400)
-    user_id = api_uid(request)
-
-    def execute_db():
-        conn = get_db()
-        cursor = conn.cursor()
-
-        # Категория берётся из ПОСЛЕДНЕЙ ПРОКРУТКИ на сервере, не из тела запроса
-        cursor.execute("SELECT category FROM pending_sims WHERE user_id = %s", (user_id,))
-        pending = cursor.fetchone()
-        if not pending:
-            conn.close()
-            return web.json_response({"error": "Нет свежей прокрутки — сначала крутаните номер!"}, status=400)
-        earned_coins = SIM_COIN_REWARDS.get(pending[0], 1)
-
-        cursor.execute("DELETE FROM pending_sims WHERE user_id = %s", (user_id,))
-        if cursor.rowcount == 0:
-            conn.rollback()
-            conn.close()
-            return web.json_response({"error": "Номер уже обработан"}, status=400)
-
-        cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (earned_coins, user_id))
-        cursor.execute("SELECT coins FROM users WHERE user_id = %s", (user_id,))
-        new_coins = cursor.fetchone()[0]
-        conn.commit()
-        conn.close()
-        return web.json_response({"success": True, "new_coins": new_coins, "earned_coins": earned_coins})
-    return await winter_router.winter_run_db(execute_db)
-
-async def api_exchange_sim_coins(request):
-    data = await request.json()
-    user_id = api_uid(request)
-    sim_id = data.get("sim_id")
-
-    def execute_db():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT category FROM user_sims WHERE id = %s AND user_id = %s FOR UPDATE", (sim_id, user_id))
-        sim = cursor.fetchone()
-    
-        if not sim:
-            conn.close()
-            return web.json_response({"error": "Сим-карта не найдена"}, status=400)
-    
-        category = sim[0]
-        coin_rewards = {
-            "common": 1,
-            "rare": 10,
-            "epic": 50,
-            "legendary": 400
-        }
-        earned_coins = coin_rewards.get(category, 1)
-
-        cursor.execute("DELETE FROM user_sims WHERE id = %s", (sim_id,))
-        cursor.execute("UPDATE users SET coins = COALESCE(coins, 0) + %s WHERE user_id = %s", (earned_coins, user_id))
-        cursor.execute("SELECT coins FROM users WHERE user_id = %s", (user_id,))
-        new_coins = cursor.fetchone()[0]
-
-        conn.commit()
-        conn.close()
-        return web.json_response({"success": True, "new_coins": new_coins, "added_coins": earned_coins})
-    return await winter_router.winter_run_db(execute_db)
-
-async def api_market_get_listings(request):
-    try:
-        page = int(request.query.get("page", 1))
-    except (TypeError, ValueError):
-        page = 1
-    page = max(1, page)
-    page_size = 8
-
-    return await winter_router.winter_run_db(_api_market_get_listings, page,page_size)
-
-def _api_market_get_listings(page,page_size):
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM market_sims")
-        total = cursor.fetchone()[0]
-        pages = max(1, (total + page_size - 1) // page_size)
-        if page > pages:
-            page = pages
-        cursor.execute(
-            "SELECT id, seller_id, seller_name, sim_id, number, price, category FROM market_sims "
-            "ORDER BY id DESC LIMIT %s OFFSET %s",
-            (page_size, (page - 1) * page_size))
-        listings = [
-            {
-                "id": r[0], "seller_id": r[1], "seller_name": r[2], 
-                "sim_id": r[3], "number": r[4], "price": r[5], "category": r[6]
-            } 
-            for r in cursor.fetchall()
-        ]
-        return web.json_response({"listings": listings, "page": page, "pages": pages, "total": total})
-
-async def api_market_list_sim(request):
-    data = await request.json()
-    user_id = api_uid(request)
-    sim_id = data.get("sim_id")
-    price = int(data.get("price", 0))
-
-    if price <= 0:
-        return web.json_response({"error": "Неверная цена"}, status=400)
-
-    def execute_db():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT number, price, category FROM user_sims WHERE id = %s AND user_id = %s FOR UPDATE", (sim_id, user_id))
-        sim = cursor.fetchone()
-        if not sim:
-            conn.close()
-            return web.json_response({"error": "Сим-карта не найдена в инвентаре"}, status=400)
-
-        number, orig_price, category = sim[0], sim[1], sim[2]
-        cursor.execute("SELECT custom_name, username FROM users WHERE user_id = %s", (user_id,))
-        u = cursor.fetchone()
-        seller_name = u[0] if u and u[0] else (u[1] if u and u[1] else "Игрок")
-
-        cursor.execute("DELETE FROM user_sims WHERE id = %s", (sim_id,))
-        cursor.execute(
-            "INSERT INTO market_sims (seller_id, seller_name, sim_id, number, price, original_price, category) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (user_id, seller_name, sim_id, number, price, orig_price, category)
-        )
-        conn.commit()
-        conn.close()
-        return web.json_response({"success": True})
-    return await winter_router.winter_run_db(execute_db)
-
-async def api_market_buy_sim(request):
-    data = await request.json()
-    user_id = api_uid(request)
-    listing_id = data.get("listing_id")
-
-    def purchase():
-        conn = get_db()
-        cursor = conn.cursor()
-        # FOR UPDATE блокирует лот до конца транзакции — параллельные покупатели получат «Лот не найден»
-        cursor.execute("SELECT seller_id, sim_id, number, price, category FROM market_sims WHERE id = %s FOR UPDATE", (listing_id,))
-        listing = cursor.fetchone()
-        if not listing:
-            conn.close()
-            return web.json_response({"error": "Лот не найден или уже куплен"}, status=400)
-
-        seller_id, sim_id, number, price, category = listing
-        if seller_id == user_id:
-            conn.close()
-            return web.json_response({"error": "Нельзя купить свою собственную сим-карту"}, status=400)
-
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
-        buyer_row = cursor.fetchone()
-        if not buyer_row or buyer_row[0] < price:
-            conn.close()
-            return web.json_response({"error": "Недостаточно средств для покупки"}, status=400)
-
-        cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
-        if cursor.fetchone()[0] >= 5:
-            conn.close()
-            return web.json_response({"error": "В вашем инвентаре нет свободного места (максимум 5 сим-карт)"}, status=400)
-
-        cursor.execute("UPDATE users SET balance = balance - %s WHERE user_id = %s AND balance >= %s", (price, user_id, price))
-        if cursor.rowcount == 0:
-            conn.rollback()
-            conn.close()
-            return web.json_response({"error": "Недостаточно средств для покупки"}, status=400)
-        cursor.execute("UPDATE users SET balance = COALESCE(balance, 0) + %s WHERE user_id = %s", (price, seller_id))
-        cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", (user_id, number, price, category))
-        cursor.execute("DELETE FROM market_sims WHERE id = %s", (listing_id,))
-    
-        cursor.execute("SELECT balance FROM users WHERE user_id = %s", (user_id,))
-        new_balance = cursor.fetchone()[0]
-
-        check_achievements(cursor, user_id, {"market_buy"})
-        bp_bump(cursor, user_id, "market_buy", 1)
-        conn.commit()
-        conn.close()
-        return seller_id, number, price, new_balance
-    result = await winter_router.winter_run_db(purchase)
-    if isinstance(result, web.Response):return result
-    seller_id, number, price, new_balance = result
-    try:
-        await bot.send_message(seller_id, f"✅ Вы успешно продали сим-карту {number} за {price:,} ¢.".replace(",", " "))
-    except Exception as e:
-        print(f"Не удалось отправить продавцу уведомление о продаже: {e}")
-    return web.json_response({"success": True, "new_balance": new_balance, "balance_exact": str(new_balance), "seller_notified": True})
-
-async def api_market_cancel_sim(request):
-    data = await request.json()
-    user_id = api_uid(request)
-    listing_id = data.get("listing_id")
-
-    def execute_db():
-        conn = get_db()
-        cursor = conn.cursor()
-        cursor.execute("SELECT sim_id, number, price, original_price, category FROM market_sims WHERE id = %s AND seller_id = %s", (listing_id, user_id))
-        listing = cursor.fetchone()
-        if not listing:
-            conn.close()
-            return web.json_response({"error": "Лот не найден"}, status=400)
-
-        sim_id, number, sale_price, orig_price, category = listing
-        cursor.execute("SELECT COUNT(*) FROM user_sims WHERE user_id = %s", (user_id,))
-        if cursor.fetchone()[0] >= 5:
-            conn.close()
-            return web.json_response({"error": "В инвентаре нет свободного места для возврата сим-карты"}, status=400)
-
-        if orig_price is None:
-            orig_price = sale_price
-
-        cursor.execute("INSERT INTO user_sims (user_id, number, price, category) VALUES (%s, %s, %s, %s)", (user_id, number, orig_price, category))
-        cursor.execute("DELETE FROM market_sims WHERE id = %s", (listing_id,))
-        conn.commit()
-        conn.close()
-        return web.json_response({"success": True})
-    return await winter_router.winter_run_db(execute_db)
 
 async def api_upgrader(request):
     # Reject old, cached Web App requests without touching balances or inventory.
@@ -5383,18 +4817,6 @@ async def web_server():
     app.router.add_post("/api/upgrader", api_upgrader)
     app.router.add_post("/api/crash", api_crash_bet)
     
-    app.router.add_post("/api/buy_phone", api_buy_phone)
-    app.router.add_get("/api/get_sims", api_get_sims)
-    app.router.add_post("/api/roll_sim", api_roll_sim)
-    app.router.add_post("/api/save_sim", api_save_sim)
-    app.router.add_post("/api/sell_sim", api_sell_sim)
-    app.router.add_post("/api/exchange_sim_coins", api_exchange_sim_coins)
-
-    app.router.add_get("/api/market/get_listings", api_market_get_listings)
-    app.router.add_post("/api/market/list_sim", api_market_list_sim)
-    app.router.add_post("/api/market/buy_sim", api_market_buy_sim)
-    app.router.add_post("/api/market/cancel_sim", api_market_cancel_sim)
-
     # --- Сайт креаторов ---
     app.router.add_get("/api/ideas", api_ideas_get)
     app.router.add_post("/api/ideas", api_ideas_post)

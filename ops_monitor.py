@@ -81,6 +81,25 @@ class OpsMonitor:
                         recent_errors=list(reversed(self.errors))[:10],started=int(self.started))
 
 
+def error_category(record):
+    if record.exc_info and record.exc_info[1]:
+        message=str(record.exc_info[1]).lower()
+    elif record.name=="aiogram.dispatcher" and isinstance(record.msg,str):
+        message=record.msg.lower()
+    else:
+        return ""
+    for pattern,category in (
+        ("message is not modified","unchanged"), ("query is too old","expired_callback"),
+        ("query id is invalid","expired_callback"), ("can't parse entities","entities"),
+        ("message to edit not found","missing_message"), ("too long","too_long"),
+        ("button_data_invalid","button_data"), ("conflict","polling_conflict"),
+        ("network error","network"), ("failed to fetch updates","polling_failed"),
+    ):
+        if pattern in message:
+            return category
+    return ""
+
+
 class ErrorMonitorHandler(logging.Handler):
     def __init__(self,monitor):
         super().__init__(logging.ERROR)
@@ -91,9 +110,12 @@ class ErrorMonitorHandler(logging.Handler):
         self.monitor.error(record.name,kind)
         # Railway receives only bounded metadata, never Telegram content or DB parameters.
         tb=record.exc_info[2] if record.exc_info else None
-        where=""
+        where=caller=""
         while tb:
             if "/site-packages/" not in tb.tb_frame.f_code.co_filename:
-                where=f"{tb.tb_frame.f_code.co_name}:{tb.tb_lineno}"
+                name=tb.tb_frame.f_code.co_name
+                where=f"{name[:48]}:{tb.tb_lineno}"
+                if name not in {"display","make_request","emit"}:
+                    caller=where
             tb=tb.tb_next
-        print("runtime error",record.name[:60],kind,where,flush=True)
+        print("runtime error",record.name[:60],kind,error_category(record),caller if caller!=where else "",where,flush=True)

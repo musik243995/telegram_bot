@@ -90,8 +90,7 @@ writing = set()
 crash_locks = [threading.Lock() for _ in range(32)]
 serial_routes = {
     "/api/winter","/api/creator_promo",
-    "/api/roll_sim","/api/save_sim","/api/sell_sim","/api/buy_phone","/api/exchange_sim_coins",
-    "/api/market/list_sim","/api/market/buy_sim","/api/market/cancel_sim","/api/crash",
+    "/api/crash",
     "/api/open_case","/api/sell_item","/api/sell_items","/api/sell_all",
     "/api/battle_pass/claim","/api/battle_pass/claim_quest",
 }

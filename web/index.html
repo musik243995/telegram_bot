@@ -55,7 +55,6 @@
         .balance-box { display: flex; flex-direction: column; align-items: flex-end; }
         .balance { font-weight: bold; color: #4ade80; font-size: 1.05rem; text-shadow: 0 0 10px rgba(74, 222, 128, 0.4); }
         .coins-display { font-weight: bold; color: #fbbf24; font-size: 0.9rem; text-shadow: 0 0 8px rgba(251, 191, 36, 0.4); margin-top: 2px; }
-        .phone-status-header { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
 
         .view-section { display: none; }
         .view-section.active { display: block; }
@@ -90,11 +89,6 @@
         .count-btn.active { background: #251b47; color: #fbbf24; border-color: #fbbf24; box-shadow: 0 0 10px rgba(251, 191, 36, 0.25); }
         .roulette-area { display: flex; flex-direction: column; gap: 8px; margin: 15px 0; }
         .roulette-area .roulette-container { margin: 0; }
-        .market-pager { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px 0 2px; }
-        .market-page-btn { width: 44px; height: 36px; border-radius: 10px; border: 1px solid #312e81; background: #130d28; color: #fbbf24; font-weight: 800; font-size: 1rem; cursor: pointer; transition: 0.2s; }
-        .market-page-btn:disabled { opacity: 0.35; cursor: default; }
-        .market-page-btn:not(:disabled):active { transform: scale(0.92); }
-        .market-page-info { color: var(--muted); font-weight: 700; font-size: 0.85rem; }
         .roulette-pointer { position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: #ef4444; z-index: 10; transform: translateX(-50%); box-shadow: 0 0 8px #ef4444; }
         .roulette-track { display: flex; gap: 10px; position: absolute; left: 0; transition: transform 4s cubic-bezier(0.15, 0.85, 0.35, 1); }
         .roulette-item { min-width: 90px; height: 90px; background: #1a1528; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 1.8rem; border: 1px solid #3b3363; position: relative; }
@@ -141,30 +135,7 @@
         .upgrader-item-card:hover { border-color: #8b5cf6; }
         .upgrader-item-card.selected { border-color: #10b981; background: #152420; }
 
-        .phone-section-wrap { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-        .phone-shop-card { background: var(--card); border: 1px solid #312e81; border-radius: 18px; padding: 16px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.4); }
-        .sim-card-spin-box { background: #120c24; border: 2px solid #3b3363; border-radius: 20px; padding: 20px; text-align: center; position: relative; overflow: hidden; }
-        .sim-screen-number { font-size: 1.6rem; font-weight: 900; color: #fbbf24; margin: 15px 0; letter-spacing: 1px; text-shadow: 0 0 10px rgba(251, 191, 36, 0.4); }
-        .sim-categories-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
-        .sim-cat-card { background: #181230; border: 1px solid #312e81; border-radius: 14px; padding: 12px; text-align: center; cursor: pointer; transition: 0.2s; display: flex; flex-direction: column; justify-content: space-between; }
-        .sim-cat-card:hover { border-color: #8b5cf6; transform: translateY(-2px); }
-        .sim-cat-title { font-weight: 800; font-size: 0.9rem; color: #fff; margin-bottom: 4px; }
-        .sim-cat-price { font-size: 0.8rem; color: #4ade80; font-weight: bold; margin-bottom: 10px; }
-        .sim-inventory-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
-        .sim-inv-item { background: #120c24; border: 1px solid #312e81; border-radius: 12px; padding: 12px; display: flex; justify-content: space-between; align-items: center; }
 
-        .market-section-wrap { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-        .market-tabs { display: grid; grid-template-columns: 1fr 1fr; background: #130d28; padding: 4px; border-radius: 12px; border: 1px solid #281d4a; }
-        .market-tab-btn { background: transparent; border: none; color: #716c96; padding: 10px; font-weight: 800; font-size: 0.85rem; border-radius: 8px; cursor: pointer; transition: 0.2s; }
-        .market-tab-btn.active { background: #251b47; color: #ffffff; }
-        .market-content-box { display: none; }
-        .market-content-box.active { display: block; }
-        .market-list { display: flex; flex-direction: column; gap: 10px; }
-        .market-item-card { background: var(--card); border: 1px solid #312e81; border-radius: 14px; padding: 12px; display: flex; justify-content: space-between; align-items: center; }
-        .market-item-info { display: flex; flex-direction: column; gap: 2px; }
-        .market-item-owner { font-size: 0.75rem; color: var(--muted); }
-        .market-item-num { font-weight: 900; color: #fbbf24; font-size: 0.95rem; }
-        .market-item-price { font-size: 0.8rem; color: #4ade80; font-weight: bold; }
 
         .crash-container { background: var(--card); border: 2px solid #312e81; border-radius: 16px; padding: 15px; max-width: 440px; margin: 0 auto; box-shadow: 0 8px 25px rgba(0,0,0,0.5); }
         .crash-big-screen { position: relative; width: 100%; height: 320px; background: radial-gradient(circle at center, #1a103c 0%, #09070f 100%); border-radius: 14px; border: 2px solid #3b3363; overflow: hidden; }
@@ -224,8 +195,7 @@
 
         /* ===== ХЭЛЛОУИН-ТЕМА ===== */
         .case-card, .case-details-box, .case-image-wrapper, .drop-list, .back-btn,
-        .roulette-container, .roulette-item, .phone-shop-card, .sim-card-spin-box,
-        .sim-inv-item, .sim-cat-card, .market-tabs, .market-item-card,
+        .roulette-container, .roulette-item,
         .upgrader-card-box, .pct-btn-group, .slider-container, .fast-spin-row,
         .upgrader-tabs, .upgrader-items-list, .upgrader-item-card,
         .crash-container, .history-chip, .profile-card, .profile-inventory-section,
@@ -243,9 +213,9 @@
         /* Акценты и кнопки */
         .open-btn { background: linear-gradient(135deg, #ff8c00, #d9530a); box-shadow: 0 4px 15px rgba(255, 120, 0, 0.45); }
         .case-card:active { border-color: #ff8c00; }
-        .sim-cat-card:hover, .inv-item:hover, .upgrader-item-card:hover { border-color: #ff8c00; }
+        .inv-item:hover, .upgrader-item-card:hover { border-color: #ff8c00; }
         .upgrader-card-box.selected { border-color: #ff8c00; background-color: #3a1c07; box-shadow: 0 4px 15px rgba(255, 140, 0, 0.25); }
-        .pct-btn.active, .upgrader-tab-btn.active, .market-tab-btn.active { background-color: #4a2408; color: #ffb347; }
+        .pct-btn.active, .upgrader-tab-btn.active { background-color: #4a2408; color: #ffb347; }
         .upgrader-circle-bg { stroke: #33190a; }
         .upgrader-circle-sector { stroke: #ff8c00; }
         .toggle-slider { background-color: #4a2a10; }
@@ -603,7 +573,6 @@
         <div class="balance-box">
             <div class="balance" id="user-balance">0 ¢</div>
             <div class="coins-display" id="user-coins">🪙 0 коинов</div>
-            <div class="phone-status-header" id="header-phone-status">Телефон: ???</div>
         </div>
     </header>
 
@@ -726,96 +695,6 @@
         </div>
     </div>
 
-    <div id="section-phone" class="view-section">
-        <div class="phone-section-wrap">
-            <div class="phone-shop-card" id="phone-purchase-box">
-                <h3 style="margin: 0 0 8px 0; color: #fbbf24;">📱 Покупка телефона</h3>
-                <p style="font-size: 0.85rem; color: var(--muted); margin: 0 0 12px 0;">Для использования сим-карт и номеров необходим смартфон.</p>
-                <button class="open-btn" onclick="buyPhone()" style="font-size: 0.95rem; padding: 12px;">Купить телефон (2 500 ¢)</button>
-            </div>
-
-            <div class="sim-card-spin-box" id="sim-main-container" style="display: none;">
-                <div style="font-size: 0.8rem; font-weight: bold; color: var(--muted);">СИМ-КАРТА С НОМЕРОМ</div>
-                <div class="sim-screen-number" id="sim-active-display">+888 00000000</div>
-                
-                <div id="sim-result-actions" style="display: none; margin-top: 10px;">
-                    <div id="sim-result-price-label" style="font-size: 0.9rem; font-weight: bold; color: #fbbf24; margin-bottom: 8px;">Награда: 0 коинов</div>
-                    <div style="display: flex; gap: 8px;">
-                        <button class="open-btn" id="sim-sell-btn" style="background: #fbbf24; color: #000; padding: 10px; font-size: 0.9rem;" onclick="sellCurrentRolledSim()">Обменять на коины</button>
-                        <button class="open-btn" id="sim-save-btn" style="background: #3b82f6; padding: 10px; font-size: 0.9rem;" onclick="saveCurrentSim()">Сохранить</button>
-                    </div>
-                </div>
-
-                <div id="sim-categories-wrap">
-                    <div style="font-size: 0.8rem; font-weight: 800; color: var(--muted); margin: 12px 0 6px 0; text-align: left;">ВЫБЕРИТЕ КАТЕГОРИЮ НОМЕРА:</div>
-                    <div class="sim-categories-grid">
-                        <div class="sim-cat-card" onclick="rollSimCard('common')">
-                            <div>
-                                <div class="sim-cat-title">Обычные</div>
-                                <div class="sim-cat-price">1 000 ¢</div>
-                            </div>
-                            <div style="font-size: 0.7rem; color: #fbbf24;">🎁 1 коин</div>
-                        </div>
-                        <div class="sim-cat-card" onclick="rollSimCard('rare')">
-                            <div>
-                                <div class="sim-cat-title">Редкие</div>
-                                <div class="sim-cat-price">10 000 ¢</div>
-                            </div>
-                            <div style="font-size: 0.7rem; color: #fbbf24;">🎁 10 коинов</div>
-                        </div>
-                        <div class="sim-cat-card" onclick="rollSimCard('epic')">
-                            <div>
-                                <div class="sim-cat-title">Эпик</div>
-                                <div class="sim-cat-price">50 000 ¢</div>
-                            </div>
-                            <div style="font-size: 0.7rem; color: #fbbf24;">🎁 50 коинов</div>
-                        </div>
-                        <div class="sim-cat-card" onclick="rollSimCard('legendary')">
-                            <div>
-                                <div class="sim-cat-title">Легендарный</div>
-                                <div class="sim-cat-price">250 000 ¢</div>
-                            </div>
-                            <div style="font-size: 0.7rem; color: #fbbf24;">🎁 400 коинов</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="profile-inventory-section" id="sim-inventory-section" style="display: none;">
-                <div class="profile-inv-header">
-                    <span>СОХРАНЕННЫЕ НОМЕРА (<span id="sim-inv-count">0</span>/5)</span>
-                </div>
-                <div class="sim-inventory-grid" id="sim-inventory-list"></div>
-
-                <div style="margin-top: 15px; padding-top: 12px; border-top: 1px solid #281d4a;">
-                    <div style="font-size: 0.8rem; font-weight: bold; color: var(--muted); margin-bottom: 8px;">📇 ОБМЕН СИМ-КАРТЫ ИЗ ИНВЕНТАРЯ НА КОИНЫ</div>
-                    <select id="sim-exchange-select" style="width: 100%; padding: 10px; margin-bottom: 8px; border-radius: 8px; background: #0e0a1f; color: #fff; border: 1px solid #312e81; font-size: 0.85rem;">
-                        <option value="">Выберите сим-карту для обмена...</option>
-                    </select>
-                    <button class="open-btn" style="background: #fbbf24; color: #000; padding: 10px; font-size: 0.9rem;" onclick="exchangeSelectedSimForCoins()">Обменять на коины</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div id="section-market" class="view-section">
-        <div class="market-section-wrap">
-            <div class="market-tabs">
-                <button class="market-tab-btn active" id="market-tab-btn-browse" onclick="switchMarketTab('browse')">Сим-карты</button>
-                <button class="market-tab-btn" id="market-tab-btn-sell" onclick="switchMarketTab('sell')">Выставить сим-карту</button>
-            </div>
-
-            <div class="market-content-box active" id="market-box-browse">
-                <div class="market-list" id="market-listings-list"></div>
-            </div>
-
-            <div class="market-content-box" id="market-box-sell">
-                <div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 10px;">Выберите сим-карту из инвентаря для выставления на рынок:</div>
-                <div class="sim-inventory-grid" id="market-my-sims-list"></div>
-            </div>
-        </div>
-    </div>
-
     <div id="section-crash" class="view-section">
         <div class="crash-container">
             <div class="crash-big-screen" id="crash-screen">
@@ -908,23 +787,6 @@
             <span>Апгрейдер</span>
         </button>
 
-        <button class="nav-btn" id="nav-phone-btn" onclick="switchNavTab('phone')">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
-                <line x1="12" y1="18" x2="12.01" y2="18"></line>
-            </svg>
-            <span>Симки</span>
-        </button>
-
-        <button class="nav-btn" id="nav-market-btn" onclick="switchNavTab('market')">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <path d="M16 10a4 4 0 0 1-8 0"></path>
-            </svg>
-            <span>Рынок</span>
-        </button>
-
         <button class="nav-btn" id="nav-crash-btn" onclick="switchNavTab('crash')">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"></path>
@@ -998,9 +860,6 @@
         let successfulUpgrades = 0;
         let failedUpgrades = 0;
 
-        let hasPhone = false;
-        let equippedPhoneNum = '???';
-        let savedSims = [];
         let currentRolledSim = null;
 
         let firstJoinDate = localStorage.getItem(`first_join_${userId}`);
@@ -1195,14 +1054,6 @@
                 document.getElementById('nav-upgrader-btn').classList.add('active');
                 document.getElementById('section-upgrader').classList.add('active');
                 initUpgraderView();
-            } else if(tab === 'phone') {
-                document.getElementById('nav-phone-btn').classList.add('active');
-                document.getElementById('section-phone').classList.add('active');
-                updatePhoneTabUI();
-            } else if(tab === 'market') {
-                document.getElementById('nav-market-btn').classList.add('active');
-                document.getElementById('section-market').classList.add('active');
-                initMarketView();
             } else if(tab === 'crash') {
                 document.getElementById('nav-crash-btn').classList.add('active');
                 document.getElementById('section-crash').classList.add('active');
@@ -1543,455 +1394,6 @@
             });
             note.appendChild(box);
             setTimeout(() => box.remove(), 2200);
-        }
-
-        const simConfig = {
-            common: { price: 1000, coins: 1 },
-            rare: { price: 10000, coins: 10 },
-            epic: { price: 50000, coins: 50 },
-            legendary: { price: 250000, coins: 400 }
-        };
-
-        function generateSimNumber(category) {
-            let digits = '';
-            if (category === 'common') {
-                for(let i=0; i<8; i++) digits += Math.floor(Math.random() * 10);
-            } else if (category === 'rare') {
-                let base = Math.floor(Math.random() * 10);
-                let indices = [];
-                while(indices.length < 2) {
-                    let r = Math.floor(Math.random() * 8);
-                    if(!indices.includes(r)) indices.push(r);
-                }
-                let arr = [];
-                for(let i=0; i<8; i++) arr.push(Math.floor(Math.random() * 10));
-                indices.forEach(idx => arr[idx] = base);
-                digits = arr.join('');
-            } else if (category === 'epic') {
-                let repeatCount = Math.random() < 0.6 ? 3 : 4;
-                let base = Math.floor(Math.random() * 10);
-                let arr = [];
-                for(let i=0; i<8; i++) arr.push(Math.floor(Math.random() * 10));
-                for(let i=0; i<repeatCount; i++) arr[i] = base;
-                arr.sort(() => Math.random() - 0.5);
-                digits = arr.join('');
-            } else if (category === 'legendary') {
-                const rand = Math.random() * 100;
-                let roll = 1;
-                if (rand < 50) roll = 1;
-                else if (rand < 80) roll = 4;
-                else if (rand < 95) roll = 5;
-                else if (rand < 99) roll = 6;
-                else roll = 8;
-
-                if (roll === 1) {
-                    for (let i = 0; i < 8; i++) digits += Math.floor(Math.random() * 10);
-                } else {
-                    let digitChar = String(Math.floor(Math.random() * 10));
-                    let repPart = digitChar.repeat(roll);
-                    let randPart = "";
-                    for (let i = 0; i < (8 - roll); i++) randPart += Math.floor(Math.random() * 10);
-                    let combined = (repPart + randPart).split('');
-                    for (let i = combined.length - 1; i > 0; i--) {
-                        const j = Math.floor(Math.random() * (i + 1));
-                        [combined[i], combined[j]] = [combined[j], combined[i]];
-                    }
-                    digits = combined.join('');
-                }
-            }
-
-            let earnedCoins = simConfig[category].coins;
-            return {
-                number: `+888 ${digits.slice(0, 4)} ${digits.slice(4)}`,
-                price: earnedCoins,
-                category: category,
-                coins: earnedCoins
-            };
-        }
-
-        let simRolling = false;
-
-        async function rollSimCard(category) {
-            if (simRolling) return;
-            const conf = simConfig[category];
-
-            document.getElementById('sim-result-actions').style.display = 'none';
-            const displayEl = document.getElementById('sim-active-display');
-
-            simRolling = true;
-            let rolled = null, reqError = null, got = false, ticks = 0;
-
-            function finish() {
-                simRolling = false;
-                if (reqError) {
-                    displayEl.innerText = '+888 00000000';
-                    alert(reqError);
-                    return;
-                }
-                userBalance = rolled.balance;
-                document.getElementById('user-balance').innerText = userBalance.toLocaleString() + ' ¢';
-                document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
-
-                currentRolledSim = { number: rolled.number, category: category, coins: rolled.coins, price: conf.price };
-                displayEl.innerText = currentRolledSim.number;
-                document.getElementById('sim-result-price-label').innerText = `Награда: +${currentRolledSim.coins} коинов`;
-
-                const sellBtn = document.getElementById('sim-sell-btn');
-                const saveBtn = document.getElementById('sim-save-btn');
-                sellBtn.style.background = '#fbbf24';
-                sellBtn.style.color = '#000';
-                sellBtn.innerText = 'Обменять на коинов';
-                saveBtn.style.background = '#3b82f6';
-                saveBtn.innerText = 'Сохранить';
-
-                document.getElementById('sim-result-actions').style.display = 'block';
-                updatePhoneTabUI();
-            }
-
-            let rollInterval = setInterval(() => {
-                let tempDigits = '';
-                for(let i=0; i<8; i++) tempDigits += Math.floor(Math.random() * 10);
-                displayEl.innerText = `+888 ${tempDigits.slice(0, 4)} ${tempDigits.slice(4)}`;
-                ticks++;
-
-                if (ticks > 25 && got) {
-                    clearInterval(rollInterval);
-                    finish();
-                }
-            }, 70);
-
-            try {
-                const res = await fetch('/api/roll_sim', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ category: category })
-                });
-                rolled = await res.json();
-                if (rolled.error) reqError = rolled.error;
-            } catch (e) {
-                console.error(e);
-                reqError = '❌ Ошибка сети, попробуйте ещё раз';
-            }
-            got = true;
-            if (ticks > 25) {
-                clearInterval(rollInterval);
-                finish();
-            }
-        }
-
-        async function saveCurrentSim() {
-            if(!currentRolledSim) return;
-            if(savedSims.length >= 5) {
-                alert('❌ Лимит сохраненных номеров (максимум 5)!');
-                return;
-            }
-            const res = await fetch('/api/save_sim', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({
-                    user_id: userId,
-                    number: currentRolledSim.number,
-                    price: currentRolledSim.price,
-                    category: currentRolledSim.category
-                })
-            });
-            const data = await res.json();
-            if(data.error) { alert(data.error); return; }
-
-            alert('✅ Номер успешно сохранен в инвентарь!');
-            currentRolledSim = null;
-            document.getElementById('sim-result-actions').style.display = 'none';
-            document.getElementById('sim-active-display').innerText = '+888 00000000';
-            updatePhoneTabUI();
-        }
-
-        async function sellCurrentRolledSim() {
-            if(!currentRolledSim) return;
-            const res = await fetch('/api/sell_sim', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({user_id: userId, category: currentRolledSim.category})
-            });
-            const data = await res.json();
-            if(data.error) { alert(data.error); return; }
-
-            userCoins = data.new_coins;
-            document.getElementById('user-coins').innerText = `🪙 ${userCoins} коинов`;
-
-            alert(`✅ Сим-карта обменена на +${data.earned_coins} коинов!`);
-            currentRolledSim = null;
-            document.getElementById('sim-result-actions').style.display = 'none';
-            document.getElementById('sim-active-display').innerText = '+888 00000000';
-        }
-
-        function populateSimDropdown(sims) {
-            const select = document.getElementById('sim-exchange-select');
-            if (!select) return;
-            select.innerHTML = '<option value="">Выберите сим-карту для обмена...</option>';
-            sims.forEach(sim => {
-                const coinsVal = simConfig[sim.category]?.coins || 1;
-                const option = document.createElement('option');
-                option.value = sim.id;
-                option.textContent = `${sim.number} (${sim.category || 'Обычная'}) — ${coinsVal} коинов`;
-                select.appendChild(option);
-            });
-        }
-
-        async function exchangeSelectedSimForCoins() {
-            const select = document.getElementById('sim-exchange-select');
-            const simId = select ? select.value : null;
-            if (!simId) { alert('❌ Сначала выберите сим-карту из списка!'); return; }
-            try {
-                const res = await fetch('/api/exchange_sim_coins', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ user_id: userId, sim_id: simId })
-                });
-                const data = await res.json();
-                if (data.error) { alert(data.error); return; }
-                alert(`✅ Успешно! Вы обменяли сим-карту на +${data.added_coins} коинов`);
-                userCoins = data.new_coins;
-                document.getElementById('user-coins').innerText = `🪙 ${userCoins} коинов`;
-                updatePhoneTabUI();
-            } catch (e) {
-                console.error(e);
-                alert('❌ Ошибка соединения с сервером');
-            }
-        }
-
-        function equipSimNumber(numStr) {
-            equippedPhoneNum = numStr;
-            document.getElementById('header-phone-status').innerText = `Телефон: ${equippedPhoneNum}`;
-            alert(`📱 Номер ${equippedPhoneNum} успешно установлен на телефон!`);
-        }
-
-        function renderSimInventory() {
-            const listEl = document.getElementById('sim-inventory-list');
-            document.getElementById('sim-inv-count').innerText = savedSims.length;
-
-            if(savedSims.length === 0) {
-                listEl.innerHTML = `<div style="text-align: center; color: var(--muted); font-size: 0.85rem; padding: 10px;">Нет сохраненных номеров</div>`;
-                populateSimDropdown([]);
-                return;
-            }
-
-            listEl.innerHTML = savedSims.map(sim => `
-                <div class="sim-inv-item">
-                    <div>
-                        <div style="font-weight: bold; color: #fbbf24; font-size: 0.95rem;">${sim.number}</div>
-                        <div style="font-size: 0.75rem; color: #fbbf24;">${sim.price} коинов (${sim.category || 'common'})</div>
-                    </div>
-                    <div style="display: flex; gap: 6px;">
-                        <button class="open-btn" style="background: #10b981; padding: 6px 10px; font-size: 0.75rem;" onclick="equipSimNumber('${sim.number}')">Одеть</button>
-                    </div>
-                </div>
-            `).join('');
-
-            populateSimDropdown(savedSims);
-        }
-
-        async function updatePhoneTabUI() {
-            try {
-                const res = await fetch(`/api/get_sims?user_id=${userId}`);
-                const data = await res.json();
-                hasPhone = data.has_phone === 1;
-                savedSims = data.sims;
-
-                const shopBox = document.getElementById('phone-purchase-box');
-                const mainSimBox = document.getElementById('sim-main-container');
-                const invSimBox = document.getElementById('sim-inventory-section');
-
-                if(hasPhone) {
-                    shopBox.style.display = 'none';
-                    mainSimBox.style.display = 'block';
-                    invSimBox.style.display = 'block';
-                    renderSimInventory();
-                } else {
-                    shopBox.style.display = 'block';
-                    mainSimBox.style.display = 'none';
-                    invSimBox.style.display = 'none';
-                }
-                document.getElementById('header-phone-status').innerText = `Телефон: ${equippedPhoneNum}`;
-            } catch(e) { console.error(e); }
-        }
-
-        async function buyPhone() {
-            const res = await fetch('/api/buy_phone', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({user_id: userId})
-            });
-            const data = await res.json();
-            if(data.error) { alert(data.error); return; }
-
-            userBalance = data.new_balance;
-            document.getElementById('user-balance').innerText = userBalance.toLocaleString() + ' ¢';
-            document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString() + ' ¢';
-            
-            updatePhoneTabUI();
-            alert('🎉 Поздравляем с покупкой телефона!');
-        }
-
-        let marketListings = [];
-        let marketPage = 1;
-        let marketPages = 1;
-
-        async function initMarketView() {
-            switchMarketTab('browse');
-            await loadMarketListings(1);
-        }
-
-        function switchMarketTab(tab) {
-            document.getElementById('market-tab-btn-browse').classList.toggle('active', tab === 'browse');
-            document.getElementById('market-tab-btn-sell').classList.toggle('active', tab === 'sell');
-            document.getElementById('market-box-browse').classList.toggle('active', tab === 'browse');
-            document.getElementById('market-box-sell').classList.toggle('active', tab === 'sell');
-
-            if(tab === 'browse') {
-                loadMarketListings(marketPage);
-            } else {
-                loadMarketSellInventory();
-            }
-        }
-
-        async function loadMarketListings(page) {
-            try {
-                const res = await fetch(`/api/market/get_listings?page=${Math.max(1, parseInt(page) || 1)}`);
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    marketListings = data;
-                    marketPage = 1;
-                    marketPages = 1;
-                } else {
-                    marketListings = data.listings || [];
-                    marketPage = data.page || 1;
-                    marketPages = data.pages || 1;
-                }
-                renderMarketListings();
-            } catch(e) {
-                const listEl = document.getElementById('market-listings-list');
-                listEl.innerHTML = `<div style="text-align: center; color: var(--muted); padding: 15px;">Рынок сим-карт пуст</div>`;
-            }
-        }
-
-        function changeMarketPage(delta) {
-            loadMarketListings(Math.min(Math.max(1, marketPage + delta), marketPages));
-        }
-
-        function renderMarketListings() {
-            const listEl = document.getElementById('market-listings-list');
-            const pager = marketPages > 1 ? `
-                <div class="market-pager">
-                    <button class="market-page-btn" ${marketPage <= 1 ? 'disabled' : ''} onclick="changeMarketPage(-1)">◀</button>
-                    <span class="market-page-info">Стр. ${marketPage} / ${marketPages}</span>
-                    <button class="market-page-btn" ${marketPage >= marketPages ? 'disabled' : ''} onclick="changeMarketPage(1)">▶</button>
-                </div>` : '';
-
-            if(!marketListings || marketListings.length === 0) {
-                listEl.innerHTML = `<div style="text-align: center; color: var(--muted); padding: 15px;">На рынке пока нет сим-карт</div>` + pager;
-                return;
-            }
-
-            listEl.innerHTML = marketListings.map(item => {
-                let isOwner = item.seller_id === userId;
-                let actionBtn = isOwner 
-                    ? `<button class="open-btn" style="background: #ef4444; padding: 6px 12px; font-size: 0.8rem;" onclick="cancelMarketListing(${item.id})">Снять</button>`
-                    : `<button class="open-btn" style="background: #10b981; padding: 6px 12px; font-size: 0.8rem;" onclick="buyMarketListing(${item.id})">Купить</button>`;
-
-                return `
-                    <div class="market-item-card">
-                        <div class="market-item-info">
-                            <div class="market-item-owner">Игрок: ${item.seller_name}</div>
-                            <div class="market-item-num">${item.number}</div>
-                            <div class="market-item-price">Стоимость: ${item.price.toLocaleString()} ¢</div>
-                        </div>
-                        <div>${actionBtn}</div>
-                    </div>
-                `;
-            }).join('') + pager;
-        }
-
-        async function loadMarketSellInventory() {
-            try {
-                const res = await fetch(`/api/get_sims?user_id=${userId}`);
-                const data = await res.json();
-                savedSims = data.sims;
-
-                const listEl = document.getElementById('market-my-sims-list');
-                if(!savedSims || savedSims.length === 0) {
-                    listEl.innerHTML = `<div style="text-align: center; color: var(--muted); padding: 15px; grid-column: span 1;">У вас нет сохраненных сим-карт в инвентаре для выставления</div>`;
-                    return;
-                }
-
-                listEl.innerHTML = savedSims.map(sim => `
-                    <div class="sim-inv-item">
-                        <div>
-                            <div style="font-weight: bold; color: #fbbf24; font-size: 0.95rem;">${sim.number}</div>
-                            <div style="font-size: 0.75rem; color: #4ade80;">Награда: ${sim.price} коинов</div>
-                        </div>
-                        <button class="open-btn" style="background: #8b5cf6; padding: 6px 12px; font-size: 0.8rem;" onclick="promptListSim(${sim.id}, '${sim.number}')">Выставить</button>
-                    </div>
-                `).join('');
-            } catch(e) { console.error(e); }
-        }
-
-        async function promptListSim(simId, simNumber) {
-            let priceInput = prompt(`Введите цену продажи для сим-карты ${simNumber} (в ¢):`, "5000");
-            if(!priceInput) return;
-            let price = parseInt(priceInput);
-            if(isNaN(price) || price <= 0) {
-                alert("❌ Неверная цена!");
-                return;
-            }
-
-            try {
-                const res = await fetch('/api/market/list_sim', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ user_id: userId, sim_id: simId, price: price })
-                });
-                const data = await res.json();
-                if(data.error) { alert(data.error); return; }
-                alert("Вы успешно выставили сим-карту на рынок");
-                switchMarketTab('browse');
-            } catch(e) {
-                alert("❌ Ошибка соединения с сервером");
-            }
-        }
-
-        async function buyMarketListing(listingId) {
-            try {
-                const res = await fetch('/api/market/buy_sim', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ user_id: userId, listing_id: listingId })
-                });
-                const data = await res.json();
-                if(!res.ok || data.error) { alert(data.error || 'Ошибка покупки'); return; }
-                userBalance = data.new_balance;
-                document.getElementById('user-balance').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
-                document.getElementById('profile-balance-badge').innerText = userBalance.toLocaleString('ru-RU') + ' ¢';
-                alert("Вы успешно купили сим-карту");
-                loadMarketListings(marketPage);
-            } catch(e) {
-                alert("❌ Ошибка при покупке");
-            }
-        }
-
-        async function cancelMarketListing(listingId) {
-            try {
-                const res = await fetch('/api/market/cancel_sim', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ user_id: userId, listing_id: listingId })
-                });
-                const data = await res.json();
-                if(data.error) { alert(data.error); return; }
-                alert("Вы успешно сняли сим-карту с рынка");
-                loadMarketListings(marketPage);
-            } catch(e) {
-                alert("❌ Ошибка при снятии с рынка");
-            }
         }
 
         async function initUpgraderView() {

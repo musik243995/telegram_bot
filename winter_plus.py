@@ -97,10 +97,20 @@ def batch(c,u,d,event):
     else:
         raise ValueError("Кейс закрыт")
     boosted=cc.boosted(season.PAID_CASES.get(t,pool),cc.luck_state(c)["x"])
-    prizes=[]
+    draws=[]
     for ix in range(n):
         choices=pool if ix<free else boosted
-        src=RNG.choices(choices,weights=[x["weight"] for x in choices])[0]
+        draws.append(RNG.choices(choices,weights=[x["weight"] for x in choices])[0])
+    # Acquire all model counters in the same order across simultaneous batches.
+    # WHERE FALSE locks existing rows without rewriting them. next_serial reconciles
+    # new counters with inventory history in the original draw order.
+    slugs=sorted({src["slug"] for src in draws})
+    if len(slugs)>1:
+        c.execute("""INSERT INTO fp_chat_serial(slug,n)
+                     SELECT model,0 FROM unnest(%s::text[]) AS models(model) ORDER BY model
+                     ON CONFLICT(slug) DO UPDATE SET n=fp_chat_serial.n WHERE FALSE""",(slugs,))
+    prizes=[]
+    for src in draws:
         item=season.mint(c,u,src["slug"],(src["collection"]+" · " if cost else "")+src["name"],
                          src["price"],"legendary" if cost else t,dc.choose_background())
         if not cost:

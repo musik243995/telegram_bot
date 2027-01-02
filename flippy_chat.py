@@ -170,7 +170,14 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             return cc.admin_view(c)
 
     def kb(rows):
-        return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=t,callback_data=d) for t,d in row] for row in rows])
+        def button(text,data):
+            style=None
+            if data=="fp:takeall" or data.startswith(("fp:claim:","fp:quest:","fp:milestone:")):
+                style="success"
+            elif data in ("fp:quests","fp:current"):
+                style="primary"
+            return InlineKeyboardButton(text=text,callback_data=data,style=style)
+        return InlineKeyboardMarkup(inline_keyboard=[[button(t,d) for t,d in row] for row in rows])
     def player(c,u,lock=True):
         if not lock:
             c.execute("SELECT xp,premium,last_day FROM fp_chat_players WHERE uid=%s",(u,))
@@ -371,32 +378,48 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
         lv=min(100,xp//100)
         if page is None:page=max(0,(lv-1)//5)
         levels=list(range(page*5+1,page*5+6))
-        rows=[[("🆓 Бесплатная дорожка","fp:info")]]
+        available=sum((l,b) not in claimed for l in range(1,lv+1) for b in (False,True) if not b or p)
+        rows=[]
+        if available:
+            rows.append([(f"🎁 Забрать всё · {available}","fp:takeall")])
+        rows.append([(f"⚡ Задания · {done}/{total}","fp:quests"),("🎟 Мои билеты","fp:tickets")])
+        nav=[]
+        if page:nav.append(("‹ Назад",f"fp:page:{page-1}"))
+        nav.append(("Мой уровень","fp:current"))
+        if page<19:nav.append(("Далее ›",f"fp:page:{page+1}"))
+        rows.append(nav)
         for paid in (False,True):
-            if paid: rows.append([("👑 Премиальная дорожка","fp:premium")])
             row=[]
             for l in levels:
-                status="✅" if (l,paid) in claimed else "🔒" if l>lv or (paid and not p) else "🎁"
-                value=("🎟×"+str(key_count(l,paid))) if l%10==0 else str(cash(l,paid)//1_000_000)+"кк"
-                if l>=60 and not l%10:value=reward(l,paid).split()[0]
-                row.append((f"{status}{str(l)+'·' if l%10==0 else ''}{value}",f"fp:claim:{l}:{int(paid)}"))
+                done_before=(l,paid) in claimed
+                locked=l>lv or (paid and not p)
+                if l in (90,100):
+                    value=("🧢" if paid else "💍") if l==90 else ("🎁" if paid else "🏆")
+                elif l%10==0:
+                    amount=season.PASSES[l][1]*(1+int(paid)) if l in season.PASSES else key_count(l,paid)
+                    value=f"🎟×{amount}"
+                else:
+                    value=f"{cash(l,paid)//1_000_000}м"
+                status="✓ " if done_before else "🔒" if locked else ""
+                action=f"fp:preview:{l}:{int(paid)}" if done_before or locked else f"fp:claim:{l}:{int(paid)}"
+                if paid and not p:action="fp:premium"
+                row.append((status+value,action))
             rows.append(row)
-        rows.append([("◀",f"fp:page:{max(0,page-1)}"),(f"{page+1}/20","fp:info"),("▶",f"fp:page:{min(19,page+1)}")])
-        rows.append([("📜 Квесты","fp:quests"),("👑 Донат-пасс","fp:premium")])
-        rows.append([("🎟 Кейсы","fp:cases"),("📅 Календарь","fp:calendar")])
-        available=sum((l,b) not in claimed for l in range(1,lv+1) for b in (False,True) if not b or p)
-        if available:rows.insert(0,[(f"🎁 Забрать всё · {available}","fp:takeall")])
-        rows.append([("‹ Профиль","profile_open")])
+        if not p:rows.append([("👑 Открыть донат-пасс","fp:premium")])
+        rows.extend([[("🎁 Кейсы","fp:cases"),("📅 Календарь","fp:calendar")],[("‹ Профиль","profile_open")]])
         progress=100 if lv==100 else xp%100
-        timer=f"{left//86400} дн. {tg.clock(left%86400)}" if left>0 else "срок завершён"
-        msg=(f"<b>❄️ FLIPE PASS • {html_escape(label or 'ЗИМА')}</b>\n\n"+("👑 Премиум активирован" if p else "🔒 Бесплатная дорожка")+
-            f"\n🏆 Уровень <b>{lv}/100</b> · Награды {levels[0]}–{levels[-1]}\n"+"▰"*(progress//10)+"▱"*(10-progress//10)+f" {progress}%"+
-            (f"\n⚡ {progress}/100 XP · осталось {100-progress} XP" if lv<100 else "\n🏅 Максимальный уровень")+
-            f"\n\n🎁 Доступно наград · {available}\n📜 Задания дня · {done}/{total}\n⏳ До конца сезона · {timer}")
-        rows.insert(-1,[("🎟 Мои открытия","fp:tickets")])
-        if levels[-1]>=60:
-            l=levels[-1]
-            msg+=f"\n\n{l} · 🆓 {reward(l,False)}\n👑 {reward(l,True)}"
+        timer=f"{left//86400} дн. {tg.clock(left%86400)}" if left>0 else "сезон завершён"
+        bar="▰"*(progress//10)+"▱"*(10-progress//10)
+        track="👑 Донат-пасс активен" if p else "Бесплатный пасс"
+        msg=(f"<b>❄️ Флипи-пасс · {html_escape(label or 'Зима')}</b>\n"
+             f"{track} · {timer}\n\n"
+             f"<b>Уровень {lv}/100</b>\n"
+             + (f"{bar}  {progress}/100 XP\nДо уровня {lv+1} осталось {100-progress} XP" if lv<100 else "🏆 Все уровни пройдены")
+             + f"\n\n<b>Награды {levels[0]}–{levels[-1]}</b> · {available} доступно\n"
+             "Верхний ряд — бесплатно\nНижний ряд — донат-пасс")
+        l=levels[-1]
+        if l%10==0:
+            msg+=f"\n\n<b>Уровень {l}</b>\n❄️ {reward(l,False)}\n👑 {reward(l,True)}"
         if notice:msg+="\n\n"+html_escape(notice)
         await market_replace(m,msg,rows,edit)
     @r.message(F.text.casefold().in_(["❄️ флипи-пасс","флипи-пасс","флипи пасс","пасс"]),F.chat.type=="private")
@@ -873,6 +896,10 @@ def install(get_db,admin_ids=(),can_play=lambda u: True):
             buttons=await run_db(read)
             await market_replace(q.message,"🎟 Открытия по билетам"+("" if buttons else "\nПока нет доступных открытий."),buttons+[[("‹ Пасс","fp:current")]],True)
             return
+        if op=="preview" and len(a)==4 and a[2].isdigit() and 1<=int(a[2])<=100 and a[3] in ("0","1"):
+            level,paid=int(a[2]),a[3]=="1"
+            track="Донат-пасс" if paid else "Бесплатно"
+            return await show(q.message,u,(level-1)//5,True,f"{track} · уровень {level} · {reward(level,paid)}")
         if op=="current":return await show(q.message,u,edit=True)
         if op=="page":
             await show(q.message,u,max(0,min(19,int(a[2]))),edit=True); return

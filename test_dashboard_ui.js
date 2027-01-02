@@ -1,17 +1,30 @@
 const vm=require('vm'),fs=require('fs'),assert=require('assert/strict');
 const html=fs.readFileSync('index.html','utf8'),script=html.slice(html.indexOf('// Collectibles use the same inventory'),html.indexOf('// Initialize once, after the collectible UI functions are installed.'));
 {
- const body={}, sandbox={nftEsc:String,requestAnimationFrame:()=>{}};
+ const sandbox={};
  vm.runInNewContext(html.slice(html.indexOf('function seasonView('),html.indexOf('function seasonPrize(')),sandbox);
- const pass={xp:9900,season_end:0,claims:[],premium:true,ticket_names:{},rewards:Array.from({length:100},()=>['1 000 000 ¢','2 000 000 ¢']),final_odds:'Spectrum'};
+ const pass={xp:9900,season_end:0,claims:[],premium:true,ticket_names:{cats:"Кошара"},keys:{cats:2},
+             rewards:Array.from({length:100},()=>['1 000 000 ¢','2 000 000 ¢']),final_odds:'Spectrum'};
  pass.rewards[99]=['Bronze','Автокейс'];
- for(const [xp,claimed,label] of [[9900,false,'Сюрприз'],[10000,false,'Забрать'],[10000,true,'Получено']]){
-  sandbox.seasonView({...pass,xp,claims:claimed?[[100,true]]:[]},body);
-  assert.equal((body.innerHTML.match(/class="track-tile /g)||[]).length,100);
-  assert.doesNotMatch(body.innerHTML,/Автокейс|автоматическое открытие|Spectrum|winterpepe/);
-  assert.ok(body.innerHTML.endsWith(label+'</button></section></div>'));
-  assert.match(body.innerHTML,/1 млн ¢/);
-  assert.equal(body.innerHTML.includes('<button  onclick="winterAct({op:\'claim\',level:100,premium:true})'),xp===10000&&!claimed);
+ const render=(data)=>sandbox.passContent({...pass,...data},String,String);
+ for(const [xp,claimed] of [[9900,false],[10000,false],[10000,true]]){
+  const content=render({xp,claims:claimed?[[100,true]]:[]});
+  assert.equal((content.match(/class="fp-step/g)||[]).length,100);
+  assert.doesNotMatch(content,/Автокейс|автоматическое открытие|Spectrum|winterpepe/);
+  assert.match(content,/Сюрприз/);
+  assert.match(content,/1 млн ¢/);
+  assert.match(content,/data-fp="redeem" data-tier="cats"/);
+  assert.equal(content.includes('data-level="100" data-premium="1"'),xp===10000&&!claimed);
+  assert.equal(content.includes('Сюрприз, получено'),claimed);
+ }
+ const free=render({xp:2465,premium:false,claims:[[1,false]]});
+ assert.equal((free.match(/data-fp="claim"/g)||[]).length,23);
+ assert.doesNotMatch(free,/data-premium="1"/);
+ assert.match(free,/Забрать всё · 23/);
+ assert.match(free,/35 XP до уровня 25/);
+ assert.match(render({xp:0}),/data-fp="takeall" disabled/);
+ for(const path of ['index.html','web/index.html']){
+  assert.doesNotMatch(fs.readFileSync(path,'utf8'),/api\/(?:roll_sim|get_sims|sim_market)|сим-карт|мои симки/i);
  }
 }
 const base={id:1,slug:'star',name:'Звезда',tier:'common',serial:1,price:1000,background:'Золотой',traits:{colors:['#aa2211','#332211'],accent:'#aa2211',effect_id:'halo',pattern_id:'stars',background:'Золотой',effect:'Ореол',pattern:'Звёзды',shade:'Золото',code:'AABBCC'}};

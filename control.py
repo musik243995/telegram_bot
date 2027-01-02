@@ -44,24 +44,24 @@ extra = {
     "bonus": "Бонус",
 }
 categories = {"income": "Переводы", "sale": "Продажи", "friend": "Рефералы"}
-buttons = [
-    "👤 Профиль",
-    "🏆 Топ",
-    "🥷 Нычка",
-    "⭐ Донат",
-    "❄️ Флипи-пасс",
-    "🎒 Инвентарь",
-    "📅 Календарь",
-    "🎟 Кейсы",
-    "🛒 NFT-маркет",
-    "📚 Коллекции",
-    "👷 Работа",
-    "🏦 Банк",
-    "🎁 Бонус",
-    "🏠 Квартиры",
-    "📱 SIM",
-    "🏢 Компания по флипингу 💸",
-]
+# Persisted button IDs are stable. Slot 14 is retired.
+buttons = {
+    0: "👤 Профиль",
+    1: "🏆 Топ",
+    2: "🥷 Нычка",
+    3: "⭐ Донат",
+    4: "❄️ Флипи-пасс",
+    5: "🎒 Инвентарь",
+    6: "📅 Календарь",
+    7: "🎟 Кейсы",
+    8: "🛒 NFT-маркет",
+    9: "📚 Коллекции",
+    10: "👷 Работа",
+    11: "🏦 Банк",
+    12: "🎁 Бонус",
+    13: "🏠 Квартиры",
+    15: "🏢 Компания по флипингу 💸",
+}
 
 
 def enabled(u, k):
@@ -73,7 +73,7 @@ def visible(u, i):
 
 
 def keyboard(u):
-    items = [KeyboardButton(text=t) for i, t in enumerate(buttons) if visible(u, i)]
+    items = [KeyboardButton(text=t) for i, t in buttons.items() if visible(u, i)]
     rows = (
         [[KeyboardButton(text="Капуста💸")]]
         + [items[i : i + 2] for i in range(0, len(items), 2)]
@@ -95,11 +95,12 @@ def config(u):
         [(("🔔 " if enabled(u, k) else "🔕 ") + v, "opt:" + k)]
         for k, v in categories.items()
     ]
-    for i in range(0, len(buttons), 2):
+    ids = list(buttons)
+    for i in range(0, len(ids), 2):
         rows.append(
             [
                 (("✓ " if visible(u, j) else "· ") + buttons[j], "opt:" + str(j))
-                for j in [i, i + 1]
+                for j in ids[i:i+2]
             ]
         )
     return tg.kb(
@@ -467,9 +468,7 @@ COMMANDS = set(
         "команда",
         "помощь",
         "казино",
-        "обмен",
         "обменять",
-        "сим",
         "аренда",
         "ремонт",
         "нанять",
@@ -486,7 +485,7 @@ COMMANDS = set(
     ]
 )
 TEAM = r"(?i)^(команда|/team|ники|предметы|инциденты|выдачи|лимит|должность|роль|техработы|отозвать)(?:\s|$)"
-ECON = r"(?i)^(вклады|вклад|нанять|сим|📱 sim|обмен|обменять(?=\s+[A-Za-z0-9_-]{16}$)|рынок квартир|нычка улучшить|аренда|ремонт|выставить|убрать)(?:\s|$)"
+ECON = r"(?i)^(вклады|вклад|нанять|рынок квартир|нычка улучшить|аренда|ремонт|выставить|убрать)(?:\s|$)"
 
 
 def feature(op):
@@ -494,8 +493,6 @@ def feature(op):
         return "bank"
     if op == "нанять":
         return "company"
-    if op in ("сим", "обмен", "обменять", "swap"):
-        return "sim"
     if op == "нычка":
         return "stash"
     return "property"
@@ -623,7 +620,7 @@ def install(dp, db, run, admins, owner, ops):
             or text in COMMANDS
             or re.match(TEAM, text)
             or re.match(ECON, text)
-            or any(text == v.casefold() for v in buttons)
+            or any(text == v.casefold() for v in buttons.values())
             or text
             in {
                 "🔙 назад",
@@ -665,7 +662,7 @@ def install(dp, db, run, admins, owner, ops):
                 "💎 FLIPE • ГЛАВНАЯ", reply_markup=keyboard(u)
             )
         if k != "open":
-            if k not in [*categories, "short", *map(str, range(len(buttons)))]:
+            if k not in [*categories, "short", *map(str, buttons)]:
                 return
 
             def toggle():
@@ -700,7 +697,7 @@ def install(dp, db, run, admins, owner, ops):
             await event.answer()
         team = event.data.startswith("team:") if q else bool(re.match(TEAM, m.text))
         parts = (
-            event.data.split(":")[1:] if q else m.text.replace("📱 SIM", "сим").split()
+            event.data.split(":")[1:] if q else m.text.split()
         )
         op = parts[0].lower()
 
@@ -738,8 +735,6 @@ def install(dp, db, run, admins, owner, ops):
                         if not payload:
                             return "Подтверждение истекло или уже использовано.", []
                         check(u, feature(payload[0]), ops)
-                        if payload[0] == "swap":
-                            check(payload[1], "sim", ops)
                         if payload[0] == "купить":
                             c.execute(
                                 "SELECT user_id FROM user_apartments WHERE id=%s",
@@ -780,7 +775,6 @@ def allow_notice(u, text):
         "sale": (
             "🛒 FLIPE • NFT ПРОДАН",
             "🏠 Квартира №",
-            "✅ Вы успешно продали сим-карту",
         ),
     }.items():
         if text.startswith(prefixes):
@@ -794,6 +788,9 @@ async def display(make_request, bot, method):
         changes = {}
         for k in ("text", "caption"):
             s = getattr(method, k, None)
+            # Explicit Telegram entities use UTF-16 offsets into the original text.
+            if getattr(method, "entities" if k == "text" else "caption_entities", None):
+                continue
             if isinstance(s, str) and "¢" in s:
                 changes[k] = re.sub(
                     r"(?<![\d.,])\d+(?:[ ,]\d{3})*(?= ¢)",
